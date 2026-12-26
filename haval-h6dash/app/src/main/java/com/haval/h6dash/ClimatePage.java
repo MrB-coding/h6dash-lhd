@@ -329,10 +329,14 @@ final class ClimatePage extends Page {
     private static void tile(Canvas c, Draw d, float tx, float ty, float tw, float th, String name, String st, boolean open, boolean usable, RectF out) {
         d.rect(c, tx, ty, tw, th, 14, Pal.CARD2);
         float nw = d.text(c, tx + 14, ty + 30, name, 18, Pal.SILVER, Draw.MED, Draw.L);
+        if (!usable) {
+            d.textFit(c, tx + 14, ty + th - 22, st == null ? Draw.DASH : st.toLowerCase(java.util.Locale.ROOT), 17, tw - 28, Pal.DIM, Draw.MED, Draw.L);
+            out.setEmpty();
+            return;
+        }
         // the state gets the rest of the line after the name ("56 % open" ran into it, 2026-12-20)
         if (st != null) st = st.replace("% open", " %");   // red already says open
         d.textFit(c, tx + tw - 14, ty + 30, st == null ? Draw.DASH : st.toLowerCase(java.util.Locale.ROOT), 18, tw - 28 - nw - 12, open ? Pal.AMB : Pal.TEXT, Draw.BOLD, Draw.R);
-        if (!usable) { out.setEmpty(); return; }
         float bh = Math.min(58, th - 52);
         TrailPage.flatButton(c, d, tx + 10, ty + th - bh - 10, tw - 20, bh, open ? "Close" : "Open", open, out);
         out.set(tx, ty, tx + tw, ty + th);   // the whole tile is the button
@@ -367,10 +371,11 @@ final class ClimatePage extends Page {
         int n = 1 + (ventFitted ? 1 : 0) + (wheel ? 1 : 0);
         float gap = 10, bw = (w - 48 - gap * (n - 1)) / n, by = bot - 96, bh = 72;
         int i = 0;
-        seatTile(c, d, x + 24 + i++ * (bw + gap), by, bw, bh, "Seat heat", heat, heatTile[s]);
-        if (ventFitted) seatTile(c, d, x + 24 + i++ * (bw + gap), by, bw, bh, "Seat cool", vent, ventTile[s]);
+        boolean tight = n >= 3;
+        seatTile(c, d, x + 24 + i++ * (bw + gap), by, bw, bh, tight ? "Heat" : "Seat heat", heat, heatTile[s]);
+        if (ventFitted) seatTile(c, d, x + 24 + i++ * (bw + gap), by, bw, bh, tight ? "Cool" : "Seat cool", vent, ventTile[s]);
         else ventTile[s].setEmpty();
-        if (wheel) seatTile(c, d, x + 24 + i * (bw + gap), by, bw, bh, "Wheel heat", car.wheelHeat, wheelTile);
+        if (wheel) seatTile(c, d, x + 24 + i * (bw + gap), by, bw, bh, tight ? "Wheel" : "Wheel heat", car.wheelHeat, wheelTile);
         else if (s == 0) wheelTile.setEmpty();
     }
 

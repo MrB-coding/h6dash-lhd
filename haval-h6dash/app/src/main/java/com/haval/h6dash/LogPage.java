@@ -75,7 +75,8 @@ final class LogPage extends Page {
         row.addView(lv, new LinearLayout.LayoutParams(0, Ui.MATCH, 1f));
         row.addView(ui.gap(16, 1));
         android.widget.ScrollView side = new android.widget.ScrollView(ctx);
-        side.setVerticalScrollBarEnabled(false);
+        side.setVerticalScrollBarEnabled(true);
+        side.setScrollbarFadingEnabled(false);
         side.addView(side(), new android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         row.addView(side, new LinearLayout.LayoutParams(ui.px(560), Ui.MATCH));
         root = row;
@@ -93,7 +94,7 @@ final class LogPage extends Page {
         for (int k = 0; k < 3; k++) {
             LinearLayout t = ui.col();
             t.setBackground(ui.box(Pal.CARD2, 0, 16, 0));
-            t.setPadding(ui.px(18), ui.px(14), ui.px(18), ui.px(14));
+            t.setPadding(ui.px(16), ui.px(10), ui.px(16), ui.px(10));
             LinearLayout top = ui.row();
             top.addView(ui.caps(names[k]), new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
             tiles[k][2] = ui.text("", 15, Pal.SILVER, Draw.MED);
@@ -101,22 +102,22 @@ final class LogPage extends Page {
             t.addView(top);
             LinearLayout big = ui.row();
             big.setGravity(Gravity.BOTTOM);
-            big.setPadding(0, ui.px(8), 0, 0);
-            tiles[k][0] = ui.text("", 40, Pal.TEXT, Draw.COND);
+            big.setPadding(0, ui.px(4), 0, 0);
+            tiles[k][0] = ui.text("", 36, Pal.TEXT, Draw.COND);
             big.addView(tiles[k][0]);
             TextView km = ui.text(" km", 17, Pal.SILVER, Draw.MED);
-            km.setPadding(0, 0, 0, ui.px(5));
+            km.setPadding(0, 0, 0, ui.px(4));
             big.addView(km);
             t.addView(big);
             tiles[k][1] = ui.text("", 15, Pal.DIM, Draw.MED);
-            tiles[k][1].setPadding(0, ui.px(6), 0, 0);
+            tiles[k][1].setPadding(0, ui.px(2), 0, 0);
             t.addView(tiles[k][1]);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-            lp.topMargin = ui.px(k == 0 ? 14 : 10);
+            lp.topMargin = ui.px(k == 0 ? 10 : 8);
             box.addView(t, lp);
         }
         TextView hint = ui.text("Fuel price, costs and fill-ups are on Trips › Fuel.", 13, Pal.FAINT, Draw.MED);
-        hint.setPadding(0, ui.px(12), 0, 0);
+        hint.setPadding(0, ui.px(8), 0, 0);
         box.addView(hint);
 
         TextView ex = ui.button("Export logbook (CSV)", false);
@@ -125,7 +126,7 @@ final class LogPage extends Page {
             catch (Throwable t) { tExport.setText("Not saved: " + t.getMessage()); }
         }});
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-        ep.topMargin = ui.px(14);
+        ep.topMargin = ui.px(10);
         box.addView(ex, ep);
         tExport = ui.text("", 14, Pal.FAINT, Draw.REG);
         tExport.setPadding(0, ui.px(8), 0, 0);

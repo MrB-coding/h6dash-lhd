@@ -41,7 +41,7 @@ final class PerfPage extends Page {
      */
     private void pedals(Canvas c, Draw d, float x, float top, float w, float h) {
         d.card(c, x, top, w, h, "PEDALS", car.demo ? "demo" : null, 0);
-        float by = top + 74, bh = 250, bw = 44, gap = (w - 48 - 3 * bw) / 2;
+        float by = top + 86, bh = 238, bw = 44, gap = (w - 48 - 3 * bw) / 2;
         boolean brake = car.brakeOn == 1;
         double tq = car.torqueNm;
         String[] lab = {"BRAKE", "PEDAL", "TORQUE"};
@@ -81,7 +81,7 @@ final class PerfPage extends Page {
      */
     private void gmeter(Canvas c, Draw d, float x, float top, float w, float h) {
         d.card(c, x, top, w, h, "G-METER", car.demo ? "demo values" : car.gFromWheels() ? "car speed and wheel speeds" : "speed and GPS heading", 0);
-        float cx = x + w / 2, cy = top + 236, R = 160;
+        float cx = x + w / 2, cy = top + 230, R = 148;
         for (int i = 1; i <= 3; i++) d.ring(c, cx, cy, R * i / 3f, Pal.EDGE, i == 3 ? 2 : 1);
         d.line(c, cx - R, cy, cx + R, cy, Pal.EDGE, 1);
         d.line(c, cx, cy - R, cx, cy + R, Pal.EDGE, 1);

@@ -94,7 +94,8 @@ final class AllDataPage extends Page {
         // LHD build: settings and gauges on the driver's side (left), the signal list on the right.
         LinearLayout row = ui.row();
         android.widget.ScrollView side = new android.widget.ScrollView(ctx);
-        side.setVerticalScrollBarEnabled(false);
+        side.setVerticalScrollBarEnabled(true);
+        side.setScrollbarFadingEnabled(false);
         side.addView(sideBox, new android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         row.addView(side, new LinearLayout.LayoutParams(ui.px(560), Ui.MATCH));
         row.addView(ui.gap(16, 1));

@@ -80,8 +80,8 @@ final class AutoClimatePage extends Page {
         d.text(c, x + 24, ry + 170, "Saved spots", 19, Pal.TEXT, Draw.MED, Draw.L);
         d.text(c, x + 24, ry + 194, n == 0 ? "smoke, a dump, a factory: save it as you pass" : n + " saved · recirculates within 300 m", 14, Pal.DIM, Draw.MED, Draw.L);
         float bw = 190;
-        TrailPage.flatButton(c, d, x + w - 24 - bw, ry + 150, bw, 46, "Save this spot", false, saveBtn);
-        if (n > 0) TrailPage.flatButton(c, d, x + w - 36 - 2 * bw, ry + 150, bw, 46, System.currentTimeMillis() - forgetArmedAt < 4000 ? "Tap again" : "Forget spots", false, forgetBtn);
+        TrailPage.flatButton(c, d, x + w - 24 - bw, ry + 144, bw, 64, "Save this spot", false, saveBtn);
+        if (n > 0) TrailPage.flatButton(c, d, x + w - 36 - 2 * bw, ry + 144, bw, 64, System.currentTimeMillis() - forgetArmedAt < 4000 ? "Tap again" : "Forget spots", false, forgetBtn);
         else forgetBtn.setEmpty();
         boolean any = ClimateAuto.on(car.prefs, ClimateAuto.K_TUNNEL) || ClimateAuto.on(car.prefs, ClimateAuto.K_DUST);
         last(c, d, x, y, w, h, any ? ClimateAuto.lastRecirc : "Off", "Nothing yet this drive. Switch to fresh air yourself and it leaves it.", true);

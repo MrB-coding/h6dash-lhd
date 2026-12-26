@@ -277,7 +277,7 @@ final class OffRoadPage extends Page {
         TrailPage.flatButton(c, d, x + 24, top + 126, bw, 54, roll ? "Roll inverted" : "Invert roll", roll, invRollBtn);
         TrailPage.flatButton(c, d, x + 36 + bw, top + 126, bw, 54, swap ? "Pitch/roll swapped" : "Swap pitch/roll", swap, swapBtn);
         boolean just = System.currentTimeMillis() - sensorNoteAt < 5000;
-        d.textFit(c, x + 24, top + h - 22, just ? sensorNote : "Set level parked on flat ground. Invert if nose-up shows as nose-down.", 14, w - 48,
+        d.textFit(c, x + 24, top + h - 22, just ? sensorNote : "Set level on flat ground. Invert if nose-up reads down.", 14, w - 48,
                 just ? Pal.GREEN : Pal.DIM, Draw.MED, Draw.L);
     }
 }

@@ -100,7 +100,8 @@ final class TestPage extends Page {
         row.addView(lv, new LinearLayout.LayoutParams(0, Ui.MATCH, 1f));
         row.addView(ui.gap(16, 1));
         android.widget.ScrollView side = new android.widget.ScrollView(ctx);
-        side.setVerticalScrollBarEnabled(false);
+        side.setVerticalScrollBarEnabled(true);
+        side.setScrollbarFadingEnabled(false);
         side.addView(side(), new android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         row.addView(side, new LinearLayout.LayoutParams(ui.px(470), Ui.MATCH));
         root = row;
@@ -121,6 +122,22 @@ final class TestPage extends Page {
         tLast.setPadding(0, ui.px(10), 0, 0);
         box.addView(tLast);
         box.addView(intro);
+        EditText search = new EditText(ctx);
+        search.setHint("Search: name, group or number");
+        search.setSingleLine(true);
+        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(Draw.legible(17)));
+        search.setTextColor(Pal.TEXT);
+        search.setHintTextColor(Pal.FAINT);
+        search.setBackground(ui.box(Pal.CARD2, Pal.EDGE, 14, 1));
+        search.setPadding(ui.px(16), ui.px(10), ui.px(16), ui.px(10));
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable e) { filter = e.toString().trim().toLowerCase(Locale.US); applyFilter(); }
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+        sp.topMargin = ui.px(4);
+        box.addView(search, sp);
         tControls = button(box, new View.OnClickListener() { public void onClick(View v) {
             car.controls.setEnabled(!car.controls.enabled()); sync();
         }});
@@ -139,7 +156,7 @@ final class TestPage extends Page {
             changedOnly = !changedOnly; applyFilter(); sync();
         }});
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-        mp.topMargin = ui.px(10);
+        mp.topMargin = ui.px(8);
         box.addView(marks, mp);
         // Diagnostic logging (2026-12-19): off by default; Send logs and decoding need it on
         tLog = button(box, new View.OnClickListener() { public void onClick(View v) {
@@ -154,22 +171,6 @@ final class TestPage extends Page {
             if (recorder.running()) recorder.stop(); else recorder.start(true);
             sync();
         }});
-        EditText search = new EditText(ctx);
-        search.setHint("Search: name, group or number");
-        search.setSingleLine(true);
-        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(Draw.legible(17)));
-        search.setTextColor(Pal.TEXT);
-        search.setHintTextColor(Pal.FAINT);
-        search.setBackground(ui.box(Pal.CARD2, Pal.EDGE, 14, 1));
-        search.setPadding(ui.px(16), ui.px(12), ui.px(16), ui.px(12));
-        search.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            public void afterTextChanged(Editable e) { filter = e.toString().trim().toLowerCase(Locale.US); applyFilter(); }
-        });
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-        sp.topMargin = ui.px(10);
-        box.addView(search, sp);
         tCount = ui.text("", 14, Pal.FAINT, Draw.REG);
         tCount.setPadding(0, ui.px(10), 0, 0);
         box.addView(tCount);
