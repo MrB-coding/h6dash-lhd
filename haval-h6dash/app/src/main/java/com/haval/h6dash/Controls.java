@@ -549,7 +549,20 @@ final class Controls {
     static long answerMs = 8000, holdMs = 15000;   // shorter in tests
     static final int HOLD_TRIES = 5;
     private int themeSeq = (int) (System.currentTimeMillis() % 9000) + 20000;
-    private volatile boolean clusterBusy;
+    /**
+     * Every theme change, by either route, goes out here one at a time (2026-12-26): side by side, a design the cluster
+     * was slow to answer could land after the one tapped later. Of the ones waiting only the last tapped is sent.
+     */
+    private final ExecutorService themeEx = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        public Thread newThread(Runnable r) { Thread t = new Thread(r, "h6dash-theme"); t.setDaemon(true); return t; }
+    });
+    private final java.util.concurrent.atomic.AtomicInteger themeJobs = new java.util.concurrent.atomic.AtomicInteger(), themeTap = new java.util.concurrent.atomic.AtomicInteger();
+    private void themeJob(final Runnable r) {
+        themeJobs.incrementAndGet();
+        themeEx.execute(new Runnable() { public void run() {
+            try { r.run(); } catch (Throwable t) { L.w("theme: " + t); } finally { themeJobs.decrementAndGet(); }
+        }});
+    }
     private long holdAt; private int holdNo;
     static String clusterName(int id) { switch (id) { case 1: return "Planet"; case 2: return "Orange"; case 3: return "Sand"; case 4: return "Dials"; case 8: return "Blue"; default: return "theme " + id; } }
     static boolean moreTheme(int id) { for (int t : MORE_THEMES) if (t == id) return true; return false; }
@@ -560,11 +573,12 @@ final class Controls {
      * The centre screen's theme pack, by package name: GWM's apps all follow this one setting (driver's yes,
      * 2026-12-23). The packs for the three designs are on the head unit already. The car's own theme number next to it
      * stays, so its Planet and Orange still know the way back: its service writes this setting again when one of those
-     * is chosen. Only one of the three packs, and only when it's installed.
+     * is chosen. Only one of the three packs, and only when it's installed; going back to the car's own theme, that
+     * one's pack too, when the service left ours there.
      */
     static final String THEME_PACK = "def_aptiv_config_current_theme_package_name";
     private String centreTheme(int id) {
-        if (!moreTheme(id)) return "not allowed";
+        if (ClusterBridge.themeAt(id) < 0) return "not allowed";
         String pack = ClusterBridge.THEME_PKG[ClusterBridge.themeAt(id)];
         try {
             car.context().getPackageManager().getPackageInfo(pack, 0);
@@ -587,29 +601,28 @@ final class Controls {
         if (!enabled()) { report("Controls are off", -1); return; }
         if (car.demo) { report(what + ": demo mode, nothing sent", -1); return; }
         if (!parked()) { report(what + ": only while standing still", -1); return; }
-        if (clusterBusy) return;
-        clusterBusy = true;
+        final int my = themeTap.incrementAndGet();
         report(what + ": asking the cluster", 0);
-        new Thread(new Runnable() { public void run() {
-            try {
-                int own = car.themes.current();
-                if (own != 1 && own != 2) { report(what + ": the car's own theme can't be read, so there's no way back", -1); return; }
-                String e = askCluster(id);
-                if (e == null) {
-                    car.prefs.edit().putInt(K_CLUSTER, id).apply();
-                    holdNo = 0;
-                    String c = centreTheme(id);
-                    report(what + (c == null ? ": on the cluster and the centre screen" : ": on the cluster; centre screen: " + c), 1);
-                    return;
-                }
-                car.prefs.edit().remove(K_CLUSTER).apply();
-                String back = askCluster(own);
-                report(what + ": " + e + (back == null ? ", yours is back" : ". If the cluster looks wrong, restart the head unit"), -1);
-            } finally { clusterBusy = false; }
-        }}, "h6dash-cluster-theme").start();
+        themeJob(new Runnable() { public void run() {
+            if (my != themeTap.get()) return;   // another one was tapped since
+            if (!parked()) { report(what + ": only while standing still", -1); return; }   // it may have waited its turn
+            int own = car.themes.current();
+            if (own != 1 && own != 2) { report(what + ": the car's own theme can't be read, so there's no way back", -1); return; }
+            String e = askCluster(id);
+            if (e == null) {
+                car.prefs.edit().putInt(K_CLUSTER, id).apply();
+                holdNo = 0;
+                String c = centreTheme(id);
+                report(what + (c == null ? ": on the cluster and the centre screen" : ": on the cluster; centre screen: " + c), 1);
+                return;
+            }
+            car.prefs.edit().remove(K_CLUSTER).apply();
+            String back = askCluster(own);
+            report(what + ": " + e + (back == null ? ", yours is back" : ". If the cluster looks wrong, restart the head unit"), -1);
+        }});
     }
     /** Null when the cluster took it. */
-    private synchronized String askCluster(int id) {
+    private String askCluster(int id) {
         int seq = ++themeSeq;
         String e = car.cluster.sendClusterTheme(seq, id);
         if (e != null) return "not sent (" + e + ")";
@@ -627,20 +640,17 @@ final class Controls {
      */
     void holdClusterTheme() {
         final int id = clusterTheme(car.prefs);
-        if (id == 0 || car.demo || clusterBusy || !parked()) return;
+        if (id == 0 || car.demo || themeJobs.get() > 0 || !parked()) return;
         final boolean shown = car.clusterThemeShown() == id, centre = centreIs(id);
         if (shown && centre) { holdNo = 0; return; }
         long now = android.os.SystemClock.elapsedRealtime();
         if (holdNo >= HOLD_TRIES || (holdAt != 0 && now - holdAt < holdMs)) return;
         holdAt = now; holdNo++;
-        clusterBusy = true;
-        new Thread(new Runnable() { public void run() {
-            try {
-                String e = shown ? null : askCluster(id), c = centre ? null : centreTheme(id);
-                L.i("theme " + id + " put back" + (e == null ? "" : ", cluster: " + e) + (c == null ? "" : ", centre screen: " + c));
-            }
-            finally { clusterBusy = false; }
-        }}, "h6dash-cluster-theme").start();
+        themeJob(new Runnable() { public void run() {
+            if (clusterTheme(car.prefs) != id) return;   // changed while this waited
+            String e = shown ? null : askCluster(id), c = centre ? null : centreTheme(id);
+            L.i("theme " + id + " put back" + (e == null ? "" : ", cluster: " + e) + (c == null ? "" : ", centre screen: " + c));
+        }});
     }
 
     // ---------------------------------------------------------------- tailgate (driver's pick 61, 2026-12-22)
@@ -777,30 +787,65 @@ final class Controls {
     /**
      * Switch the car's theme (driver's yes, 2026-12-17), only to a theme installed on the unit, through
      * the theme service the car's Settings app uses; the service switches the cluster with it.
+     *
+     * Coming back from one of MORE_THEMES the service may see nothing to do, because its own number never changed. So
+     * "confirmed" needs the cluster's answer as well, and when the service doesn't bring that about the cluster is asked
+     * directly, standing still only. The choice is forgotten only once the cluster no longer shows it (2026-12-26).
      */
     void theme(final ThemeBridge.Theme t) {
         final String what = "Theme " + (t.id == 1 || t.id == 2 ? clusterName(t.id) : ThemeBridge.label(t));
         if (!enabled()) { report("Controls are off", -1); return; }
         if (car.demo) { report(what + ": demo mode, nothing sent", -1); return; }
+        final int my = themeTap.incrementAndGet();
         report(what + ": sending", 0);
-        ex.execute(new Runnable() { public void run() {
+        themeJob(new Runnable() { public void run() {
+            if (my != themeTap.get()) return;   // another one was tapped since
             ThemeBridge tb = car.themes;
             boolean installed = false;
             for (ThemeBridge.Theme x : tb.themes()) if (x.id == t.id) installed = true;
             if (!installed) { refuse(what); return; }
-            car.prefs.edit().remove(K_CLUSTER).apply();   // the car's own theme, on the cluster too
+            final int from = clusterTheme(car.prefs);   // the design to come back from, or 0
             String err = tb.switchTo(t);
-            if (err != null) { L.w("control: " + what + " not sent: " + err); report(what + ": not sent (" + err + ")", -1); return; }
-            sent++;
-            L.i("control: sent " + what);
+            // refused because it's the car's theme already: the cluster still has to come back
+            if (err != null && (from == 0 || tb.current() != t.id)) { L.w("control: " + what + " not sent: " + err); report(what + ": not sent (" + err + ")", -1); return; }
+            if (err == null) { sent++; L.i("control: sent " + what); }
             long end = System.currentTimeMillis() + THEME_MS;
-            boolean ok = false;
+            boolean ok = tb.current() == t.id;
             while (!ok && System.currentTimeMillis() < end) {
-                try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+                sleep(500);
+                if (my != themeTap.get()) return;
                 ok = tb.current() == t.id;
             }
-            L.i("control: " + what + (ok ? " confirmed by the car" : " sent, not confirmed in " + THEME_MS / 1000 + " s"));
-            report(what + (ok ? ": car confirmed" : ": sent, car didn't confirm"), ok ? 1 : 0);
+            if (!ok) {
+                L.i("control: " + what + " sent, not confirmed in " + THEME_MS / 1000 + " s");
+                report(what + ": sent, car didn't confirm", 0);
+                return;
+            }
+            // the service passes it on to the cluster and the centre screen; give it the time an answer takes
+            if (err == null) {
+                end = System.currentTimeMillis() + answerMs;
+                while ((car.clusterThemeShown() != t.id || (from != 0 && centreIs(from))) && System.currentTimeMillis() < end) {
+                    sleep(150);
+                    if (my != themeTap.get()) return;
+                }
+            }
+            String e = car.clusterThemeShown() == t.id ? null
+                    : from == 0 ? "the cluster didn't answer"   // nothing of ours to undo: the car's service has it
+                    : !parked() ? "not while driving" : askCluster(t.id);
+            if (from != 0) {
+                if (e != null && car.clusterThemeShown() == from) {
+                    L.w("control: " + what + ": cluster: " + e);
+                    report(what + ": the cluster still shows " + clusterName(from) + " (" + e + "). Try again standing still", -1);
+                    return;   // the choice stays, so the cluster and the centre screen are kept the same
+                }
+                car.prefs.edit().remove(K_CLUSTER).apply();
+                if (centreIs(from)) {
+                    String c = centreTheme(t.id);
+                    if (c != null) { report(what + (e == null ? ": on the cluster" : ": sent") + "; centre screen: " + c, 0); return; }
+                }
+            }
+            L.i("control: " + what + (e == null ? " confirmed by the car" : " taken by the car, cluster: " + e));
+            report(what + (e == null ? ": car confirmed" : ": sent, but " + e), e == null ? 1 : 0);
         }});
     }
     /**
