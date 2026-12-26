@@ -129,7 +129,9 @@ page lists the saved ones, nearest first, each with its own **Remove** (and Undo
 **Trail:** an air-down helper with target pressures for road, gravel, sand and rocks, and how much
 to let out of each tyre; the driveline and terrain mode; altitude, barometer, heading and steering
 angle; pitch and roll with a tilt alarm; daylight left, worked out on the car with no internet; and
-the 360 module's **side cameras** shown inside the page.
+the 360 module's **side cameras** shown inside the page. **Try wider side views** (parked only)
+opens the car's own 360 screen and goes through every left and right view the car has a name for, to see
+whether one shows more.
 
 **Air and track:** the tilt alarm's limits; a **GPS track recorder** that writes GPX files
 (they open in Google Earth, Gaia or OsmAnd) and shows **the way back**; and the slow-puncture watch.
