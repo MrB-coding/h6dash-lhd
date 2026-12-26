@@ -66,6 +66,7 @@ final class TrailCamera {
     TrailCamera(Context ctx, Car car, List<Page> pages, Host host) {
         this.ctx = ctx; this.car = car; this.pages = pages; this.host = host;
         bridge = new CameraBridge(ctx);
+        sides = new SideViews(ctx, car, this);
         h.post(new Runnable() { public void run() { bridge.connect(); } });   // ready before the first tap
     }
 
@@ -75,7 +76,7 @@ final class TrailCamera {
 
     /** A short message for the Trail tab (why the camera didn't open), or "". */
     String note() { return System.currentTimeMillis() - noteAt < 6000 ? note : ""; }
-    private void say(String s) { note = s; noteAt = System.currentTimeMillis(); L.i("camera: " + s); }
+    void say(String s) { note = s; noteAt = System.currentTimeMillis(); L.i("camera: " + s); }
 
     void toggle() { if (on()) close("button"); else open(); }
 
@@ -86,8 +87,18 @@ final class TrailCamera {
         }}).start();
     }
 
+    // for SideViews, the only other user of the camera commands
+    void start360() { bridge.avm("setAvmStartByKey"); }
+    void exit360() { bridge.avm("setAvmExit"); }
+    /** 0: 2D, 1: 3D, -1: not known. */
+    int dMode() { Object m = bridge.avm("getDMode"); return m instanceof Integer ? (Integer) m : -1; }
+    /** 2D to 3D, or back. */
+    void flipMode() { bridge.avm("setDMode"); }
+    Object view(int mode, int n) { return bridge.avm("setViewAngleSwitchMode", mode, n); }
+    final SideViews sides;
+
     void open() {
-        if (root != null) return;      // on, or still closing
+        if (root != null || sides.on()) return;      // on, or still closing
         bridge.connect();
         if (!car.controls.enabled()) { say("Controls are switched off on Vehicle › Test"); return; }
         if (!bridge.connected) { say("360 camera not connected yet, try again"); return; }
@@ -114,6 +125,7 @@ final class TrailCamera {
 
     /** Camera off: this window goes; the 360 system is switched off, except in reverse (the car's view is underneath). */
     void close(String why) {
+        sides.close(why);
         if (root == null) return;
         L.i("camera: trail camera off (" + why + ")");
         h.removeCallbacksAndMessages(null);

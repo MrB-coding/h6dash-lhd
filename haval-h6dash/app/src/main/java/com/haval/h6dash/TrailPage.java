@@ -28,6 +28,7 @@ final class TrailPage extends Page {
     static { CLEAR.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)); }
     /** Set by MainActivity. */
     TrailCamera cam;
+    final RectF sideBtn = new RectF();
 
     @Override String headerButton() { return cam == null ? null : cam.on() ? "Camera on" : "Camera"; }
     @Override boolean headerLit() { return cam != null && cam.on(); }
@@ -44,6 +45,7 @@ final class TrailPage extends Page {
             cam.pick(x < videoRect.centerX() ? TrailCamera.LEFT : TrailCamera.RIGHT);
             return true;
         }
+        if (sideBtn.contains(x, y) && cam != null) { cam.sides.open(); return true; }
         if (camBtn.contains(x, y) && cam != null) { cam.toggle(); return true; }
         if (alarmBtn.contains(x, y)) { car.prefs.edit().putBoolean(Car.K_TILT_ALARM, !car.tiltAlarmOn()).apply(); return true; }
         for (int i = 0; i < 4; i++) if (presetR[i].contains(x, y)) { car.prefs.edit().putInt("air.preset", i).apply(); return true; }
@@ -62,7 +64,7 @@ final class TrailPage extends Page {
 
     @Override void draw(Canvas c, Draw d, Car car) {
         float top = 80, bot = Pal.CY1;
-        clear(zeroBtn, alarmBtn, recBtn, watchBtn, camBtn);
+        clear(zeroBtn, alarmBtn, recBtn, watchBtn, camBtn, sideBtn);
         clear(presetR); clear(terrainR);
         boolean camOn = cam != null && cam.on();
         if (camOn) {
@@ -261,7 +263,12 @@ final class TrailPage extends Page {
         }
         if (grid && cam != null) {
             String note = cam.note();
-            flatButton(c, d, x + 24, y + h - 64, w - 48, 52, note.isEmpty() ? "Side cameras (left / right)" : "Side cameras · " + note, false, camBtn);
+            if (!note.isEmpty()) flatButton(c, d, x + 24, y + h - 64, w - 48, 52, "Side cameras · " + note, false, camBtn);
+            else {
+                float bw = (w - 48 - 12) / 2;
+                flatButton(c, d, x + 24, y + h - 64, bw, 52, "Side cameras", false, camBtn);
+                flatButton(c, d, x + 36 + bw, y + h - 64, bw, 52, "Try wider side views", false, sideBtn);
+            }
         }
     }
 
