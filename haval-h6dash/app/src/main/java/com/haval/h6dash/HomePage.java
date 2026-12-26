@@ -13,8 +13,8 @@ import android.graphics.RectF;
  */
 final class HomePage extends Page {
     interface Go { void to(int page); }
-    /** Not a tab: CarPlay's navigation screen. */
-    static final int TO_CARPLAY_MAPS = -3;
+    /** Not a tab: directions on the phone's screen, Android Auto or CarPlay. */
+    static final int TO_PHONE_MAPS = -3;
     static final int TO_DRIVE = 0, TO_CLIMATE = 3, TO_FUEL = 13, TO_SOUND = 19;
     /** The quick climate buttons, in the Climate page's names and actions. */
     // the driver's pick (2026-12-20): air to the head and to head and feet in place of the defrosts
@@ -49,16 +49,16 @@ final class HomePage extends Page {
         holeOn = false;
         boolean m = mapOn();
         if (m && mapFull) { map(c, d, 32, 80, 1856, 532); return; }   // the expand button: the map fills the page
-        // the map takes the left column, with the speed on it (driver, 2026-12-21); off: Speed and Fuel
-        if (m) map(c, d, 32, 80, 560, 532);
+        // LHD build: columns mirrored, music and climate by the driver. The map takes the right column, with the speed on it (driver, 2026-12-21); off: Speed and Fuel
+        if (m) map(c, d, 1328, 80, 560, 532);
         else {
-            speed(c, d, 32, 80, 560, 250);
-            fuel(c, d, 32, 350, 560, 262);
+            speed(c, d, 1328, 80, 560, 250);
+            fuel(c, d, 1328, 350, 560, 262);
         }
-        openings(c, d, 612, 80, 640, 250);
-        alerts(c, d, 612, 350, 640, 262);
-        music(c, d, 1272, 80, 616, 250);
-        quickAc(c, d, 1272, 350, 616, 262);
+        openings(c, d, 668, 80, 640, 250);
+        alerts(c, d, 668, 350, 640, 262);
+        music(c, d, 32, 80, 616, 250);
+        quickAc(c, d, 32, 350, 616, 262);
     }
 
     @Override boolean tap(float x, float y) {
@@ -178,8 +178,8 @@ final class HomePage extends Page {
             String t = Car.windowText(car.winPos[i]);
             boolean o = car.winPos[i] != null && car.winPos[i] != Car.POS_UP;
             if (o) open++;
-            // as the car sits (right-hand drive): passenger and rear left on the left, driver and rear right on the right
-            int col = i == 0 || i == 3 ? 1 : 0;
+            // as the car sits (LHD build): driver and rear left on the left, passenger and rear right on the right
+            int col = i == 1 || i == 3 ? 1 : 0;
             float tx = x + 24 + col * cw, ty = y + 84 + (i / 2) * 36;
             d.text(c, tx, ty, Car.WIN_NAMES[i], 22, Pal.SILVER, Draw.MED, Draw.L);
             d.text(c, tx + cw - 16, ty, t == null ? Draw.DASH : t, 22, o ? Pal.AMB2 : t == null ? Pal.FAINT : Pal.TEXT, Draw.MED, Draw.R);
@@ -200,7 +200,7 @@ final class HomePage extends Page {
 
     // ------------------------------------------------------------------ map (driver, 2026-12-21)
     /**
-     * The offline map: the map and where you are (directions stay with CarPlay). Header button Map: on, it
+     * The offline map: the map and where you are (directions stay with the phone). Header button Map: on, it
      * takes the left column (the speed shows on it); off, Speed and Fuel are back. The expand button on the
      * map fills the page with it. Zoom only with + and −, in set distances (top to bottom of the map).
      */
@@ -214,7 +214,7 @@ final class HomePage extends Page {
     private final RectF hole = new RectF();
     private boolean holeOn, mapFull, follow = true, camDirty = true, mapDrag;
     private final RectF zinB = new RectF(), dropB = new RectF(), keepB = new RectF(), zoutB = new RectF(), upB = new RectF(), fullB = new RectF(), recB = new RectF();
-    /** The Directions button: CarPlay's navigation screen (CarPlay does turn-by-turn). */
+    /** The Directions button: Android Auto, or CarPlay's navigation screen when Android Auto is switched off. */
     private final RectF navBtn = new RectF();
     private long lastFixAt, roadAt;
     private double lastHead;
@@ -261,7 +261,7 @@ final class HomePage extends Page {
             String why = mh == null ? "The map isn't in this build" : mh.problem();
             d.textFit(c, mx + mw / 2, my + mH / 2, why, 22, mw - 48, Pal.DIM, Draw.MED, Draw.C);
             if (mh != null && why.startsWith("No map"))
-                d.textFit(c, mx + mw / 2, my + mH / 2 + 34, "Copy western-cape.pmtiles to Android/data/com.haval.h6dash/files/maps", 17, mw - 48, Pal.FAINT, Draw.MED, Draw.C);
+                d.textFit(c, mx + mw / 2, my + mH / 2 + 34, "On the laptop, run connect-car.ps1 -Map to copy it over", 17, mw - 48, Pal.FAINT, Draw.MED, Draw.C);
             return;
         }
         // see-through: the map, drawn underneath, shows here
@@ -270,12 +270,12 @@ final class HomePage extends Page {
         float s = hPx / mH;   // screen pixels per page unit
         boolean up = headingUp();
 
-        // where we are: the GPS fix, else the last place the car stood, else the middle of Cape Town
+        // where we are: the GPS fix, else the last place the car stood, else the middle of Dubai
         double lat = car.lat, lon = car.lon;
         boolean fix = car.gpsFix && !Double.isNaN(lat);
         if (!fix) {
-            lat = car.prefs.contains("loc.lat") ? car.prefs.getFloat("loc.lat", 0) : -33.9249;
-            lon = car.prefs.contains("loc.lon") ? car.prefs.getFloat("loc.lon", 0) : 18.4241;
+            lat = car.prefs.contains("loc.lat") ? car.prefs.getFloat("loc.lat", 0) : 25.2048;
+            lon = car.prefs.contains("loc.lon") ? car.prefs.getFloat("loc.lon", 0) : 55.2708;
         }
         if (!Double.isNaN(car.headingDeg)) lastHead = car.headingDeg;
         float pad = up ? hPx * 0.32f : 0;
@@ -356,14 +356,14 @@ final class HomePage extends Page {
         d.text(c, sx + (bw + nw - uw + 6) / 2, my + 78, "km/h", 18, Pal.SILVER, Draw.MED, Draw.L);
         if (!follow) TrailPage.flatButton(c, d, mx + mw - 12 - 180, my + 108, 180, 60, "Re-centre", false, recB);
         if (ah != null && !Double.isNaN(ahM)) potholeChip(c, d, warnX1, my + 12, sx - 12 - warnX1, ah, ahM);
-        // bottom: the road and heading, and directions through CarPlay
+        // bottom: the road and heading, and directions through the phone
         float barY = my + mH - 84, cw = Math.min(260, mw * 0.45f);
         d.rect(c, mx + 12, barY, mw - 24, 72, 14, Pal.CARD);
         d.rectS(c, mx + 12, barY, mw - 24, 72, 14, 0, Pal.EDGE, 1);
         String where = road == null ? (fix ? "Off road" : "Waiting for GPS") : road.isEmpty() ? "Unnamed road" : road;
         String head = Double.isNaN(lastHead) || !fix ? "" : "  ·  " + compass(lastHead);
         d.textFit(c, mx + 32, barY + 45, where + head, 24, mw - 24 - cw - 52, Pal.TEXT, Draw.MED, Draw.L);
-        TrailPage.flatButton(c, d, mx + mw - 18 - cw, barY + 6, cw, 60, "Directions: CarPlay", true, navBtn);
+        TrailPage.flatButton(c, d, mx + mw - 18 - cw, barY + 6, cw, 60, car.androidAuto != null && car.androidAuto == 1 ? "Android Auto" : "Directions: CarPlay", true, navBtn);
     }
 
     /** Road watch's potholes to the map, when they or the one ahead change (and every 10 s, for a new map style). */
@@ -520,7 +520,7 @@ final class HomePage extends Page {
         if (upB.contains(x, y)) { car.prefs.edit().putBoolean(K_UP, !headingUp()).apply(); follow = true; camDirty = true; return true; }
         if (fullB.contains(x, y)) { mapFull = !mapFull; camDirty = true; return true; }
         if (recB.contains(x, y)) { follow = true; camDirty = true; return true; }
-        if (navBtn.contains(x, y)) { go.to(TO_CARPLAY_MAPS); return true; }
+        if (navBtn.contains(x, y)) { go.to(TO_PHONE_MAPS); return true; }
         if (!hole.contains(x, y)) return false;
         picked = potholeAt(mh, x, y); pickedAt = System.currentTimeMillis();   // the rest of the map: nothing (a drag pans it)
         return true;

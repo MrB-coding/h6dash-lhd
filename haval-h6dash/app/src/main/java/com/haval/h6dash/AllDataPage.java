@@ -91,14 +91,14 @@ final class AllDataPage extends Page {
             public void onScrollStateChanged(AbsListView v, int s) { if (s == SCROLL_STATE_IDLE) refreshSoon(); }
             public void onScroll(AbsListView v, int a, int b, int c) {}
         });
-        // Right-hand drive: the signal list on the left, settings and gauges on the driver's side (right).
+        // LHD build: settings and gauges on the driver's side (left), the signal list on the right.
         LinearLayout row = ui.row();
-        row.addView(lv, new LinearLayout.LayoutParams(0, Ui.MATCH, 1f));
-        row.addView(ui.gap(16, 1));
         android.widget.ScrollView side = new android.widget.ScrollView(ctx);
         side.setVerticalScrollBarEnabled(false);
         side.addView(sideBox, new android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         row.addView(side, new LinearLayout.LayoutParams(ui.px(560), Ui.MATCH));
+        row.addView(ui.gap(16, 1));
+        row.addView(lv, new LinearLayout.LayoutParams(0, Ui.MATCH, 1f));
         syncToggles();
         buildSlots();
         root = row;

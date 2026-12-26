@@ -80,11 +80,11 @@ final class OffRoadPage extends Page {
 
     @Override void draw(Canvas c, Draw d, Car car) {
         float top = 80, bot = Pal.CY1;
-        // Right-hand drive: air down (the hands-on part) on the driver's side.
-        airDown(c, d, 1020, top, 860, bot - top);
-        track(c, d, 524, top, 480, bot - top);
-        tilt(c, d, 40, top, 468, 300);
-        sensor(c, d, 40, top + 316, 468, bot - top - 316);
+        // LHD build, mirrored: air down (the hands-on part) on the driver's side.
+        airDown(c, d, 40, top, 860, bot - top);
+        track(c, d, 916, top, 480, bot - top);
+        tilt(c, d, 1412, top, 468, 300);
+        sensor(c, d, 1412, top + 316, 468, bot - top - 316);
     }
 
     // ------------------------------------------------------------------ air down / pump up

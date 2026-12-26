@@ -10,7 +10,7 @@ import java.util.Locale;
 /**
  * "Perf": acceleration times (0–60, 0–100, 80–120 km/h) worked out from the car's speed, the
  * highest readings since the last reset, and engine load, throttle and fuel flow from the OBD
- * dongle. Right-hand drive: the timers, which matter at a glance, sit on the driver's side.
+ * dongle. LHD build, mirrored: the timers, which matter at a glance, sit on the driver's side.
  */
 final class PerfPage extends Page {
     private final Car car;
@@ -28,11 +28,11 @@ final class PerfPage extends Page {
     @Override void draw(Canvas c, Draw d, Car car) {
         float top = 80, bot = Pal.CY1;
         long now = System.currentTimeMillis();
-        timers(c, d, 1516, top, 364, bot - top, now);
-        peaks(c, d, 1128, top, 372, bot - top);
-        gmeter(c, d, 732, top, 380, bot - top);
-        engine(c, d, 316, top, 400, bot - top);
-        pedals(c, d, 40, top, 260, bot - top);
+        timers(c, d, 40, top, 364, bot - top, now);
+        peaks(c, d, 420, top, 372, bot - top);
+        gmeter(c, d, 808, top, 380, bot - top);
+        engine(c, d, 1204, top, 400, bot - top);
+        pedals(c, d, 1620, top, 260, bot - top);
     }
 
     /**

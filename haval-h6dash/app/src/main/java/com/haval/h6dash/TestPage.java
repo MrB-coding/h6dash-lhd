@@ -283,9 +283,11 @@ final class TestPage extends Page {
         scanning = true;
         reader.execute(new Runnable() { public void run() {
             try {
-                for (TestTable.Row r : TestTable.ROWS) read(r);
+                // Asked before reading: if the state words start being trusted halfway, the rows already read need another go
                 AptivBridge a = car.aptiv;
-                scanned = a != null && a.ready() && a.stateWorks();
+                boolean trusted = a != null && a.ready() && a.stateWorks();
+                for (TestTable.Row r : TestTable.ROWS) read(r);
+                scanned = trusted;
             } finally { scanning = false; }
             h.post(new Runnable() { public void run() { applyFilter(); } });
         }});

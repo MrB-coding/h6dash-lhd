@@ -303,9 +303,9 @@ public class LiveTest {
         try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-tilt.png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, fo); }
         Field pf = MainActivity.class.getDeclaredField("pages"); pf.setAccessible(true);
         Page trail = ((java.util.List<Page>) pf.get(a)).get(2);
-        assertFalse("a tap on the gauge does not zero", trail.tap(1600, 222));
+        assertFalse("a tap on the gauge does not zero", trail.tap(304, 222));
         assertEquals(-10.0, car.pitch, 0.5);
-        assertTrue("the button zeroes", trail.tap(1476, 566));
+        assertTrue("the button zeroes", trail.tap(180, 566));
         assertEquals(0.0, car.pitch, 0.01);
         assertEquals(0.0, car.roll, 0.01);
         assertEquals("peaks restart from the new level", 0.0, car.maxPitch, 0.01);
@@ -377,7 +377,7 @@ public class LiveTest {
         // tapping either seat panel asks; the middle doesn't
         final int[] asked = {0};
         ClimatePage cp = new ClimatePage(null, null, new Runnable() { public void run() { asked[0]++; } });
-        assertTrue(cp.tap(670, 300)); assertTrue(cp.tap(1700, 300));
+        assertTrue(cp.tap(1250, 300)); assertTrue(cp.tap(180, 300));   // LHD build: passenger, driver
         assertFalse(cp.tap(960, 200));
         assertEquals(2, asked[0]);
 

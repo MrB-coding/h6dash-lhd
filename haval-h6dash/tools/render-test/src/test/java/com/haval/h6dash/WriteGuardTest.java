@@ -25,7 +25,8 @@ public class WriteGuardTest {
         "setGroupVolume",   // media volume, driver's yes 2026-12-17 (sent only through Controls.volume)
         // the amplifier's sound, driver's ask 2026-12-23 (only through Controls, checked by CarSound's allow-list)
         "setTuningCommand", "setSpeakerDelay", "setAudioBalance", "setAudioFade", "setSpeedCompensationLevel",
-        "setAudioBestPosition", "setAudioEQ", "enableDTSForInternalAMP"));
+        "setAudioBestPosition", "setAudioEQ", "enableDTSForInternalAMP",
+        "setFactoryUSBMode"));   // the USB port's mode, owner's ask 2026-12-26 (only through Controls.usbMode, parked)
 
     static File src() {
         File dir = new File(System.getProperty("src.dir", "src/main-java/com/haval/h6dash"));
@@ -40,6 +41,9 @@ public class WriteGuardTest {
     static final java.util.Set<String> CLUSTER = new java.util.HashSet<String>(java.util.Arrays.asList(
         "setNaviApp", "setNaviStatus", "setNextRoadName", "setNextArrowIcon",
         "setDistanceToNextArrow", "setDistanceToNextArrowUnit",
+        // the song on the driver's screen (owner's ask 2026-12-26)
+        "setCurrentSource", "setSourceAction", "setSourceType", "setDeviceStatus", "setPlayStatus", "setSongName", "setArtistName",
+        "setAlbumName", "setAlbumFileID", "setPlayTime", "setTotalTime",
         "setSequenceNO", "setThemeID", "setLayoutType", "setThemePackageName", "setThemeVersion"));   // which of GWM's cluster designs to show (driver's yes 2026-12-23)
     static final Pattern SET_NAME = Pattern.compile("\"(set[A-Z]\\w*)\"");
     static final Pattern OTHER_WRITE = Pattern.compile(
@@ -110,7 +114,7 @@ public class WriteGuardTest {
         "createThemeManager", "isConnected", "getLocalThemeList", "getCurrentTheme",
         "getSpeakerDelay", "getAudioBalance", "getAudioFade", "getSpeedCompensationLevel", "getAudioBestPosition",
         "isDTSForInternalAMPEnabled", "getAudioEQIndex",               // the car's sound settings
-        "getGroupVolume", "getGroupMaxVolume",                         // media volume reads
+        "getFactoryUSBMode", "getGroupVolume", "getGroupMaxVolume",                         // media volume reads
         "getIPodManager", "getId3Info", "getTitle", "getArtist", "getAlbum", "getPlaybackStatus",
         "getPlaybackDuration", "getPlaybackElapsedTime", "getArtwork"));   // CarPlay now playing   // theme service reads   // Bluetooth: the dongle's channel-1 socket
     static final Pattern LOOKUP = Pattern.compile("get(?:Declared)?Method\\(\\s*\"(\\w+)\"");
@@ -151,7 +155,7 @@ public class WriteGuardTest {
     }
 
     /** Only Controls calls the bridge's send methods, so every write passes its allow-list. */
-    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|Tilt|ClusterTheme|Tuning|Delay|Sound)|setMediaVolume)\\(");
+    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|Tilt|ClusterTheme|Tuning|Delay|Sound|UsbMode|Source|Track|PlayTime|Play)|setMediaVolume)\\(");
 
     @Test public void onlyControlsSends() throws Exception {
         StringBuilder bad = new StringBuilder();

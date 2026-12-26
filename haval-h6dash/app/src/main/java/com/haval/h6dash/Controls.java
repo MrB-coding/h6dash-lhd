@@ -427,6 +427,67 @@ final class Controls {
     void clusterArrow(final int arrow, final String name, final int metres) {
         if (!car.demo) ex.execute(new Runnable() { public void run() { note("arrow", car.cluster.sendArrow(arrow, name, metres)); } });
     }
+    // The song on the driver's screen (ClusterSong, 2026-12-26): text only, the car's own media messages.
+    private String song(int src, String title, String artist, String album, boolean playing) {
+        String e = car.cluster.sendSource(src, true);
+        if (e == null) e = car.cluster.sendTrack(src, title, artist, album);
+        return e != null ? e : car.cluster.sendPlay(src, playing);
+    }
+    private String songEnd(int src) {
+        String e = car.cluster.sendPlay(src, false);
+        return e != null ? e : car.cluster.sendSource(src, false);
+    }
+    void clusterSong(final int src, final String title, final String artist, final String album, final boolean playing) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("song", song(src, title, artist, album, playing)); } });
+    }
+    void clusterPlay(final int src, final boolean playing) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("song", car.cluster.sendPlay(src, playing)); } });
+    }
+    void clusterPlayTime(final int src, final int sec, final int total) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("song", car.cluster.sendPlayTime(src, sec, total)); } });
+    }
+    void clusterSongEnd(final int src) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("song", songEnd(src)); } });
+    }
+    private volatile int songNo;
+    /** A made-up song for ten seconds, parked, under the chosen "Shown as". */
+    void songTest() {
+        if (!enabled()) { report("Song test: Controls are off", -1); return; }
+        if (car.demo) { report("Song test: demo mode", -1); return; }
+        if (!parked()) { report("Song test: only while parked", -1); return; }
+        final int src = ClusterSong.sourceFor(car.prefs, null), my = ++songNo;
+        final Runnable once = new Runnable() { public void run() {
+            if (songNo != my) return;
+            String e = song(src, "H6 Dash test", "Test artist", "Test album", true);
+            report("Song test: " + (e == null ? "look at the driver's screen" : "not sent (" + e + ")"), e == null ? 1 : -1);
+        }};
+        ex.execute(once);
+        // the first send can come before the car's display service has answered: once more
+        quietH.postDelayed(new Runnable() { public void run() { ex.execute(once); } }, 2000);
+        quietH.postDelayed(new Runnable() { public void run() {
+            ex.execute(new Runnable() { public void run() { if (songNo == my) songEnd(src); } });
+        }}, TEST_MS);
+    }
+
+    static final String[] USB_MODES = {"Host", "Peripheral", "TCP/IP"};
+    /** The USB port's mode (owner's ask, 2026-12-26), as Engineer Mode's Others tab sets it. Parked only. */
+    void usbMode(final int mode) {
+        if (mode < 0 || mode >= USB_MODES.length) { refuse("USB mode"); return; }
+        final String what = "USB " + USB_MODES[mode];
+        if (!enabled()) { report("USB: Controls are off", -1); return; }
+        if (car.demo) { report(what + ": demo mode, nothing sent", -1); return; }
+        if (!parked()) { report("USB: only while parked", -1); return; }
+        report(what + ": sending", 0);
+        ex.execute(new Runnable() { public void run() {
+            String e = car.aptiv.sendUsbMode(car.context(), mode);
+            if (e != null) { report(what + ": not sent (" + e + ")", -1); return; }
+            Integer now = car.aptiv.usbMode(car.context());
+            // the car stores the number even when its USB service doesn't answer, so this isn't proof the port changed
+            if (now != null && now == mode) report(what + ": set", 1);
+            else report(what + ": sent, the car still says " + (now == null || now < 0 || now >= USB_MODES.length ? "nothing" : USB_MODES[now]), 0);
+        }});
+    }
+
     private String clusterErr = "";
     private void note(String what, String err) {
         String e = err == null ? "" : what + ": " + err;
@@ -929,13 +990,29 @@ final class Controls {
         }, bodyMs, true, true);
     }
 
-    /** Automatic seat heating stepping down (driver, 2026-12-22): the driver's seat to 2, 1 or off, at any speed; never up to 3. */
-    void autoSeatLower(final String name, final int lvl) {
-        if (lvl < 0 || lvl > 2 || !allowedSetting(Car.F_SEAT_HEAT_D, lvl)) { refuse(name); return; }
+    /** The windows above a set speed (WindowAuto, 2026-12-26): closing only, windows only. */
+    void autoCloseWindows(final String name) {
+        final java.util.List<Integer> open = new java.util.ArrayList<Integer>();
+        if (car.winFitted) for (int i = 0; i < 4; i++) if (car.winPos[i] == null || car.winPos[i] != Car.POS_UP) open.add(Car.F_WIN[i]);
+        if (open.isEmpty()) return;
         L.i("control: auto " + name);
         send(name, new Op() {
-            public String go(AptivBridge a) { return a.sendSetting(Car.F_SEAT_HEAT_D, lvl); }
-            public boolean took(AptivBridge a) { Integer r = a.value(Car.F_SEAT_HEAT_D); return r != null && r == lvl; }
+            public String go(AptivBridge a) {
+                for (int fn : open) { String e = a.sendSetting(fn, Car.WIN_CLOSE); if (e != null) return e; sleep(PRESS_MS); }
+                return null;
+            }
+            public boolean took(AptivBridge a) { for (int fn : open) if (!bodyTook(a, fn, Car.WIN_CLOSE)) return false; return true; }
+        }, bodyMs, true, true);
+    }
+
+    /** Automatic seat heating stepping down (driver, 2026-12-22): the driver's seat to 2, 1 or off, at any speed; never up to 3. */
+    void autoSeatLower(final String name, final int lvl) {
+        final int fn = car.driverHeatFn();
+        if (lvl < 0 || lvl > 2 || !allowedSetting(fn, lvl)) { refuse(name); return; }
+        L.i("control: auto " + name);
+        send(name, new Op() {
+            public String go(AptivBridge a) { return a.sendSetting(fn, lvl); }
+            public boolean took(AptivBridge a) { Integer r = a.value(fn); return r != null && r == lvl; }
         }, verifyMs, true);
     }
 

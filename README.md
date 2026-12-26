@@ -63,7 +63,7 @@ support more versions.
 The 2021 H6's head unit (Aptiv, Android 9) knows far more about the car than its own screens show:
 tyre temperatures, oil temperature, wheel speeds, the AWD coupling, pedal positions, the 12 V
 battery's health and the car's settings. H6 Dash reads all of it and presents it in one app made
-for this screen and this car, laid out for **right-hand drive**: the driver's information and the
+for this screen and this car, laid out here for **left-hand drive**: the driver's information and the
 navigation sit nearest the driver.
 
 It also controls the car through a short, tested allow-list: climate, seats, windows, sunroof and
@@ -92,7 +92,7 @@ Day-to-day at a glance: speed and gear, fuel and range, windows and sunroof (wit
 which needs a second tap within 5 seconds), now playing, an **alerts** card (potholes ahead, warnings,
 windows closing by themselves, and each automation at work with its time left), and **quick climate**: a
 temperature slider that sets both sides at once, a fan slider, and Auto, Recirculate, and air to the
-head or to head and feet. Tap a card to open its page. The driver's side is on the right, as in the car.
+head or to head and feet. Tap a card to open its page. The driver's side is on the left, as in the car.
 
 ### Drive
 
@@ -293,7 +293,7 @@ Android Automotive's design guidelines, the NHTSA distraction guidelines and ISO
 - **Easy to hit on a bumpy road:** buttons 56–64 px tall, header controls react across the full
   76 px header, and switches sit far enough apart that a miss never lands on the neighbour.
 - **Glanceable:** one idea a card, at most six controls a card, one line of explanation; what you
-  use while driving sits on the right, nearest the driver.
+  use while driving sits on the left, nearest the driver.
 - **Contrast** of 4.5 : 1 for text in both looks; colour never carries meaning alone.
 
 ---
@@ -439,8 +439,8 @@ of the logbook, tracks, settings and log. Ten wrong codes close it.
 > That zip shows **where your car has been** (home included) and can contain your **VIN**. Never attach
 > it to a GitHub issue or post it: issues here are public.
 
-**Updates** (Vehicle › Settings): checks this repository's
-[releases](https://github.com/MyburghRoux/haval_h6_Infotainment/releases) for a newer
+**Updates** (Vehicle › Settings): checks the left-hand-drive releases
+(`MrB-coding/h6dash-lhd` on GitHub, not the author's right-hand-drive ones) for a newer
 `h6dash-<version>` build, then installs it while parked. Before installing, it checks that the
 release is a newer H6 Dash signed with the same key.
 
@@ -450,7 +450,7 @@ release is a newer H6 Dash signed with the same key.
 > head unit's own wireless-debugging connection (127.0.0.1:5555), the same way `adb install` does
 > from a laptop. That needs wireless debugging left on; if it's off, install over ADB as above.
 
-Publishing a release: `haval-h6dash/tools/release.sh` uploads `H6Dash.apk` as release `h6dash-<versionCode>`.
+Publishing a release: `C:\h6tools\scripts\publish-lhd.ps1`. Don't use `haval-h6dash/tools/release.sh` here; it's the author's.
 
 ---
 

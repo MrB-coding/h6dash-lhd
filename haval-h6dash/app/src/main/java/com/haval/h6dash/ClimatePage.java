@@ -27,8 +27,8 @@ final class ClimatePage extends Page {
     private final Runnable[] sendTemp = new Runnable[2];
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable askSides;
-    // Concept board layout (2026-12-17): cabin | passenger | climate | driver (right-hand drive).
-    static final float CAB_X = 32, CAB_W = 468, PAS_X = 520, ZONE_W = 300, CLI_X = 840, CLI_W = 728, DRV_X = 1588;
+    // Concept board layout (2026-12-17), mirrored for the LHD build (2026-12-26): driver | climate | passenger | cabin.
+    static final float DRV_X = 32, ZONE_W = 300, CLI_X = 352, CLI_W = 728, PAS_X = 1100, CAB_X = 1420, CAB_W = 468;
     static final RectF LEFT_ZONE = new RectF(PAS_X, 80, PAS_X + ZONE_W, Pal.CY1), RIGHT_ZONE = new RectF(DRV_X, 80, DRV_X + ZONE_W, Pal.CY1);
     static final float TOP = 80, BOT = Pal.CY1;
 
@@ -39,7 +39,7 @@ final class ClimatePage extends Page {
     /** The four directions the car takes; windscreen only is the Front defrost button (driver, 2026-12-22). */
     private final RectF[] airTiles = {new RectF(), new RectF(), new RectF(), new RectF()};
     private final android.graphics.Path ip = new android.graphics.Path();
-    // [0] right (driver) panel, [1] left (passenger) panel
+    // [0] driver panel (left), [1] passenger panel (right)
     private final RectF[] minus = { new RectF(), new RectF() }, plus = { new RectF(), new RectF() };
     // seat heat, seat ventilation and (if fitted) wheel heat tiles: [0] driver panel, [1] passenger panel
     private final RectF[] heatTile = { new RectF(), new RectF() }, ventTile = { new RectF(), new RectF() };
@@ -231,8 +231,8 @@ final class ClimatePage extends Page {
     @Override void draw(Canvas c, Draw d, Car car) {
         float top = TOP, bot = BOT;
         boolean ctl = car.controls.enabled();
-        // Right-hand drive: the driver's panel is on the right. If the car's "driver" zone turned
-        // out to be the left seat on this unit, the driver swapped them on this page.
+        // LHD build: the driver's panel is on the left. If the car's "driver" zone turned
+        // out to be the right seat on this unit, the driver swapped them on this page.
         boolean sw = car.climateSidesSwapped();
         cabin(c, d, CAB_X, top, CAB_W, bot - top);
         zone(c, d, 1, PAS_X, top, bot, "PASSENGER", shownTemp(1, sw ? car.tDriver : car.tPass), sw ? car.seatHeatD : car.seatHeatP, sw ? car.seatVentD : car.seatVentP, ctl, car.ventFitted, false);
@@ -303,7 +303,7 @@ final class ClimatePage extends Page {
         float by = y + h - 24 - 64;              // Open all / Close all
         float gap = 12, tw = (iw - gap) / 2, top = y + 60;
         float th = (by - 16 - top - 2 * gap) / 3;
-        int[] wo = {1, 0, 2, 3};   // passenger, driver, rear left, rear right: 2 x 2 as seen from above
+        int[] wo = {0, 1, 2, 3};   // LHD build: driver, passenger, rear left, rear right: 2 x 2 as seen from above
         for (int r = 0; r < 4; r++) {
             int i = wo[r];
             float tx = ix + (r % 2) * (tw + gap), ty = top + (r / 2) * (th + gap);
@@ -368,7 +368,7 @@ final class ClimatePage extends Page {
         float gap = 10, bw = (w - 48 - gap * (n - 1)) / n, by = bot - 96, bh = 72;
         int i = 0;
         seatTile(c, d, x + 24 + i++ * (bw + gap), by, bw, bh, "Seat heat", heat, heatTile[s]);
-        if (ventFitted) seatTile(c, d, x + 24 + i++ * (bw + gap), by, bw, bh, "Seat vent", vent, ventTile[s]);
+        if (ventFitted) seatTile(c, d, x + 24 + i++ * (bw + gap), by, bw, bh, "Seat cool", vent, ventTile[s]);
         else ventTile[s].setEmpty();
         if (wheel) seatTile(c, d, x + 24 + i * (bw + gap), by, bw, bh, "Wheel heat", car.wheelHeat, wheelTile);
         else if (s == 0) wheelTile.setEmpty();
@@ -378,7 +378,7 @@ final class ClimatePage extends Page {
         boolean lit = lvl != null && lvl > 0;
         d.rect(c, x, y, w, h, 16, lit ? Pal.AMB_FILL : Pal.CARD2);
         if (lit) d.rectS(c, x, y, w, h, 16, 0, Pal.AMB, 1.5f);
-        d.text(c, x + w / 2, y + 28, label, 16, Pal.TEXT, Draw.MED, Draw.C);
+        d.textFit(c, x + w / 2, y + 28, label, 16, w - 8, Pal.TEXT, Draw.MED, Draw.C);
         d.text(c, x + w / 2, y + 58, lvl == null ? Draw.DASH : lvl == 0 ? "off" : String.valueOf(lvl), 26, lvl == null ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.C);
         out.set(x, y, x + w, y + h);
     }

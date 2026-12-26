@@ -54,18 +54,18 @@ final class DrivePage extends Page {
     }
 
     // Concept B board layout (2026-12-17): temperatures and tyres | power split and fuel | speed on the
-    // driver's side (right-hand drive). Flat cards, silver bars, red only for what matters.
+    // driver's side (LHD build: the left). Flat cards, silver bars, red only for what matters.
     @Override void draw(Canvas c, Draw d, Car car) {
-        temps(c, d, 32, 80, 658, 196);
-        tyres(c, d, 32, 296, 658, 316);
-        split(c, d, 710, 80, 656, 222);
-        fuel(c, d, 710, 322, 656, 290);
-        speed(c, d, 1388, 80, 500, 532);
+        temps(c, d, 1230, 80, 658, 196);
+        tyres(c, d, 1230, 296, 658, 316);
+        split(c, d, 554, 80, 656, 222);
+        fuel(c, d, 554, 322, 656, 290);
+        speed(c, d, 32, 80, 500, 532);
         if (panel) drivePanel(c, d);
     }
 
     private void drivePanel(Canvas c, Draw d) {
-        float x0 = 40, y0 = 96, w = 1360, h = 512;
+        float x0 = 520, y0 = 96, w = 1360, h = 512;
         panelBox.set(x0, y0, x0 + w, y0 + h);
         d.rect(c, x0, y0, w, h, 24, Pal.BG);
         d.card(c, x0, y0, w, h, "DRIVE SETTINGS", null, Pal.AMB);

@@ -176,7 +176,7 @@ public class InteractionTest {
         layoutAndDraw(a);
         View dash = ((ViewGroup) ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
         float[] hv = DashView.havalItem();
-        tap(dash, hv[0], hv[1]);   // HAVAL, right end of the bottom bar
+        tap(dash, hv[0], hv[1]);   // HAVAL, left end of the bottom bar
         idle(1);
         Intent next = ((org.robolectric.shadows.ShadowActivity) org.robolectric.shadow.api.Shadow.extract(a)).getNextStartedActivity();
         assertNotNull("home intent", next);

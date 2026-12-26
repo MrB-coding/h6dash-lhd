@@ -187,6 +187,30 @@ public class AutoTest {
         assertEquals(AptivCarSettingFunction.SENT.toString(), 1, AptivCarSettingFunction.SENT.size());
     }
 
+    /** Sides swapped in Settings: the automatic seat heat warms the other seat too, not only the Climate page's buttons. */
+    @Test public void coldStartHeatingFollowsSwappedSides() throws Exception {
+        AptivCarSettingFunction.VALUES.put(Car.F_SEAT_HEAT_P, 0);
+        Auto.heatStepMs = 1600;
+        try {
+            carOf(start(false, true, 12)).setClimateSidesSwapped(true);
+            waitFor(() -> AptivCarSettingFunction.SENT.contains("setting 65=0"), 60000);
+            assertEquals("[setting 65=3, setting 65=2, setting 65=1, setting 65=0]", AptivCarSettingFunction.SENT.toString());
+        } finally { Auto.heatStepMs = 60000; }
+    }
+
+    /** Left-hand drive: an open rear RIGHT window (332) is closed with the rear right order (324), and only that one. */
+    @Test public void closesTheRearWindowThatIsOpen() throws Exception {
+        allShut();
+        AptivCarSettingFunction.VALUES.put(332, Car.POS_DOWN);
+        Car car = carOf(start(false, false, 5));
+        pump(7000);
+        assertEquals(Integer.valueOf(Car.POS_UP), car.winPos[2]);
+        assertEquals("Rear right shows open", Integer.valueOf(Car.POS_DOWN), car.winPos[3]);
+        CarPropertyManager.put(Car.P_IGN, 0, 2);
+        waitFor(() -> AptivCarSettingFunction.SENT.contains("setting 324=" + Car.WIN_CLOSE), 15000);
+        assertFalse(AptivCarSettingFunction.SENT.toString(), AptivCarSettingFunction.SENT.contains("setting 323=" + Car.WIN_CLOSE));
+    }
+
     /** Seat heat starts at 3, then 2, 1, off, also while driving (2026-12-22). */
     @Test public void seatHeatStepsDownToOff() throws Exception {
         Auto.heatStepMs = 1600;   // 5 "minutes" = 8 s a level

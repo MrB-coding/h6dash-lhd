@@ -291,8 +291,8 @@ final class SoundPage extends Page {
     // ---------------------------------------------------------------- where the sound is, and sound that follows the drive
     private static final String[] SPEEDS = {"Off", "Low", "Medium", "High"};
     private static final String[] PLACES = {"Middle", "Driver", "Front", "Rear"};
-    /** Balance (right is +) and fade (front is +); the driver sits on the right. */
-    private static final int[][] PLACE = {{0, 0}, {4, 3}, {0, 5}, {0, -5}};
+    /** Balance (right is +) and fade (front is +); LHD build: the driver sits on the left. */
+    private static final int[][] PLACE = {{0, 0}, {-4, 3}, {0, 5}, {0, -5}};
 
     private void position(Canvas c, Draw d) {
         float y = TOP, x = 32, w = 900;
@@ -307,7 +307,7 @@ final class SoundPage extends Page {
         for (int i = 0; i < 4; i++) {
             float sx = cabin.left + cabin.width() * (i % 2 == 0 ? 0.27f : 0.73f), sy = cabin.top + cabin.height() * (i < 2 ? 0.3f : 0.72f);
             d.rect(c, sx - 52, sy - 44, 104, 88, 20, Pal.CARD2);
-            d.text(c, sx, sy + 7, i == 1 ? "You" : "", 19, Pal.DIM, Draw.MED, Draw.C);
+            d.text(c, sx, sy + 7, i == 0 ? "You" : "", 19, Pal.DIM, Draw.MED, Draw.C);
         }
         d.text(c, cabin.left + 20, cabin.top + 30, "FRONT", 16, Pal.DIM, Draw.MED, Draw.L, 0.08f);
         d.text(c, cabin.left + 20, cabin.bottom - 16, "REAR", 16, Pal.DIM, Draw.MED, Draw.L, 0.08f);

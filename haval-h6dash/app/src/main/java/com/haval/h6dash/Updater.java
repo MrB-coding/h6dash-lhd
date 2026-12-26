@@ -15,6 +15,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -22,14 +23,14 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Updates over the phone's hotspot (driver, 2026-12-19). Settings › "Updates" looks at the GitHub
- * releases of the H6 Dash repo for a tag "h6dash-<versionCode>" with an .apk attached. A newer one is
+ * Updates over Wi-Fi (driver, 2026-12-19). Settings › "Updates" looks at the GitHub releases of the
+ * left-hand-drive version (the author's are right-hand drive and would replace it) for a tag "h6dash-<versionCode>" with an .apk attached. A newer one is
  * offered; a second tap downloads it, checks it is H6 Dash, newer, and signed with the same key as the
  * installed app (Android would refuse anything else too), and installs it, parked only. The app restarts
  * by itself afterwards (Receiver, on MY_PACKAGE_REPLACED).
  */
 final class Updater {
-    static final String RELEASES = "https://api.github.com/repos/MyburghRoux/haval_h6_Infotainment/releases?per_page=30";
+    static String releases = "https://api.github.com/repos/MrB-coding/h6dash-lhd/releases?per_page=30";   // tests point it elsewhere
     static final String TAG_PREFIX = "h6dash-";
     static final String ACTION_DONE = "com.haval.h6dash.INSTALL_DONE";
 
@@ -53,16 +54,24 @@ final class Updater {
         busy = true;
         final Context ctx = car.context();
         new Thread(new Runnable() { public void run() {
-            try { if (offerUrl == null) check(ctx); else install(car, ctx); }
+            try {
+                if (PhoneShare.wifiIp() == null) status = NO_WIFI;
+                else if (offerUrl == null) check(ctx);
+                else install(car, ctx);
+            }
             catch (Throwable t) { status = failed("Update failed: ", t.getMessage()); L.w("update: " + t); }
             finally { busy = false; }
         }}, "h6dash-update").start();
     }
 
-    private static void check(Context ctx) throws Exception {
-        if (PhoneShare.wifiIp() == null) { status = "Not on Wi-Fi: connect the head unit to your phone's hotspot first."; return; }
+    static final String NO_WIFI = "Not on Wi-Fi. Join one, then tap Updates.";
+
+    static void check(Context ctx) throws Exception {
         status = "Checking…";
-        JSONArray a = new JSONArray(new String(get(RELEASES), "UTF-8"));
+        ByteArrayOutputStream list = new ByteArrayOutputStream();
+        try { get(releases, list); }
+        catch (FileNotFoundException e) { status = "No updates have been published yet."; return; }
+        JSONArray a = new JSONArray(new String(list.toByteArray(), "UTF-8"));
         int mine = myCode(ctx), best = 0;
         String url = null, name = null;
         for (int i = 0; i < a.length(); i++) {
@@ -91,7 +100,7 @@ final class Updater {
         if (!car.controls.parked()) { status = "Park first, then tap Install."; return; }
         status = "Downloading " + offerName + "…";
         File f = new File(ctx.getCacheDir(), "update.apk");
-        try (OutputStream o = new FileOutputStream(f)) { o.write(get(offerUrl)); }
+        try (OutputStream o = new FileOutputStream(f)) { get(offerUrl, o); }
         PackageManager pm = ctx.getPackageManager();
         PackageInfo got = pm.getPackageArchiveInfo(f.getPath(), PackageManager.GET_SIGNATURES);
         PackageInfo me = pm.getPackageInfo(ctx.getPackageName(), PackageManager.GET_SIGNATURES);
@@ -99,7 +108,7 @@ final class Updater {
         if (got.versionCode <= me.versionCode) { refuse(f, "the download isn't newer"); return; }
         if (got.signatures == null || got.signatures.length == 0 || !got.signatures[0].equals(me.signatures[0])) { refuse(f, "the download isn't signed with your key"); return; }
         // the download takes a while: still parked? (the offer stays, so Install can be tapped again)
-        if (!car.controls.parked()) { f.delete(); status = "Not installed: the car started moving. Park, then tap Install again."; L.i("update: moving, not installed"); return; }
+        if (!car.controls.parked()) { f.delete(); status = "The car started moving. Park, then tap Install again."; L.i("update: moving, not installed"); return; }
         status = "Installing " + offerName + ": H6 Dash restarts by itself.";
         L.i("update: installing " + got.versionName + " (" + got.versionCode + ")");
         // through the head unit's own debug connection first: GWM's install whitelist doesn't apply there
@@ -131,7 +140,7 @@ final class Updater {
     /** GWM's whitelist only gets a say when the debug connection failed: that is what to fix (driver, 2026-12-23; the switch goes off at every restart). */
     static String failed(String what, String msg) {
         if (msg == null || !msg.contains("whitelist")) return what + msg;
-        return "ADB is off: Engineer mode › Enable ADB, then Install" + (viaAdb.contains("is off") ? "." : " (" + viaAdb + ").");
+        return "Wireless adb is off: tap Extras › TCP/IP, then Updates" + (viaAdb.contains("is off") ? "." : " (" + viaAdb + ").");
     }
 
     private static void refuse(File f, String why) {
@@ -140,7 +149,8 @@ final class Updater {
         L.w("update: not installed, " + why);
     }
 
-    private static byte[] get(String url) throws Exception {
+    /** Fetches url into out; the APK goes straight to its file (20 MB). FileNotFoundException on a 404. */
+    static void get(String url, OutputStream out) throws Exception {
         for (int hop = 0; hop < 5; hop++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(15000); c.setReadTimeout(30000);
@@ -149,12 +159,14 @@ final class Updater {
             c.setInstanceFollowRedirects(false);
             int rc = c.getResponseCode();
             if (rc / 100 == 3) { url = c.getHeaderField("Location"); c.disconnect(); if (url == null) break; continue; }
+            if (rc == 404) { c.disconnect(); throw new FileNotFoundException("GitHub answered 404"); }
             if (rc != 200) { c.disconnect(); throw new Exception("GitHub answered " + rc); }
             try (InputStream in = c.getInputStream()) {
-                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                long want = c.getContentLengthLong(), got = 0;
                 byte[] buf = new byte[65536]; int n;
-                while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
-                return b.toByteArray();
+                while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); got += n; }
+                if (want > 0 && got != want) throw new Exception("the download stopped early");
+                return;
             } finally { c.disconnect(); }
         }
         throw new Exception("too many redirects");

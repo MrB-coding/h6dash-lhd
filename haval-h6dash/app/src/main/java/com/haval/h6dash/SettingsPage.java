@@ -36,7 +36,7 @@ final class SettingsPage extends Page {
 
     SettingsPage(Car car, Launcher launcher) { super("Settings"); this.car = car; this.launcher = launcher; }
 
-    private static RectF[] rects(int n) { RectF[] r = new RectF[n]; for (int i = 0; i < n; i++) r[i] = new RectF(); return r; }
+    static RectF[] rects(int n) { RectF[] r = new RectF[n]; for (int i = 0; i < n; i++) r[i] = new RectF(); return r; }
 
 
     @Override boolean tap(float x, float y) {
@@ -44,7 +44,7 @@ final class SettingsPage extends Page {
         android.content.SharedPreferences p = car.prefs;
         if (engBtn.contains(x, y)) { if (launcher != null) launcher.openEngineer(); return true; }
         if (shareBtn.contains(x, y)) { if (PhoneShare.open()) PhoneShare.stop(); else PhoneShare.start(car.context()); return true; }
-        if (updBtn.contains(x, y)) { Updater.tap(car); return true; }
+        if (updBtn.contains(x, y)) { Updater.tap(car); if (launcher != null && !car.demo && PhoneShare.wifiIp() == null) launcher.openWifi(); return true; }
         if (tripsBtn.contains(x, y)) { if (resetTrips != null) resetTrips.run(); return true; }
         for (int i = 0; i < THEMES.length; i++) if (themeR[i].contains(x, y)) {
             if (Controls.moreTheme(THEMES[i])) k.clusterTheme(THEMES[i]);
@@ -181,7 +181,7 @@ final class SettingsPage extends Page {
         d.textFit(c, x + 24, y + 194, nt != null ? nt : !k.enabled() ? "Controls are off (Vehicle › Test)."
                 : "Takes effect after a restart (car off, then on).", 18, w - 48, nt != null ? Pal.AMB2 : Pal.SILVER, Draw.MED, Draw.L);
         float bw = (w - 48 - 12) / 2, by = y + h - 130;
-        TrailPage.flatButton(c, d, x + 24, by, bw, 56, "Engineer mode", false, engBtn);
+        TrailPage.flatButton(c, d, x + 24, by, bw, 56, "Software password", false, engBtn);
         TrailPage.flatButton(c, d, x + 36 + bw, by, bw, 56, "Reset all trips", false, tripsBtn);
         TrailPage.flatButton(c, d, x + 24, by + 66, bw, 56, sharing ? "Stop sending" : "Send logs", sharing, shareBtn);
         TrailPage.flatButton(c, d, x + 36 + bw, by + 66, bw, 56, Updater.busy ? "Working…" : Updater.offerUrl != null ? "Install update" : "Updates", Updater.offerUrl != null, updBtn);

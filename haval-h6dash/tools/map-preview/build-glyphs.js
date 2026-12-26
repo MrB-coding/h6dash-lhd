@@ -1,6 +1,9 @@
 // Turns H6 Dash's own Barlow fonts into the glyph files the map engine draws labels with
 // (glyphs/<font>/<start>-<end>.pbf). Latin, Latin extended and punctuation are enough for the
 // Western Cape (Afrikaans and English names).
+// The Arabic ranges (1536 and 64256-65279) are Noto Sans Medium, ready made, from
+// github.com/protomaps/basemaps-assets (SIL Open Font License): Barlow has no Arabic, and some UAE
+// roads have only an Arabic name. This script leaves those files alone.
 //   node build-glyphs.js
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +24,7 @@ const LAST = 8447;   // up to the end of General Punctuation (· – ’ …)
     const dir = path.join(OUT, name);
     fs.mkdirSync(dir, { recursive: true });
     for (let start = 0; start <= LAST; start += 256) {
+      if (start === 1536) continue;   // Arabic, from Noto
       const end = start + 255;
       const pbf = await new Promise((ok, fail) =>
         fontnik.range({ font, start, end }, (err, data) => (err ? fail(err) : ok(data))));

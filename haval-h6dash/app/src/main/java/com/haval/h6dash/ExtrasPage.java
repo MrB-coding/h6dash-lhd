@@ -1,0 +1,138 @@
+package com.haval.h6dash;
+
+import android.graphics.Canvas;
+import android.graphics.RectF;
+
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.util.Collections;
+
+/** Vehicle › "Extras" (LHD build, 2026-12-26): USB port, Wi-Fi, software password, song on the driver's screen, windows. */
+final class ExtrasPage extends Page {
+    private final Car car;
+    private final Launcher launcher;
+    private final RectF[] usb = SettingsPage.rects(Controls.USB_MODES.length), srcR = SettingsPage.rects(ClusterSong.SRC.length), screenR = SettingsPage.rects(2);
+    private final RectF wifiBtn = new RectF(), pwBtn = new RectF(), songSw = new RectF(), songTest = new RectF(),
+            winSw = new RectF(), winM = new RectF(), winP = new RectF(), screenStop = new RectF();
+    private volatile String address = "";
+    private volatile Integer usbNow;
+    private volatile long readAt;
+    private volatile boolean reading;
+
+    ExtrasPage(Car car, Launcher launcher) { super("Extras"); this.car = car; this.launcher = launcher; }
+
+    @Override boolean tap(float x, float y) {
+        Controls k = car.controls;
+        android.content.SharedPreferences p = car.prefs;
+        for (int i = 0; i < usb.length; i++) if (usb[i].contains(x, y)) { k.usbMode(i); readAt = 0; return true; }
+        if (wifiBtn.contains(x, y)) { if (launcher != null) launcher.openWifi(); return true; }
+        if (pwBtn.contains(x, y)) { if (launcher != null) launcher.openEngineer(); return true; }
+        if (songSw.contains(x, y)) { p.edit().putBoolean(ClusterSong.K_ON, !ClusterSong.on(p)).apply(); return true; }
+        if (songTest.contains(x, y)) { k.songTest(); return true; }
+        for (int i = 0; i < srcR.length; i++) if (srcR[i].contains(x, y)) { p.edit().putInt(ClusterSong.K_SRC, ClusterSong.SRC[i]).apply(); return true; }
+        if (winSw.contains(x, y)) { p.edit().putBoolean(WindowAuto.K_ON, !WindowAuto.on(p)).apply(); return true; }
+        if (winM.contains(x, y) || winP.contains(x, y)) {
+            int v = WindowAuto.kmh(p) + (winP.contains(x, y) ? WindowAuto.STEP : -WindowAuto.STEP);
+            p.edit().putInt(WindowAuto.K_KMH, Math.max(WindowAuto.MIN, Math.min(WindowAuto.MAX, v))).apply(); return true;
+        }
+        for (int i = 0; i < 2; i++) if (screenR[i].contains(x, y)) { if (launcher != null) launcher.screenTest(car, i + 1); return true; }
+        if (screenStop.contains(x, y)) { ScreenTest.stop("Stopped."); return true; }
+        return false;
+    }
+
+    /** The USB mode and the head unit's Wi-Fi address, read off the drawing thread. */
+    private void read() {
+        if (reading || System.currentTimeMillis() - readAt < 3000) return;
+        reading = true;
+        new Thread(new Runnable() { public void run() {
+            try { usbNow = car.demo ? Integer.valueOf(0) : car.aptiv.usbMode(car.context()); address = car.demo ? "192.168.1.20" : wifiAddress(); }
+            catch (Throwable ignore) {}
+            finally { readAt = System.currentTimeMillis(); reading = false; }
+        }}, "h6dash-extras").start();
+    }
+
+    static String wifiAddress() {
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!n.getName().startsWith("wlan") || !n.isUp()) continue;
+                for (InetAddress a : Collections.list(n.getInetAddresses())) if (a instanceof Inet4Address) return a.getHostAddress();
+            }
+        } catch (Throwable ignore) {}
+        return "";
+    }
+
+    @Override void draw(Canvas c, Draw d, Car car) {
+        read();
+        usb(c, d, 32, 80, 608, 256);
+        links(c, d, 32, 356, 608, 256);
+        song(c, d, 656, 80, 608, 532);
+        windows(c, d, 1280, 80, 608, 256);
+        screens(c, d, 1280, 356, 608, 256);
+    }
+
+    private String note(String prefix) {
+        Controls k = car.controls;
+        return System.currentTimeMillis() - k.lastAt < 15000 && k.last.startsWith(prefix) ? k.last : null;
+    }
+    private static void line(Canvas c, Draw d, float x, float y, float w, String s, boolean lit) {
+        d.textFit(c, x, y, s, 17, w, lit ? Pal.AMB2 : Pal.SILVER, Draw.MED, Draw.L);
+    }
+
+    private void usb(Canvas c, Draw d, float x, float y, float w, float h) {
+        d.card(c, x, y, w, h, "USB PORT", null, 0);
+        float bw = (w - 48 - 24) / 3;
+        for (int i = 0; i < 3; i++)
+            TrailPage.flatButton(c, d, x + 24 + i * (bw + 12), y + 60, bw, 64, Controls.USB_MODES[i], usbNow != null && usbNow == i, usb[i]);
+        String n = note("USB");
+        line(c, d, x + 24, y + 160, w - 48, n != null ? n : "Host: phone and Android Auto. Peripheral: laptop cable.", n != null);
+        line(c, d, x + 24, y + 190, w - 48, "TCP/IP: laptop over Wi-Fi, with no password.", false);
+        line(c, d, x + 24, y + 220, w - 48, "The car goes back to Host each time the screen restarts.", false);
+    }
+
+    private void links(Canvas c, Draw d, float x, float y, float w, float h) {
+        d.card(c, x, y, w, h, "WI-FI AND SOFTWARE PASSWORD", null, 0);
+        float bw = (w - 48 - 12) / 2;
+        TrailPage.flatButton(c, d, x + 24, y + 60, bw, 64, "Wi-Fi", false, wifiBtn);
+        TrailPage.flatButton(c, d, x + 36 + bw, y + 60, bw, 64, "Software password", false, pwBtn);
+        line(c, d, x + 24, y + 160, w - 48, address.isEmpty() ? "Wi-Fi isn't connected." : "This screen's Wi-Fi address: " + address, false);
+        line(c, d, x + 24, y + 190, w - 48, "Password: tap \"HW Version\" 12 times within 5 seconds.", false);
+        line(c, d, x + 24, y + 220, w - 48, "Type yours, and the Others tab appears on the left.", false);
+    }
+
+    private void song(Canvas c, Draw d, float x, float y, float w, float h) {
+        android.content.SharedPreferences p = car.prefs;
+        d.card(c, x, y, w, h, "SONG ON THE DRIVER'S SCREEN", null, 0);
+        d.text(c, x + 24, y + 98, "Show song and artist", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 90, ClusterSong.on(p), songSw);
+        String s = ClusterSong.shown;
+        line(c, d, x + 24, y + 140, w - 48, !ClusterSong.on(p) ? "Off." : s.isEmpty() ? "Nothing is playing." : "Sent: " + s, false);
+        d.text(c, x + 24, y + 196, "Shown as", 19, Pal.TEXT, Draw.MED, Draw.L);
+        float bw = (w - 48 - 24) / 3;
+        for (int i = 0; i < srcR.length; i++)
+            TrailPage.flatButton(c, d, x + 24 + (i % 3) * (bw + 12), y + 216 + (i / 3) * 76, bw, 64, ClusterSong.SRC_NAMES[i], ClusterSong.chosen(p) == ClusterSong.SRC[i], srcR[i]);
+        TrailPage.flatButton(c, d, x + 24, y + 388, w - 48, 64, "Show a test song", false, songTest);
+        String n = note("Song test");
+        line(c, d, x + 24, y + 488, w - 48, n != null ? n : "Parked, for 10 s. Nothing shows? Try another \"Shown as\".", n != null);
+    }
+
+    private void windows(Canvas c, Draw d, float x, float y, float w, float h) {
+        android.content.SharedPreferences p = car.prefs;
+        d.card(c, x, y, w, h, "CLOSE THE WINDOWS WITH SPEED", null, 0);
+        d.text(c, x + 24, y + 98, "Close by themselves", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 90, WindowAuto.on(p), winSw);
+        d.text(c, x + 24, y + 170, "Above", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.stepper(c, d, x + w - 24, y + 162, WindowAuto.kmh(p) + " km/h", winM, winP);
+        line(c, d, x + 24, y + 224, w - 48, "Once each time. Opened again after that, they stay open.", false);
+    }
+
+    private void screens(Canvas c, Draw d, float x, float y, float w, float h) {
+        d.card(c, x, y, w, h, "DRIVER'S SCREEN TEST", null, 0);
+        float bw = (w - 48 - 24) / 3;
+        for (int i = 0; i < 2; i++) TrailPage.flatButton(c, d, x + 24 + i * (bw + 12), y + 60, bw, 64, "Screen " + (i + 1), false, screenR[i]);
+        TrailPage.flatButton(c, d, x + 24 + 2 * (bw + 12), y + 60, bw, 64, "Stop", false, screenStop);
+        String s = ScreenTest.status;
+        line(c, d, x + 24, y + 160, w - 48, s.isEmpty() ? "Puts a test picture on a spare output for 15 s." : s, !s.isEmpty());
+        line(c, d, x + 24, y + 190, w - 48, "Only while parked. It goes away if the car moves.", false);
+    }
+}

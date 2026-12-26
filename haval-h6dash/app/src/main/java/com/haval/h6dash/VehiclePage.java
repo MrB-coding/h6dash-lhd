@@ -62,7 +62,7 @@ final class VehiclePage extends Page {
         summary.setPadding(u.px(8), 0, 0, u.px(14));
         body.addView(summary);
         // Service, theme, projection and the automations moved to the Settings sub-tab (SettingsPage, 2026-12-17).
-        // three columns of group cards; right-hand drive, so the first groups fill the right column
+        // three columns of group cards; LHD build: the first groups fill the left column
         LinearLayout cols = u.row();
         cols.setGravity(Gravity.TOP);
         LinearLayout[] col = {u.col(), u.col(), u.col()};   // left, middle, right
@@ -71,7 +71,7 @@ final class VehiclePage extends Page {
             cols.addView(col[i], new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
         }
         int[] heights = {0, 0, 0};
-        int[] order = {2, 1, 0};
+        int[] order = {0, 1, 2};
         for (Object[] g : GROUPS) {
             int[] ids = (int[]) g[2];
             int best = order[0];

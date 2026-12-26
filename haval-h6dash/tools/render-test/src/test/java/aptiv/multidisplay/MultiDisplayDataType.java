@@ -13,6 +13,32 @@ public class MultiDisplayDataType {
         public void setDistanceToNextArrow(String s) { dist = s; } public void setDistanceToNextArrowUnit(int u) { unit = u; }
         @Override public String toString() { return "arrow " + app + "," + arrow + "," + road + "," + (dist.isEmpty() ? "" + metres : dist + " unit " + unit); }
     }
+    public static class InfotainmentCurrentSource {
+        private int src = 127, action = 127;
+        public void setCurrentSource(int v) { src = v; } public void setSourceAction(int v) { action = v; }
+        @Override public String toString() { return "source " + src + "," + action; }
+    }
+    public static class MediaDeviceStatus {
+        private int src = 127, st = 127;
+        public void setSourceType(int v) { src = v; } public void setDeviceStatus(int v) { st = v; }
+        @Override public String toString() { return "device " + src + "," + st; }
+    }
+    public static class MediaPlayStatus {
+        private int src = 127, st = -1;
+        public void setSourceType(int v) { src = v; } public void setPlayStatus(int v) { st = v; }
+        @Override public String toString() { return "play " + src + "," + st; }
+    }
+    public static class MediaTrackInfo {
+        private int src = 127, art; private String song = "", artist = "", album = "";
+        public void setSourceType(int v) { src = v; } public void setSongName(String v) { song = v; } public void setArtistName(String v) { artist = v; }
+        public void setAlbumName(String v) { album = v; } public void setAlbumFileID(int v) { art = v; }
+        @Override public String toString() { return "track " + src + "," + song + "," + artist + "," + album + (art == Integer.MIN_VALUE ? "" : " art " + art); }
+    }
+    public static class MediaPlayTime {
+        private int src = 127, now, all;
+        public void setSourceType(int v) { src = v; } public void setPlayTime(int v) { now = v; } public void setTotalTime(int v) { all = v; }
+        @Override public String toString() { return "time " + src + "," + now + "," + all; }
+    }
     public static class ThemeClusterSettingRequest {
         public int seq, id = 127, layout, version; public String pkg = "";
         public void setSequenceNO(int v) { seq = v; } public void setThemeID(int v) { id = v; } public void setLayoutType(int v) { layout = v; }

@@ -26,9 +26,26 @@ final class Launcher {
 
     /** The car's Engineer Mode (com.gwmv3.engineermode), as the hidden menu opens it. */
     void openEngineer() {
-        if (start(comp("com.gwmv3.engineermode", "com.gwmv3.engineermode.screen.main.EngineerModeActivity"))) return;
+        if (start(comp("com.gwmv3.engineermode", "com.gwmv3.engineermode.screen.main.EngineerModeActivity"))) {
+            // the owner's way to the Others tab (USB mode): the password box opens from this row
+            toast("Tap \"HW Version\" 12 times within 5 seconds, then type your password");
+            return;
+        }
         toast("Engineer Mode isn't available on this unit");
     }
+
+    /** The car's own Wi-Fi list (its Settings app catches the usual Wi-Fi request, so by name), with Wi-Fi switched on first. */
+    void openWifi() {
+        try {
+            android.net.wifi.WifiManager w = (android.net.wifi.WifiManager) a.getApplicationContext().getSystemService(android.content.Context.WIFI_SERVICE);
+            if (w != null && !w.isWifiEnabled()) w.setWifiEnabled(true);
+        } catch (Throwable t) { L.w("launch: Wi-Fi on: " + t); }
+        if (start(comp("com.android.settings", "com.android.settings.wifi.WifiPickerActivity"))) return;
+        if (start(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))) return;
+        toast("The Wi-Fi screen isn't available on this unit");
+    }
+
+    void screenTest(Car car, int id) { ScreenTest.show(a, car, id); }
 
     /** The car's own Expert Mode screen, where the three presets are edited. */
     void openExpert() {
@@ -69,6 +86,13 @@ final class Launcher {
         boolean bound = false;
         try { bound = a.bindService(i, conn, android.content.Context.BIND_AUTO_CREATE); } catch (Throwable t) { L.w("launch: CarPlay bind " + t); }
         if (!bound && !startMedia("START_CARPLAY")) toast("CarPlay isn't available right now");
+    }
+    /** Directions on the phone's screen: Android Auto when it's switched on in the car, else CarPlay's maps. */
+    void openDirections(Car car) {
+        if (car.androidAuto == null || car.androidAuto != 1) { openCarPlay(3); return; }
+        // the screen that was drawing Android Auto in this car's own log (2026-12-26)
+        if (start(comp("com.citos.androidauto", "com.citos.androidauto.ui.MainActivity"))) return;
+        toast("Connect your phone to Android Auto first");
     }
     void openBtAudio() { if (!startMedia("START_BTA")) toast("Bluetooth audio isn't available right now"); }
     void openRadio() {

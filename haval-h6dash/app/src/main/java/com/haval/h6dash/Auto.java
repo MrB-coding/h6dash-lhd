@@ -393,7 +393,7 @@ final class Auto {
         if (heatDone) { coldSince = 0; return; }
         if (!heatOn(p)) { heatDone = true; seatEnd(p); return; }
         double out = c.outsideWarmest();
-        if (Double.isNaN(out) || c.seatHeatD == null) { coldSince = 0; if (now - engineAt > WAIT_MS) heatDone = true; return; }
+        if (Double.isNaN(out) || c.driverHeat() == null) { coldSince = 0; if (now - engineAt > WAIT_MS) heatDone = true; return; }
         // a sunny park warms the cabin; never more than 8 degrees' worth counts against a cold day
         boolean cold = out <= below(p) && (Double.isNaN(startCabin) || Math.min(startCabin, out + 8) <= below(p));
         if (cold) {
@@ -405,13 +405,13 @@ final class Auto {
         int left = p.getInt(K_SEAT_LVL, -1);
         seatEnd(p);
         if (!cold) {
-            if (left > 0 && c.seatHeatD == left) { c.controls.autoSeatLower("Seat heat off (left from the last start)", 0); seatSet(p, 0, now); return; }
+            if (left > 0 && c.driverHeat() == left) { c.controls.autoSeatLower("Seat heat off (left from the last start)", 0); seatSet(p, 0, now); return; }
             L.i("auto: " + out + " °C outside" + (startNote.isEmpty() ? "" : ", " + startNote) + ", no heating");
             return;
         }
         if (!c.controls.parked()) { last = "Heating not started: already moving"; return; }
-        if (c.seatHeatD != 0 && c.seatHeatD != left) { last = "Cold start: seat heat was already on"; return; }
-        c.controls.auto("Cold start: seat heat " + HEAT_START, Car.F_SEAT_HEAT_D, HEAT_START);
+        if (c.driverHeat() != 0 && c.driverHeat() != left) { last = "Cold start: seat heat was already on"; return; }
+        c.controls.auto("Cold start: seat heat " + HEAT_START, c.driverHeatFn(), HEAT_START);
         seatSet(p, HEAT_START, now);
         last = String.format(java.util.Locale.US, "Cold start (%.0f °C): seat heat %d, stepping down to off", out, HEAT_START);
     }
@@ -440,7 +440,7 @@ final class Auto {
             if (!continuing || !p.contains(K_SEAT_LVL)) return;
             seatLvl = p.getInt(K_SEAT_LVL, 0); seatAt = p.getLong(K_SEAT_AT, now); seatSentAt = now; seatTries = 1; seatSeen = false;   // the app restarted during the steps
         }
-        Integer cur = c.seatHeatD;
+        Integer cur = c.driverHeat();
         if (cur == null) return;
         if (cur == seatLvl) {
             seatSeen = true;
@@ -452,7 +452,7 @@ final class Auto {
             if (seatTries >= SEAT_TRIES) { seatEnd(p); last = "Cold start: the car didn't take seat heat " + seatLvl + ", set it by hand"; return; }
             // going up only while parked; going down at any speed
             if (cur > seatLvl) c.controls.autoSeatLower("Seat heat " + seatLvl + " (again)", seatLvl);
-            else c.controls.auto("Cold start: seat heat " + seatLvl + " (again)", Car.F_SEAT_HEAT_D, seatLvl);
+            else c.controls.auto("Cold start: seat heat " + seatLvl + " (again)", c.driverHeatFn(), seatLvl);
             seatTries++; seatSentAt = now;
             return;
         }

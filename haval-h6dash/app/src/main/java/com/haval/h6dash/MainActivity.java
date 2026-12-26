@@ -100,9 +100,10 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new RoadPage(this, car));            // 15: pothole memory, hard-brake / jolt snapshots
         pages.add(new ServicePage(this, car));         // 16: service countdown, tyres, puncture watch
         pages.add(new AutoClimatePage(car));           // 17: arrive cool, recirculate in tunnels / on dust, sunshade
-        pages.add(new HomePage(car, new HomePage.Go() { public void to(int p) { if (p == HomePage.TO_CARPLAY_MAPS) launcher.openCarPlay(3); else onTab(p); } }));   // 18: Home, day-to-day at a glance
+        pages.add(new HomePage(car, new HomePage.Go() { public void to(int p) { if (p == HomePage.TO_PHONE_MAPS) launcher.openDirections(car); else onTab(p); } }));   // 18: Home, day-to-day at a glance
         pages.add(new SoundPage(car));                 // 19: equaliser and loudness
         pages.add(new GuidePage(this, car));           // 20: follow a track, way out, saved places; arrows on the cluster and HUD
+        pages.add(new ExtrasPage(car, launcher));      // 21: USB port, Wi-Fi, software password, song on the driver's screen, windows (LHD build)
         SoundFx.apply(car.prefs);
 
         root = new FrameLayout(this);
@@ -195,6 +196,7 @@ public class MainActivity extends Activity implements DashView.Host {
     // and puncture watch for the rest of the drive. Before, they stopped until the screen came back.
     @Override protected void onStop() {
         super.onStop();
+        ScreenTest.stop("");
         if (!car.demo && Auto.running(car)) AutoService.openDone(car.prefs, true);   // left with the car on: stay away until the next start
         car.stop(); AutoService.screenUp = false; AutoService.kick(this);
         if (car.music != null) car.music.stop();
@@ -594,10 +596,10 @@ public class MainActivity extends Activity implements DashView.Host {
         if (car.demo || isFinishing()) return;
         if (car.moving()) { parkedOnly(); return; }
         final boolean sw = car.climateSidesSwapped();
-        String[] items = {"Yes, the right-hand panel is my side", "No, swap the two sides"};
+        String[] items = {"Yes, the Driver panel is my side", "No, swap the two sides"};
         try {
             new H6Dialog.Builder(this)
-                    .setTitle("Set the two sides of the car's climate screen to different temperatures. Does the right-hand panel here match the driver's side?")
+                    .setTitle("Set the two sides of the car's climate screen to different temperatures. Does the Driver panel here match your side?")
                     .setItems(items, new android.content.DialogInterface.OnClickListener() {
                         public void onClick(android.content.DialogInterface di, int which) {
                             if (which == 1) car.setClimateSidesSwapped(!sw);

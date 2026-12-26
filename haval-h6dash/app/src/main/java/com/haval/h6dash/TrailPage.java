@@ -8,7 +8,7 @@ import android.graphics.RectF;
 import java.util.Locale;
 
 /**
- * "Trail", laid out as the concept board (2026-12-17): air down, the way back and daylight (was the puncture
+ * "Trail", laid out as the concept board (2026-12-17), right to left in the LHD build: air down, the way back and daylight (was the puncture
  * watch | driveline and terrain | incline on the driver's side. With the camera on, the camera takes
  * the right (where the car's 360 picture shows through) and incline and terrain move left.
  */
@@ -73,13 +73,13 @@ final class TrailPage extends Page {
             camera(c, d, top, cb);
             return;
         }
-        // Concept B board (2026-12-17)
-        airDown(c, d, 32, 80, 698, 230);
-        wayBack(c, d, 32, 330, 338, 282);
-        daylight(c, d, 390, 330, 340, 282);
-        driveline(c, d, 750, 80, 558, 236);
-        terrain(c, d, 750, 336, 558, 276, true);
-        incline(c, d, 1328, 80, 560, 532, false);
+        // Concept B board (2026-12-17), mirrored for the LHD build
+        airDown(c, d, 1190, 80, 698, 230);
+        wayBack(c, d, 1550, 330, 338, 282);
+        daylight(c, d, 1190, 330, 340, 282);
+        driveline(c, d, 612, 80, 558, 236);
+        terrain(c, d, 612, 336, 558, 276, true);
+        incline(c, d, 32, 80, 560, 532, false);
     }
 
     static float pill(Canvas c, Draw d, float x, float y, float w, float h, String label, boolean lit, RectF out) {

@@ -15,14 +15,15 @@ adb -s <car-ip>:5555 install -r H6Dash.apk
 adb -s <car-ip>:5555 shell am start -n com.haval.h6dash/.MainActivity --ei tab 18
 ```
 
-The platform key files live in `../keys/` and are kept out of git. Bump `versionCode` and
-`versionName` in both `app/build.gradle` and `AndroidManifest.xml`.
+The platform key files live in `../keys/` and are kept out of git. For a new version, raise
+`versionCode` in `app/build.gradle`; the version name follows it.
 
 - `deploy.sh <car-ip> [--prebuilt]`: build (or use `H6Dash.apk`), install, launch, and check it
   installed as the system user (uid 1000).
 - `tools/car.sh go`: a full car visit (find the unit, back up, install, record); see `CAR-VISIT.md`.
 - `tools/release.sh`: publish `H6Dash.apk` as GitHub release `h6dash-<versionCode>` for the in-car
-  updater. Run the tests first.
+  updater. Run the tests first. This is the author's; the left-hand-drive version is published with
+  `C:\h6tools\scripts\publish-lhd.ps1`.
 
 Launch options: `--ez demo true|false` (demo data), `--ei tab N` (open on a page).
 
@@ -49,6 +50,7 @@ outside `Controls.java` writes to the car, a system setting or a shell.
 | 8 | Air & track | Off-road | | 9 | Logbook | Trips |
 | 14 | Trail log | Off-road | | 11, 12, 16 | Settings, Health, Service | Vehicle |
 | 3 | Climate | Comfort | | 4, 5, 10 | Car, All data, Test | Vehicle |
+| 21 | Extras: USB port, Wi-Fi, software password, song on the driver's screen, windows with speed, screen test | Vehicle | | | | |
 
 ## Code map
 

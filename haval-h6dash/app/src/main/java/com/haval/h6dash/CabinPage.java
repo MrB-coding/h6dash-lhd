@@ -109,8 +109,8 @@ final class CabinPage extends Page {
         if (tg != null || lk != null) sub = (tg != null ? "Tailgate " + tg : "") + (tg != null && lk != null ? "  ·  " : "") + (lk != null ? lk : "");
         if (sub != null) sub = Character.toUpperCase(sub.charAt(0)) + sub.substring(1);
         d.card(c, 40, TOP, 900, BOT - TOP, "WINDOWS", sub, 0);
-        // Seen from above, nose up: right-hand drive, so the driver's window is top right.
-        int[] order = {1, 0, 2, 3};   // grid slot -> window index: passenger, driver, rear left, rear right
+        // Seen from above, nose up: LHD build, the driver's window is top left.
+        int[] order = {0, 1, 2, 3};   // LHD build: grid slot -> window index: driver, passenger, rear left, rear right
         for (int slot = 0; slot < 4; slot++) {
             int i = order[slot];
             // each window, then Open all / Close all under them (driver's layout, 2026-12-19)

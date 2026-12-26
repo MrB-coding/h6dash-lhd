@@ -359,7 +359,7 @@ public class FeaturesTest {
         List<Alerts.Item> l = Alerts.now(car, System.currentTimeMillis());
         assertEquals("Closing windows and sunroof", l.get(0).text); assertEquals(Auto.leaveAt, l.get(0).until);
         shoot(a, "home-closing.png");
-        assertTrue(home.tap(700, 350 + 80));
+        assertTrue(home.tap(756, 350 + 80));
         assertEquals("stopped", 0, Auto.leaveAt);
         assertEquals("1:20", Alerts.left(80000)); assertEquals("42 s", Alerts.left(41500));
     }
@@ -373,7 +373,7 @@ public class FeaturesTest {
         RoadWatch rw = RoadWatch.get(a);
         rw.clearPotholes();
         HomePage home = (HomePage) ((List<?>) get(a, "pages")).get(Car.TAB_HOME);
-        float cx = 612 + 320, top = 350 + 25;
+        float cx = 668 + 320, top = 350 + 25;
         car.lat = car.lon = Double.NaN;
         shoot(a, "home-quiet.png");
         assertTrue(home.tap(cx, top));
@@ -487,7 +487,7 @@ public class FeaturesTest {
             android.graphics.Canvas cv = new android.graphics.Canvas(Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888));
             Draw dr = (Draw) get(get(a, "dash"), "d");
             home.draw(cv, dr, car);
-            float mx = 32 + 16, my = 80 + 58;
+            float mx = 1328 + 16, my = 80 + 58;
             assertTrue(home.tap(mx + 200 + 10, my + 230));   // the one at 18.51
             assertEquals("a tap only picks it", 6, rw.potholes.size());
             home.draw(cv, dr, car);

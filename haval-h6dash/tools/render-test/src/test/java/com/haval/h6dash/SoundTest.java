@@ -124,7 +124,7 @@ public class SoundTest {
         assertTrue(car.controls.last, car.controls.last.contains("not allowed"));
         p.tap(576 + 24 + 152 + 40, 152 + 56 + 32);   // Driver
         done(car, "fade 3: car confirmed");
-        assertEquals("[balance 4, fade 3]", AptivCarAudio.SENT.toString());
+        assertEquals("[balance -4, fade 3]", AptivCarAudio.SENT.toString());
         shot(a, "sound-position-driver");
         AptivCarAudio.SENT.clear();
         assertTrue(p.dragStart(316, 398)); p.dragMove(200, 398); p.dragMove(186, 398);

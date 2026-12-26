@@ -400,6 +400,19 @@ final class AptivBridge {
         } catch (Throwable t) { return CarBridge.why(t); }
     }
 
+    /** The USB port: 0 host, 1 peripheral, 2 TCP/IP, as the car's Engineer Mode sets it (Others tab). Null when sent, else why not. */
+    String sendUsbMode(Context ctx, int mode) {
+        try {
+            Class.forName("aptiv.support.car.AptivCarSetting").getMethod("setFactoryUSBMode", Context.class, int.class).invoke(null, ctx, mode);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+    /** The mode last set, null when it can't be read. */
+    Integer usbMode(Context ctx) {
+        try { return (Integer) Class.forName("aptiv.support.car.AptivCarSetting").getMethod("getFactoryUSBMode", Context.class).invoke(null, ctx); }
+        catch (Throwable t) { return null; }
+    }
+
     // If the vendor service dies, every call starts failing. Once nothing has worked for 15 s
     // (after something did), the car loop drops these objects and connects again.
     private volatile long lastOk, lastFail;

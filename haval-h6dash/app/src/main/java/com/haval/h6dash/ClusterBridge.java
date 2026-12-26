@@ -101,6 +101,68 @@ final class ClusterBridge {
         } catch (Throwable t) { return CarBridge.why(t); }
     }
 
+    // ---- the song (2026-12-26): the car's own media messages, text only. Action 1 asks for the place, 0 gives it back.
+    static final int MSG_SOURCE = 1, MSG_DEVICE = 16, MSG_PLAY = 17, MSG_TRACK = 18, MSG_TIME = 19;
+    static final int PLAYING = 1, PAUSED = 2;
+
+    String sendSource(int src, boolean ask) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            if (ask) {
+                Object d = message("MediaDeviceStatus");
+                put(d, "setSourceType", int.class, src);
+                put(d, "setDeviceStatus", int.class, 1);
+                send(m, MSG_DEVICE, d);
+            }
+            Object s = message("InfotainmentCurrentSource");
+            put(s, "setCurrentSource", int.class, src);
+            put(s, "setSourceAction", int.class, ask ? 1 : 0);
+            send(m, MSG_SOURCE, s);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    String sendTrack(int src, String title, String artist, String album) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object t = message("MediaTrackInfo");
+            put(t, "setSourceType", int.class, src);
+            put(t, "setSongName", String.class, title == null ? "" : title);
+            put(t, "setArtistName", String.class, artist == null ? "" : artist);
+            put(t, "setAlbumName", String.class, album == null ? "" : album);
+            put(t, "setAlbumFileID", int.class, Integer.MIN_VALUE);   // no picture
+            send(m, MSG_TRACK, t);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    String sendPlay(int src, boolean playing) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object s = message("MediaPlayStatus");
+            put(s, "setSourceType", int.class, src);
+            put(s, "setPlayStatus", int.class, playing ? PLAYING : PAUSED);
+            send(m, MSG_PLAY, s);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    String sendPlayTime(int src, int sec, int total) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object s = message("MediaPlayTime");
+            put(s, "setSourceType", int.class, src);
+            put(s, "setPlayTime", int.class, sec);
+            put(s, "setTotalTime", int.class, total);
+            send(m, MSG_TIME, s);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
     /** Show one of the built-in designs, as GWM's theme service asks for it. The answer comes on Car.P_V_CLUSTER_THEME. */
     String sendClusterTheme(int sequence, int id) {
         int k = themeAt(id);

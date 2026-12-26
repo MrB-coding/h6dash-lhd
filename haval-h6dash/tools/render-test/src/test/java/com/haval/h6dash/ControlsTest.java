@@ -183,7 +183,7 @@ public class ControlsTest {
 
         // switched off: the A/C tile does nothing
         car.controls.setEnabled(false);
-        p.tap(1117, 235);
+        p.tap(629, 235);
         assertTrue(AptivCarHvacFunction.SENT.isEmpty());
 
         // a refused call never reaches the car, even with controls on
@@ -194,7 +194,7 @@ public class ControlsTest {
 
         // A/C (on) -> off, confirmed by the car
         render(a, null);
-        p.tap(1117, 235);
+        p.tap(629, 235);
         waitDone(car);
         assertEquals("a press and a release, like the car's own button", "[action 2=1, action 2=0]", AptivCarHvacFunction.SENT.toString());
         assertEquals(1, car.controls.lastOk);
@@ -208,7 +208,7 @@ public class ControlsTest {
         waitDone(car);
         assertEquals(n0, AptivCarHvacFunction.SENT.size());
         // fan bar 5 from 3: one direct value, no presses
-        p.tap(1290, 160);
+        p.tap(802, 160);
         waitDone(car);
         assertEquals(Integer.valueOf(5), AptivCarHvacFunction.VALUES.get(Car.H_FAN8));
         assertTrue(AptivCarHvacFunction.SENT.contains("value 40=5"));
@@ -303,26 +303,26 @@ public class ControlsTest {
         assertEquals("OFFROAD", car.modeName(10));
         car.controls.verifyMs = 1500;
         render(a, null);
-        assertTrue("the drive mode caption opens the panel", p.tap(1800, 110));
+        assertTrue("the drive mode caption opens the panel", p.tap(444, 110));
         render(a, "live-drive-settings.png");
         // controls off: nothing sent
         car.controls.setEnabled(false);
-        p.tap(390, 250);
+        p.tap(870, 250);
         assertTrue(AptivCarSettingFunction.SENT.isEmpty());
         car.controls.setEnabled(true);
-        p.tap(390, 250);                       // SPORT
+        p.tap(870, 250);                       // SPORT
         waitDone(car);
         assertTrue(AptivCarSettingFunction.SENT.toString(), AptivCarSettingFunction.SENT.contains("setting 57=1"));
         assertEquals(1, car.controls.lastOk);
-        p.tap(170, 380);                       // steering Light
+        p.tap(650, 380);                       // steering Light
         waitDone(car);
         assertTrue(AptivCarSettingFunction.SENT.contains("setting 58=2"));
-        p.tap(391, 510);                       // stop-start off
+        p.tap(871, 510);                       // stop-start off
         waitDone(car);
         assertTrue(AptivCarSettingFunction.SENT.contains("setting 52=0"));
         assertEquals(1, car.controls.lastOk);
         // ESP is an Expert Mode value: with Expert Mode off, it is switched on first (driver's yes 2026-12-17)
-        p.tap(1079, 381);                      // Traction off
+        p.tap(1559, 381);                      // Traction off
         waitDone(car);
         String esp = AptivCarSettingFunction.SENT.toString();
         assertTrue(esp, esp.indexOf("setting 210=1") >= 0 && esp.indexOf("setting 210=1") < esp.indexOf("setting 213=1"));
@@ -331,7 +331,7 @@ public class ControlsTest {
         AptivCarSettingFunction.VALUES.put(Car.F_EXPERT_ON, 0); car.expertOn = false;
         AptivCarSettingFunction.VALUES.put(Controls.F_EXPERT_SYS, Controls.EXPERT_SYS_4L);
         AptivCarSettingFunction.SENT.clear();
-        p.tap(1290, 381); p.tap(1290, 381);    // All off (two taps)
+        p.tap(1770, 381); p.tap(1770, 381);    // All off (two taps)
         waitDone(car);
         assertFalse(AptivCarSettingFunction.SENT.toString(), AptivCarSettingFunction.SENT.toString().contains("setting 210=1"));
         assertTrue(car.controls.last, car.controls.last.contains("4L"));
@@ -347,16 +347,16 @@ public class ControlsTest {
         assertTrue(car.expertOn);
         render(a, "live-drive-settings-expert.png");
         AptivCarSettingFunction.SENT.clear();
-        p.tap(1079, 243);                      // Preset 2
+        p.tap(1559, 243);                      // Preset 2
         waitDone(car);
         String sent = AptivCarSettingFunction.SENT.toString();
         assertTrue(sent, sent.contains("setting 212=1") && sent.contains("setting 58=1") && sent.contains("setting 58=3") && sent.contains("setting 213=1"));
         assertEquals(1, android.provider.Settings.System.getInt(cr, "def_expert_mode_select", 0));
         // All off takes two taps
         int n = AptivCarSettingFunction.SENT.size();
-        p.tap(1290, 381);
+        p.tap(1770, 381);
         assertEquals(n, AptivCarSettingFunction.SENT.size());
-        p.tap(1290, 381);
+        p.tap(1770, 381);
         waitDone(car);
         assertTrue(AptivCarSettingFunction.SENT.contains("setting 213=2"));
         AptivCarSettingFunction.VALUES.remove(Car.F_EXPERT_ON);
@@ -365,14 +365,14 @@ public class ControlsTest {
         a.runOnUiThread(new Runnable() { public void run() {} });
         selectTab(a, 2);
         render(a, "live-trail-terrain.png");
-        assertTrue(trail.tap(1200, 170));      // OFFROAD
+        assertTrue(trail.tap(1062, 170));      // OFFROAD
         waitDone(car);
         assertTrue(AptivCarSettingFunction.SENT.toString(), AptivCarSettingFunction.SENT.contains("setting 57=10"));
         selectTab(a, 0);
         render(a, null);
-        p.tap(1300, 140);                      // Close
+        p.tap(1780, 140);                      // Close
         render(a, null);
-        assertFalse("closed: the panel's buttons don't act", p.tap(390, 250));
+        assertFalse("closed: the panel's buttons don't act", p.tap(870, 250));
         car.controls.setEnabled(false);
         ac.pause().stop().destroy();
     }
@@ -406,19 +406,14 @@ public class ControlsTest {
         ac.pause().stop().destroy();
     }
 
-    /** The car reads ventilation as 0 even without it: hidden until a level has really been seen (driver, 2026-12-22). */
-    @Test public void seatVentOnlyOnceSeen() throws Exception {
+    /** This car has seat cooling (owner, 2026-12-26): shown while it reads Off too. */
+    @Test public void seatVentShownWhenOff() throws Exception {
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("demo", false).putExtra("tab", 3)).setup();
         Car car = carOf(ac.get());
         long until = System.currentTimeMillis() + 15000;
-        while (System.currentTimeMillis() < until && car.seatVentD == null) pump(200);
-        pump(1200);
+        while (System.currentTimeMillis() < until && !(car.ventFitted && car.seatVentD != null)) pump(200);
         assertEquals(Integer.valueOf(0), car.seatVentD);
-        assertFalse("reads 0: not shown", car.ventFitted);
-        AptivCarSettingFunction.VALUES.put(Car.F_SEAT_VENT_D, 2);
-        until = System.currentTimeMillis() + 15000;
-        while (System.currentTimeMillis() < until && !car.ventFitted) pump(200);
-        assertTrue("running: this car has it", car.ventFitted);
+        assertTrue("reads 0: shown", car.ventFitted);
         ac.pause().stop().destroy();
     }
 

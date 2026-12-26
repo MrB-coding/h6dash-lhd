@@ -18,7 +18,7 @@ import java.util.Locale;
 
 /**
  * Root canvas (Ambient Red, 2026-12-17): header across the top, the navigation rail on the right
- * (right-hand drive: nearest the driver), and the current canvas page fitted into the space left.
+ * (LHD build: HAVAL and Home on the left, nearest the driver), and the current canvas page fitted into the space left.
  * Eleven pages sit in six sections; a section's pages are its sub-tabs, shown at the header's right.
  */
 final class DashView extends View {
@@ -40,7 +40,7 @@ final class DashView extends View {
             {"Off-road", "Trail", "Off-road", "Run", "Guide"},
             {"Comfort", "Climate", "Cabin", "Auto climate", "Sound"},
             {"Trips", "Trip", "Fuel", "Log"},
-            {"Vehicle", "Settings", "Health", "Service", "Vehicle", "All data", "Test"},   // Data moved in here (2026-12-19)
+            {"Vehicle", "Settings", "Extras", "Health", "Service", "Vehicle", "All data", "Test"},   // Data moved in here (2026-12-19)
     };
     /** A section whose button flashes for attention (a fill-up to confirm), -1 none. */
     int flashSection = -1;
@@ -86,8 +86,8 @@ final class DashView extends View {
     /** Page indices per section, and the sub-tab last open in each. */
     private final int[][] secPages = new int[SECTIONS.length][];
     private final int[] secLast = new int[SECTIONS.length];
-    private final RectF[] subRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
-    private final int[] subPage = new int[6];
+    private final RectF[] subRects = SettingsPage.rects(8);   // Vehicle has seven sub-tabs since Extras
+    private final int[] subPage = new int[8];
     private final Path icon = new Path();
 
     DashView(Context ctx, Car car, List<Page> pages, Host host) {
@@ -463,9 +463,10 @@ final class DashView extends View {
     }
 
     // ------------------------------------------------------------------ rail
-    /** Width of one section on the bottom bar; Drive (section 0) sits on the right, by the driver. */
+    /** The bottom bar, LHD build: HAVAL at the left end, then the sections from Home on. */
+    static final float HAVAL_W = Pal.W - Pal.HAVAL_X;
     static final float SLOT_W = Pal.HAVAL_X / 6f;
-    static float slotX(int section) { return (5 - section) * SLOT_W; }
+    static float slotX(int section) { return HAVAL_W + section * SLOT_W; }
 
     private void rail(Canvas c) {
         float y0 = Pal.RAIL_Y, h = Pal.H - y0 + oy / Math.max(s, 0.01f) + 2;   // down to the screen's edge
@@ -495,7 +496,7 @@ final class DashView extends View {
             railIcon(c, ICONS[i], gx + 18, cy, col);
             d.text(c, gx + 50, cy + 8, lab, 22, col, Draw.MED, Draw.L);
         }
-        d.text(c, (Pal.HAVAL_X + Pal.W) / 2, cy + 8, "HAVAL", 20, Pal.RAIL_TEXT, Draw.BOLD, Draw.C, 6);
+        d.text(c, HAVAL_W / 2, cy + 8, "HAVAL", 20, Pal.RAIL_TEXT, Draw.BOLD, Draw.C, 6);
     }
 
     /** Stroke icons drawn on a 24-unit grid, centred at cx, cy. */
@@ -645,8 +646,8 @@ final class DashView extends View {
     /** A tap in design units (1920 x 720). */
     void tapAt(float x, float y) {
         if (y >= Pal.RAIL_Y && !cameraMode) {
-            if (x >= Pal.HAVAL_X) { host.onHome(); return; }   // HAVAL: the car's home screen
-            int i = 5 - (int) (Math.max(0, x) / SLOT_W);
+            if (x < HAVAL_W) { host.onHome(); return; }   // HAVAL: the car's home screen
+            int i = (int) ((x - HAVAL_W) / SLOT_W);
             if (i >= 0 && i < SECTIONS.length && secLast[i] >= 0) host.onTab(secLast[i]);
             return;
         }
@@ -678,5 +679,5 @@ final class DashView extends View {
     /** Where a section's rail item is, for tests: centre in design units. */
     static float[] railItem(int section) { return new float[]{slotX(section) + SLOT_W / 2, (Pal.RAIL_Y + Pal.H) / 2}; }
     /** The HAVAL wordmark (home), for tests. */
-    static float[] havalItem() { return new float[]{(Pal.HAVAL_X + Pal.W) / 2, (Pal.RAIL_Y + Pal.H) / 2}; }
+    static float[] havalItem() { return new float[]{HAVAL_W / 2, (Pal.RAIL_Y + Pal.H) / 2}; }
 }

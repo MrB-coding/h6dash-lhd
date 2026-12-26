@@ -175,11 +175,9 @@ final class Car {
     /** Read the climate again on the next tick (after a control, so the tab catches up at once). */
     void climateNow() { climateDirty = true; }
     volatile Integer seatHeatD, seatHeatP, seatVentD, seatVentP, wheelHeat;
-    /** False once the car says the feature isn't fitted (its state word: NOT_EXIST). This H6 has
-     *  neither seat ventilation nor a heated wheel (logs of 2026-12-01 and 2026-12-15). */
+    /** False once the car says the feature isn't fitted (its state word: NOT_EXIST). The author's
+     *  H6 has neither seat cooling nor a heated wheel; this one has the seat cooling (owner, 2026-12-26). */
     volatile boolean ventFitted, wheelHeatFitted;
-    /** Kept once the car has shown seat ventilation running: this car has it. */
-    static final String K_VENT_SEEN = "seat.ventSeen";
     // phone-style sensors
     volatile double altM = Double.NaN, headingDeg = Double.NaN, gpsSpeedKmh = Double.NaN;
     volatile double pitch = Double.NaN, roll = Double.NaN;
@@ -433,6 +431,7 @@ final class Car {
     /** The instrument cluster and HUD (sends only through Controls). */
     final ClusterBridge cluster;
     private final ClusterGuide clusterGuide = new ClusterGuide();
+    final ClusterSong clusterSong = new ClusterSong();
 
     void readVendorProps() {
         if (demo) { headFuelL = 16.0; serviceKm = 14146; return; }
@@ -708,7 +707,7 @@ final class Car {
     void startQuiet() { quiet = true; start(); }
 
     /** Activity gone: let go of the car service binding (the vendor clients have no public release). */
-    void release() { stop(); bridge.disconnect(); }
+    void release() { stop(); clusterSong.release(); bridge.disconnect(); }
 
     // Connection attempts: the first runs at once; if the car service or the vendor
     // API didn't come up (e.g. the screen was left mid-bind, or the service was
@@ -960,7 +959,9 @@ final class Car {
         if (slow && Auto.owns(this)) { try { ClimateAuto.tick(this); } catch (Throwable t) { L.w("climate auto: " + t); } }
         if (slow && Auto.owns(this)) { try { controls.holdClusterTheme(); } catch (Throwable t) { L.w("cluster theme: " + t); } }
         if (slow && Auto.owns(this)) { try { CarSound.tick(this); } catch (Throwable t) { L.w("car sound: " + t); } }
+        if (slow && Auto.owns(this)) { try { WindowAuto.tick(this); } catch (Throwable t) { L.w("window auto: " + t); } }
         long nowT = System.currentTimeMillis();
+        if (slow && Auto.owns(this)) { try { clusterSong.step(this, nowT); } catch (Throwable t) { L.w("cluster song: " + t); } }
         gStep(nowT, speedKmh);
         tiltAlarmStep();
         RoadWatch road = RoadWatch.get(ctx);
@@ -1016,11 +1017,8 @@ final class Car {
         seatHeatD = level(aptiv.live(F_SEAT_HEAT_D), 3); seatHeatP = level(aptiv.live(F_SEAT_HEAT_P), 3);
         seatVentD = level(aptiv.live(F_SEAT_VENT_D), 3); seatVentP = level(aptiv.live(F_SEAT_VENT_P), 3);
         wheelHeat = level(aptiv.live(F_WHEEL_HEAT), 3);
-        // This H6 has no seat ventilation (the driver, 2026-12-22), yet the car reads it as 0, not "missing". So it
-        // only shows once a level of 1 to 3 has been read, i.e. someone switched it on with the car's own controls.
-        if (((seatVentD != null && seatVentD > 0) || (seatVentP != null && seatVentP > 0)) && !prefs.getBoolean(K_VENT_SEEN, false))
-            prefs.edit().putBoolean(K_VENT_SEEN, true).apply();
-        ventFitted = prefs.getBoolean(K_VENT_SEEN, false) && (fitted(F_SEAT_VENT_D) || fitted(F_SEAT_VENT_P));
+        // The author's H6 has no seat cooling, so his build hid it until it was seen running. This one has it (owner, 2026-12-26).
+        ventFitted = fitted(F_SEAT_VENT_D) || fitted(F_SEAT_VENT_P);
         // This H6 has no steering wheel heat (coding SteeringHeating 0; the driver confirmed 2026-12-17), so it
         // only shows when the car positively reports the function as working, not merely "not missing".
         wheelHeatFitted = aptiv.stateWorks() && aptiv.live(F_WHEEL_HEAT) != null;
@@ -1033,9 +1031,11 @@ final class Car {
     // only), 13 stop, 100 open, 101 close: the car's library turns these into its own codes. Positions
     // 329-332 read 1 up (closed), 2 down (open), 0 part way, 3 other. Parked dump: all 1, tailgate 2.
     // The library calls 321/323 "driver" and "rear left": names below follow it (check at the car).
-    // Checked on the car 2026-12-17: 323 moves the rear LEFT window, 324 the rear right.
-    // The rear position read-backs come the other way round (332 = rear left, 331 = rear right).
-    static final int[] F_WIN = {321, 322, 323, 324}, F_WIN_POS = {329, 330, 332, 331};
+    // Orders go by side of the car: 323 moves the rear LEFT window, 324 the rear right (author's car 2026-12-17,
+    // and the car's own library: setRearLeftWindowState / setRearRightWindowState).
+    // Positions go by the driver: 331 is the window behind the driver, 332 the one behind the passenger.
+    // Left-hand drive: 331 = rear left, 332 = rear right. The author's right-hand-drive car needs 332, 331.
+    static final int[] F_WIN = {321, 322, 323, 324}, F_WIN_POS = {329, 330, 331, 332};
     static final String[] WIN_NAMES = {"Driver", "Passenger", "Rear left", "Rear right"};
     static final int WIN_CLOSE = 1, WIN_OPEN = 2, WIN_HALF = 3;
     static final int POS_PART = 0, POS_UP = 1, POS_DOWN = 2;
@@ -1559,6 +1559,9 @@ final class Car {
     }
 
     boolean climateSidesSwapped() { return prefs.getBoolean("climate.swap", false); }
+    /** The driver's own seat heat, also when the driver said the car's sides are the other way round. */
+    int driverHeatFn() { return climateSidesSwapped() ? F_SEAT_HEAT_P : F_SEAT_HEAT_D; }
+    Integer driverHeat() { return climateSidesSwapped() ? seatHeatP : seatHeatD; }
     void setClimateSidesSwapped(boolean on) { prefs.edit().putBoolean("climate.swap", on).apply(); }
 
     /** The driver's name for a mode the app doesn't know (a stored name for a known mode is ignored). */

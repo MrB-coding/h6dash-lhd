@@ -11,7 +11,7 @@ import java.util.Locale;
 
 /**
  * "Trips": the latest drives from the logbook | the three trip meters (worked out in the app, see Trip).
- * Right-hand drive, so This drive sits top right. Fuel costs are on Fuel; the full logbook on Logbook.
+ * LHD build, mirrored: This drive sits top left. Fuel costs are on Fuel; the full logbook on Logbook.
  */
 final class TripPage extends Page {
     private final Car car;
@@ -54,11 +54,11 @@ final class TripPage extends Page {
     }
 
     @Override void draw(Canvas c, Draw d, Car car) {
-        logbook(c, d, 32, 80, 900, 532);   // trip meters wider (2026-12-20): five figures each, none cut off
+        logbook(c, d, 988, 80, 900, 532);   // trip meters wider (2026-12-20): five figures each, none cut off
         Trip[] t = car.trips();
-        trip(c, d, 952, 80, 936, 164, "THIS DRIVE", t[Car.TRIP_DRIVE], 2, true);
-        trip(c, d, 952, 264, 936, 164, "THIS TANK", t[Car.TRIP_TANK], 1, false);
-        trip(c, d, 952, 448, 936, 164, "TRIP A", t[Car.TRIP_A], 0, false);
+        trip(c, d, 32, 80, 936, 164, "THIS DRIVE", t[Car.TRIP_DRIVE], 2, true);
+        trip(c, d, 32, 264, 936, 164, "THIS TANK", t[Car.TRIP_TANK], 1, false);
+        trip(c, d, 32, 448, 936, 164, "TRIP A", t[Car.TRIP_A], 0, false);
     }
 
     // ------------------------------------------------------------------ logbook

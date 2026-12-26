@@ -5,7 +5,7 @@ Automotive design guidelines, the NHTSA visual-manual distraction guidelines (gl
 less), ISO 15008 (legibility of in-vehicle displays) and WCAG 2.1 contrast.
 
 The screen: 12.3 in, 1920 × 720, about 167 px per inch, so **1 px ≈ 0.15 mm** and design units are
-pixels. The driver sits about 70 cm away, on the right (right-hand drive).
+pixels. The driver sits about 70 cm away, on the left (LHD build).
 
 ## Size
 
@@ -30,8 +30,8 @@ off with "…" instead. The view-based pages (Car, Data, Test) use the same scal
   thing on it.
 - **At most 6 cards a page (3 columns × 2 rows), at most 6 controls a card.** A page that needs more
   is split, or the rest moves to a page used when parked.
-- **Driver's side first.** What's used while moving sits on the right, nearest the driver; settings
-  and rarely used items on the left.
+- **Driver's side first.** What's used while moving sits on the left, nearest the driver; settings
+  and rarely used items on the right.
 - **No reading needed to act.** Buttons say what they do in two or three words. Explanations are one
   line, under the controls, in secondary text.
 
