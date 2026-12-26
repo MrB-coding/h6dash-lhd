@@ -38,10 +38,14 @@ final class MapNav {
         final String name, sub;
         final double lat, lon;
         final double distM;   // NaN if unknown
+        final double score;   // 0..100 match confidence
         Place(String name, String sub, double lat, double lon, double distM) {
+            this(name, sub, lat, lon, distM, 100);
+        }
+        Place(String name, String sub, double lat, double lon, double distM, double score) {
             this.name = name == null ? "" : name;
             this.sub = sub == null ? "" : sub;
-            this.lat = lat; this.lon = lon; this.distM = distM;
+            this.lat = lat; this.lon = lon; this.distM = distM; this.score = score;
         }
     }
 
@@ -271,7 +275,7 @@ final class MapNav {
         return new Route.Cue(next.arrow, toTurn, next.hud(), false);
     }
 
-    // ------------------------------------------------------------------ search (ArcGIS primary + Nominatim fallback)
+    // ------------------------------------------------------------------ search (ArcGIS primary + Nominatim supplement)
     static List<Place> search(String query, double nearLat, double nearLon) throws IOException {
         String q = query == null ? "" : query.trim();
         if (q.isEmpty()) return new ArrayList<Place>();
@@ -279,24 +283,30 @@ final class MapNav {
         boolean inUae = !Double.isNaN(nearLat) && !Double.isNaN(nearLon)
                 && nearLat >= 22.4 && nearLat <= 26.6 && nearLon >= 51.2 && nearLon <= 56.8;
         IOException lastErr = null;
+        int strongArcgis = 0;
         try {
             StringBuilder u = new StringBuilder(arcgisUrl);
             u.append("?SingleLine=").append(URLEncoder.encode(q, "UTF-8"))
                     .append("&f=json&langCode=EN&maxLocations=12&outFields=PlaceName,Place_addr,Type,City");
             if (!Double.isNaN(nearLat) && !Double.isNaN(nearLon)) {
                 u.append(String.format(Locale.US, "&location=%.5f,%.5f", nearLon, nearLat));
-                if (inUae) u.append("&searchExtent=51.4,22.6,56.6,26.5");
+                if (inUae) u.append("&sourceCountry=ARE");
                 else u.append(String.format(Locale.US, "&searchExtent=%.4f,%.4f,%.4f,%.4f", nearLon - 2, nearLat - 2, nearLon + 2, nearLat + 2));
             }
-            out = parseArcgis(httpGet(u.toString()), nearLat, nearLon);
+            for (Place p : parseArcgis(httpGet(u.toString()), nearLat, nearLon)) {
+                if (p.score >= 85) {
+                    out.add(p);
+                    if (p.score >= 90) strongArcgis++;
+                }
+            }
         } catch (IOException e) {
             lastErr = e;
             L.w("nav: arcgis search failed: " + e);
         } catch (Throwable t) {
             L.w("nav: arcgis search failed: " + t);
         }
-        // Fallback / supplement with Nominatim when ArcGIS returns too few matches (e.g. local abbreviations like "JBR")
-        if (out.size() < 2) {
+        // Supplement with Nominatim when ArcGIS has fewer than 3 high-confidence matches (e.g. "al baik", "jbr")
+        if (strongArcgis < 3) {
             try {
                 StringBuilder u = new StringBuilder(nominatimUrl);
                 u.append("?q=").append(URLEncoder.encode(q, "UTF-8"))
@@ -315,13 +325,23 @@ final class MapNav {
             }
         }
         if (out.isEmpty() && lastErr != null) throw lastErr;
-        return dedupe(out, 8);
+        return rankAndDedupe(out, 8);
     }
 
-    /** Deduplicates places with the same name within 400 m, and caps the list at max. */
-    static List<Place> dedupe(List<Place> in, int max) {
+    /** Sorts strong matches closest-first, deduplicates places with the same name within 400 m, and caps at max. */
+    static List<Place> rankAndDedupe(List<Place> in, int max) {
+        List<Place> sorted = new ArrayList<Place>(in);
+        java.util.Collections.sort(sorted, new java.util.Comparator<Place>() {
+            public int compare(Place a, Place b) {
+                int ta = a.score >= 90 ? 0 : 1, tb = b.score >= 90 ? 0 : 1;
+                if (ta != tb) return ta - tb;
+                boolean da = !Double.isNaN(a.distM), db = !Double.isNaN(b.distM);
+                if (da && db) return Double.compare(a.distM, b.distM);
+                return Double.compare(b.score, a.score);
+            }
+        });
         List<Place> out = new ArrayList<Place>();
-        for (Place p : in) {
+        for (Place p : sorted) {
             if (out.size() >= max) break;
             if (p.name.isEmpty()) continue;
             boolean dup = false;
@@ -349,6 +369,7 @@ final class MapNav {
                 if (loc == null) continue;
                 double lon = loc.optDouble("x", Double.NaN), lat = loc.optDouble("y", Double.NaN);
                 if (Double.isNaN(lat) || Double.isNaN(lon)) continue;
+                double score = c.optDouble("score", 90);
                 JSONObject attr = c.optJSONObject("attributes");
                 String name = attr != null ? attr.optString("PlaceName", "").trim() : "";
                 String addr = attr != null ? attr.optString("Place_addr", "").trim() : "";
@@ -367,7 +388,7 @@ final class MapNav {
                     sub.append(addr);
                 }
                 double dm = !Double.isNaN(nearLat) && !Double.isNaN(nearLon) ? TrackRecorder.metres(nearLat, nearLon, lat, lon) : Double.NaN;
-                out.add(new Place(name, sub.toString(), lat, lon, dm));
+                out.add(new Place(name, sub.toString(), lat, lon, dm, score));
             }
         } catch (Throwable t) { L.w("nav: arcgis parse: " + t); }
         return out;
@@ -395,7 +416,7 @@ final class MapNav {
                     if (c2 > 0) sub = sub.substring(0, c2);
                 }
                 double dm = !Double.isNaN(nearLat) && !Double.isNaN(nearLon) ? TrackRecorder.metres(nearLat, nearLon, lat, lon) : Double.NaN;
-                out.add(new Place(name, sub, lat, lon, dm));
+                out.add(new Place(name, sub, lat, lon, dm, 92));
             }
         } catch (Throwable t) { L.w("nav: nominatim parse: " + t); }
         return out;

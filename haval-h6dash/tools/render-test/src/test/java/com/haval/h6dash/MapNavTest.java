@@ -64,9 +64,9 @@ public class MapNavTest {
     @Test public void parsesArcgisNominatimAndDeduplicates() {
         List<MapNav.Place> raw = MapNav.parseArcgis(ARCGIS_SAMPLE, 25.2048, 55.2708);
         assertEquals(3, raw.size());
-        List<MapNav.Place> p = MapNav.dedupe(raw, 8);
+        List<MapNav.Place> p = MapNav.rankAndDedupe(raw, 8);
         assertEquals("duplicate nearby Dubai Mall collapsed", 2, p.size());
-        assertEquals("Dubai Mall", p.get(0).name);
+        assertEquals("closest strong match first", "Dubai Mall", p.get(0).name);
         assertEquals("Shopping Center · Burj Khalifa, Dubai", p.get(0).sub);
         assertTrue(p.get(0).distM > 500 && p.get(0).distM < 2000);
         assertEquals("Kite Beach", p.get(1).name);
