@@ -23,10 +23,11 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, manifest = Config.NONE)
 public class MapNavTest {
-    private static final String PHOTON_SAMPLE = "{"
-            + "\"features\":["
-            + "{\"geometry\":{\"coordinates\":[55.2796,25.1972]},\"properties\":{\"name\":\"Dubai Mall\",\"street\":\"Financial Centre Rd\",\"district\":\"Downtown Dubai\",\"city\":\"Dubai\"}},"
-            + "{\"geometry\":{\"coordinates\":[55.1403,25.0760]},\"properties\":{\"street\":\"Al Marsa St\",\"city\":\"Dubai\"}}"
+    private static final String ARCGIS_SAMPLE = "{"
+            + "\"candidates\":["
+            + "{\"address\":\"Dubai Mall\",\"location\":{\"x\":55.2796,\"y\":25.1972},\"attributes\":{\"PlaceName\":\"Dubai Mall\",\"Place_addr\":\"Burj Khalifa, Dubai\",\"Type\":\"Shopping Center\"}},"
+            + "{\"address\":\"Dubai Mall\",\"location\":{\"x\":55.2798,\"y\":25.1973},\"attributes\":{\"PlaceName\":\"Dubai Mall\",\"Place_addr\":\"Downtown Dubai\",\"Type\":\"Shopping Center\"}},"
+            + "{\"address\":\"Kite Beach, Dubai\",\"location\":{\"x\":55.2116,\"y\":25.1653},\"attributes\":{\"PlaceName\":\"Kite Beach\",\"Place_addr\":\"Jumeira Third, Dubai\",\"Type\":\"Beach\"}}"
             + "]}";
 
     private static final String NOMINATIM_SAMPLE = "["
@@ -51,27 +52,31 @@ public class MapNavTest {
                 lon0, lat0, lon0, lat1, lon1, lat1);
     }
 
-    private String origPhoton = MapNav.photonUrl, origNom = MapNav.nominatimUrl, origOsrm = MapNav.osrmUrl;
+    private String origArcgis = MapNav.arcgisUrl, origNom = MapNav.nominatimUrl, origOsrm = MapNav.osrmUrl;
 
     @After public void tearDown() {
         MapNav.stop();
-        MapNav.photonUrl = origPhoton;
+        MapNav.arcgisUrl = origArcgis;
         MapNav.nominatimUrl = origNom;
         MapNav.osrmUrl = origOsrm;
     }
 
-    @Test public void parsesPhotonAndNominatim() {
-        List<MapNav.Place> p = MapNav.parsePhoton(PHOTON_SAMPLE, 25.2048, 55.2708);
-        assertEquals(2, p.size());
+    @Test public void parsesArcgisNominatimAndDeduplicates() {
+        List<MapNav.Place> raw = MapNav.parseArcgis(ARCGIS_SAMPLE, 25.2048, 55.2708);
+        assertEquals(3, raw.size());
+        List<MapNav.Place> p = MapNav.dedupe(raw, 8);
+        assertEquals("duplicate nearby Dubai Mall collapsed", 2, p.size());
         assertEquals("Dubai Mall", p.get(0).name);
-        assertEquals("Financial Centre Rd, Downtown Dubai, Dubai", p.get(0).sub);
+        assertEquals("Shopping Center · Burj Khalifa, Dubai", p.get(0).sub);
         assertTrue(p.get(0).distM > 500 && p.get(0).distM < 2000);
-        assertEquals("Al Marsa St", p.get(1).name);
+        assertEquals("Kite Beach", p.get(1).name);
+        assertEquals("Beach · Jumeira Third, Dubai", p.get(1).sub);
 
         List<MapNav.Place> n = MapNav.parseNominatim(NOMINATIM_SAMPLE, 25.2048, 55.2708);
         assertEquals(1, n.size());
         assertEquals("Burj Khalifa", n.get(0).name);
         assertTrue(n.get(0).sub.contains("Downtown Dubai"));
+        assertTrue("OSRM uses HTTP for Android 9 TLS compatibility", origOsrm.startsWith("http://"));
     }
 
     @Test public void parsesOsrmStepsAndArrows() throws Exception {
@@ -92,7 +97,7 @@ public class MapNavTest {
 
     @Test public void searchFallsBackToNominatim() throws Exception {
         HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        srv.createContext("/photon", new HttpHandler() {
+        srv.createContext("/arcgis", new HttpHandler() {
             public void handle(HttpExchange ex) throws IOException {
                 ex.sendResponseHeaders(500, -1);
                 ex.close();
@@ -108,7 +113,7 @@ public class MapNavTest {
         srv.start();
         try {
             int port = srv.getAddress().getPort();
-            MapNav.photonUrl = "http://127.0.0.1:" + port + "/photon";
+            MapNav.arcgisUrl = "http://127.0.0.1:" + port + "/arcgis";
             MapNav.nominatimUrl = "http://127.0.0.1:" + port + "/nom";
             List<MapNav.Place> res = MapNav.search("Burj Khalifa", 25.2048, 55.2708);
             assertEquals(1, res.size());

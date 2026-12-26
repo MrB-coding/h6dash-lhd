@@ -29,9 +29,10 @@ final class MapNav {
     private static final String UA = "H6Dash-LHD/1.35 (Android; Haval H6)";
 
     /** Endpoints (package-private so unit tests can point at a local server). */
-    static String photonUrl = "https://photon.komoot.io/api/";
+    static String arcgisUrl = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates";
     static String nominatimUrl = "https://nominatim.openstreetmap.org/search";
-    static String osrmUrl = "https://router.project-osrm.org";
+    /** HTTP: router.project-osrm.org requires TLS 1.3 which Android 9 (API 28) does not support. */
+    static String osrmUrl = "http://router.project-osrm.org";
 
     static final class Place {
         final String name, sub;
@@ -270,62 +271,105 @@ final class MapNav {
         return new Route.Cue(next.arrow, toTurn, next.hud(), false);
     }
 
-    // ------------------------------------------------------------------ search (Photon + Nominatim)
+    // ------------------------------------------------------------------ search (ArcGIS primary + Nominatim fallback)
     static List<Place> search(String query, double nearLat, double nearLon) throws IOException {
         String q = query == null ? "" : query.trim();
         if (q.isEmpty()) return new ArrayList<Place>();
-        List<Place> out = null;
+        List<Place> out = new ArrayList<Place>();
+        boolean inUae = !Double.isNaN(nearLat) && !Double.isNaN(nearLon)
+                && nearLat >= 22.4 && nearLat <= 26.6 && nearLon >= 51.2 && nearLon <= 56.8;
+        IOException lastErr = null;
         try {
-            StringBuilder u = new StringBuilder(photonUrl);
-            u.append("?q=").append(URLEncoder.encode(q, "UTF-8")).append("&limit=8&lang=en");
+            StringBuilder u = new StringBuilder(arcgisUrl);
+            u.append("?SingleLine=").append(URLEncoder.encode(q, "UTF-8"))
+                    .append("&f=json&langCode=EN&maxLocations=12&outFields=PlaceName,Place_addr,Type,City");
             if (!Double.isNaN(nearLat) && !Double.isNaN(nearLon)) {
-                u.append(String.format(Locale.US, "&lat=%.5f&lon=%.5f", nearLat, nearLon));
+                u.append(String.format(Locale.US, "&location=%.5f,%.5f", nearLon, nearLat));
+                if (inUae) u.append("&searchExtent=51.4,22.6,56.6,26.5");
+                else u.append(String.format(Locale.US, "&searchExtent=%.4f,%.4f,%.4f,%.4f", nearLon - 2, nearLat - 2, nearLon + 2, nearLat + 2));
             }
-            out = parsePhoton(httpGet(u.toString()), nearLat, nearLon);
+            out = parseArcgis(httpGet(u.toString()), nearLat, nearLon);
+        } catch (IOException e) {
+            lastErr = e;
+            L.w("nav: arcgis search failed: " + e);
         } catch (Throwable t) {
-            L.w("nav: photon search failed: " + t);
+            L.w("nav: arcgis search failed: " + t);
         }
-        if (out != null && !out.isEmpty()) return out;
-        // Fallback to Nominatim
-        StringBuilder u = new StringBuilder(nominatimUrl);
-        u.append("?q=").append(URLEncoder.encode(q, "UTF-8")).append("&format=jsonv2&limit=8&addressdetails=1");
-        if (!Double.isNaN(nearLat) && !Double.isNaN(nearLon)) {
-            u.append(String.format(Locale.US, "&viewbox=%.4f,%.4f,%.4f,%.4f", nearLon - 1.5, nearLat + 1.5, nearLon + 1.5, nearLat - 1.5));
+        // Fallback / supplement with Nominatim when ArcGIS returns too few matches (e.g. local abbreviations like "JBR")
+        if (out.size() < 2) {
+            try {
+                StringBuilder u = new StringBuilder(nominatimUrl);
+                u.append("?q=").append(URLEncoder.encode(q, "UTF-8"))
+                        .append("&format=jsonv2&limit=8&addressdetails=1&dedupe=1&accept-language=en");
+                if (inUae) u.append("&countrycodes=ae&viewbox=51.4,26.5,56.6,22.6&bounded=1");
+                else if (!Double.isNaN(nearLat) && !Double.isNaN(nearLon)) {
+                    u.append(String.format(Locale.US, "&viewbox=%.4f,%.4f,%.4f,%.4f", nearLon - 1.5, nearLat + 1.5, nearLon + 1.5, nearLat - 1.5));
+                }
+                List<Place> nom = parseNominatim(httpGet(u.toString()), nearLat, nearLon);
+                out.addAll(nom);
+            } catch (IOException e) {
+                if (out.isEmpty()) lastErr = e;
+                L.w("nav: nominatim search failed: " + e);
+            } catch (Throwable t) {
+                L.w("nav: nominatim search failed: " + t);
+            }
         }
-        return parseNominatim(httpGet(u.toString()), nearLat, nearLon);
+        if (out.isEmpty() && lastErr != null) throw lastErr;
+        return dedupe(out, 8);
     }
 
-    static List<Place> parsePhoton(String jsonStr, double nearLat, double nearLon) {
+    /** Deduplicates places with the same name within 400 m, and caps the list at max. */
+    static List<Place> dedupe(List<Place> in, int max) {
+        List<Place> out = new ArrayList<Place>();
+        for (Place p : in) {
+            if (out.size() >= max) break;
+            if (p.name.isEmpty()) continue;
+            boolean dup = false;
+            for (Place e : out) {
+                if (e.name.equalsIgnoreCase(p.name) && TrackRecorder.metres(e.lat, e.lon, p.lat, p.lon) < 400) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) out.add(p);
+        }
+        return out;
+    }
+
+    static List<Place> parseArcgis(String jsonStr, double nearLat, double nearLon) {
         List<Place> out = new ArrayList<Place>();
         try {
             JSONObject root = new JSONObject(jsonStr);
-            JSONArray fs = root.optJSONArray("features");
-            if (fs == null) return out;
-            for (int i = 0; i < fs.length(); i++) {
-                JSONObject f = fs.optJSONObject(i);
-                if (f == null) continue;
-                JSONObject g = f.optJSONObject("geometry");
-                JSONObject p = f.optJSONObject("properties");
-                if (g == null || p == null) continue;
-                JSONArray coords = g.optJSONArray("coordinates");
-                if (coords == null || coords.length() < 2) continue;
-                double lon = coords.optDouble(0, Double.NaN), lat = coords.optDouble(1, Double.NaN);
+            JSONArray cands = root.optJSONArray("candidates");
+            if (cands == null) return out;
+            for (int i = 0; i < cands.length(); i++) {
+                JSONObject c = cands.optJSONObject(i);
+                if (c == null) continue;
+                JSONObject loc = c.optJSONObject("location");
+                if (loc == null) continue;
+                double lon = loc.optDouble("x", Double.NaN), lat = loc.optDouble("y", Double.NaN);
                 if (Double.isNaN(lat) || Double.isNaN(lon)) continue;
-                String name = p.optString("name", "").trim();
-                String street = p.optString("street", "").trim();
-                String district = p.optString("district", "").trim();
-                String city = p.optString("city", "").trim();
-                String state = p.optString("state", "").trim();
-                if (name.isEmpty()) name = !street.isEmpty() ? street : !city.isEmpty() ? city : "Location";
+                JSONObject attr = c.optJSONObject("attributes");
+                String name = attr != null ? attr.optString("PlaceName", "").trim() : "";
+                String addr = attr != null ? attr.optString("Place_addr", "").trim() : "";
+                String type = attr != null ? attr.optString("Type", "").trim() : "";
+                String fallbackAddr = c.optString("address", "").trim();
+                if (name.isEmpty()) {
+                    int comma = fallbackAddr.indexOf(',');
+                    name = comma > 0 ? fallbackAddr.substring(0, comma).trim() : fallbackAddr;
+                }
+                if (addr.isEmpty()) addr = fallbackAddr;
+                if (addr.equalsIgnoreCase(name)) addr = "";
                 StringBuilder sub = new StringBuilder();
-                addPart(sub, street.equals(name) ? "" : street);
-                addPart(sub, district.equals(name) ? "" : district);
-                addPart(sub, city.equals(name) ? "" : city);
-                if (sub.length() == 0) addPart(sub, state.equals(name) ? "" : state);
+                if (!type.isEmpty() && !type.equalsIgnoreCase("Address") && !type.equalsIgnoreCase(name)) sub.append(type);
+                if (!addr.isEmpty()) {
+                    if (sub.length() > 0) sub.append(" · ");
+                    sub.append(addr);
+                }
                 double dm = !Double.isNaN(nearLat) && !Double.isNaN(nearLon) ? TrackRecorder.metres(nearLat, nearLon, lat, lon) : Double.NaN;
                 out.add(new Place(name, sub.toString(), lat, lon, dm));
             }
-        } catch (Throwable t) { L.w("nav: photon parse: " + t); }
+        } catch (Throwable t) { L.w("nav: arcgis parse: " + t); }
         return out;
     }
 
@@ -355,12 +399,6 @@ final class MapNav {
             }
         } catch (Throwable t) { L.w("nav: nominatim parse: " + t); }
         return out;
-    }
-
-    private static void addPart(StringBuilder sb, String s) {
-        if (s == null || s.isEmpty()) return;
-        if (sb.length() > 0) sb.append(", ");
-        sb.append(s);
     }
 
     // ------------------------------------------------------------------ routing (OSRM)

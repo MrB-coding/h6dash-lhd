@@ -48,6 +48,7 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
 
         <uses-library android:name="android.car" android:required="false" />

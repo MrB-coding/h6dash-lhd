@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- OSRM's public server requires TLS 1.3, which Android 9 (API 28) cannot negotiate; allow HTTP only for OSRM routing. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">router.project-osrm.org</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
