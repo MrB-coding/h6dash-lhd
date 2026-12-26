@@ -105,7 +105,7 @@ public class AutoService extends Service {
     private final Runnable check = new Runnable() { public void run() {
         if (car == null) return;
         if (!car.demo) openStep();
-        if (screenUp || (System.currentTimeMillis() > until && !Auto.running(car))) { stopCar(); return; }
+        if (screenUp || (System.currentTimeMillis() > until && !Auto.running(car) && !KeepAdb.counting(car.prefs))) { stopCar(); return; }
         if (Auto.running(car)) until = Math.max(until, System.currentTimeMillis() + 60000);   // engine off: one more minute
         h.postDelayed(this, CHECK_MS);
     }};

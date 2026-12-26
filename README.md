@@ -344,6 +344,11 @@ release is already signed, so there is nothing to build. You do this once from a
 4. **This resets every time the car powers off**, so if ADB won't connect, switch it back on in
    Engineering Mode.
 
+Once H6 Dash is installed, there's a button for this: **Vehicle › Extras › Turn wireless adb on**
+(standing in P, nothing in the USB port). It goes off by itself after 10 minutes with no laptop
+connected, or when you tap it again. A laptop that stays connected keeps it on, even when idle.
+**Keep it on** turns it on after every start and leaves it on.
+
 > [!WARNING]
 > While wireless ADB is on, **anyone on the same Wi-Fi can control the head unit**: it asks for no
 > password or key. Use it only on your own hotspot, never on public or shared Wi-Fi, and switch it
@@ -448,7 +453,7 @@ release is a newer H6 Dash signed with the same key.
 > The head unit's Android has a built-in list of the apps allowed to install updates, and H6 Dash
 > isn't on it. Installs from the shell skip that list, so H6 Dash installs its update through the
 > head unit's own wireless-debugging connection (127.0.0.1:5555), the same way `adb install` does
-> from a laptop. That needs wireless debugging left on; if it's off, install over ADB as above.
+> from a laptop. That needs wireless adb on: turn it on in Vehicle › Extras first, or install over ADB as above.
 
 Publishing a release: `C:\h6tools\scripts\publish-lhd.ps1`. Don't use `haval-h6dash/tools/release.sh` here; it's the author's.
 

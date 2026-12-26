@@ -477,6 +477,7 @@ final class Controls {
         if (!enabled()) { report("USB: Controls are off", -1); return; }
         if (car.demo) { report(what + ": demo mode, nothing sent", -1); return; }
         if (!parked()) { report("USB: only while parked", -1); return; }
+        if (KeepAdb.moving) { report("USB: wireless adb is using the port, try again in a few seconds", -1); return; }
         report(what + ": sending", 0);
         ex.execute(new Runnable() { public void run() {
             String e = car.aptiv.sendUsbMode(car.context(), mode);

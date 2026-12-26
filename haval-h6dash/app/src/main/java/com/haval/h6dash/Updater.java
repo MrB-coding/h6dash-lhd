@@ -140,7 +140,7 @@ final class Updater {
     /** GWM's whitelist only gets a say when the debug connection failed: that is what to fix (driver, 2026-12-23; the switch goes off at every restart). */
     static String failed(String what, String msg) {
         if (msg == null || !msg.contains("whitelist")) return what + msg;
-        return "Wireless adb is off: tap Extras › TCP/IP, then Updates" + (viaAdb.contains("is off") ? "." : " (" + viaAdb + ").");
+        return "Wireless adb is off: turn it on in Extras, then tap Updates" + (viaAdb.contains("is off") ? "." : " (" + viaAdb + ").");
     }
 
     private static void refuse(File f, String why) {
