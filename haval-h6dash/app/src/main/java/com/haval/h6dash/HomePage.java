@@ -252,7 +252,9 @@ final class HomePage extends Page {
 
     private void map(Canvas c, Draw d, float x, float y, float w, float h) {
         MapHost mh = MapHost.CURRENT[0];
-        d.card(c, x, y, w, h, "MAP", car.gpsFix ? "© OPENSTREETMAP" : "NO GPS FIX · © OPENSTREETMAP", 0);
+        String sub = car.phoneGpsActive() ? "PHONE GPS · © OPENSTREETMAP"
+                : car.gpsFix ? "© OPENSTREETMAP" : "NO GPS FIX · © OPENSTREETMAP";
+        d.card(c, x, y, w, h, "MAP", sub, 0);
         float mx = x + 16, my = y + 58, mw = w - 32, mH = h - 74;
         hole.set(mx, my, mx + mw, my + mH);
         holeOn = mh != null;

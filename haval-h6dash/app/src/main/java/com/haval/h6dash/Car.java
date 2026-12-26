@@ -276,7 +276,7 @@ final class Car {
     /** GPS detail, read the same way the car's Engineering Mode does (gps provider + NMEA + GNSS status). */
     volatile boolean gpsProvider, gpsEnabled, altIsMsl, gpsDenied;
     volatile int satsUsed = -1, satsSeen = -1;
-    volatile long lastFixMs;
+    volatile long lastFixMs, lastNativeFixMs, lastPhoneFixMs;
 
     volatile boolean demo;
     final CarBridge bridge;
@@ -1858,19 +1858,48 @@ final class Car {
     private volatile long ggaAltMs;
     private final LocationListener locL = new LocationListener() {
         public void onLocationChanged(Location l) {
-            gpsFix = true; lastFixMs = System.currentTimeMillis();
+            long now = System.currentTimeMillis();
+            gpsFix = true; lastFixMs = now; lastNativeFixMs = now;
             // Location altitude is height above the WGS84 ellipsoid (what Engineering Mode shows).
             // Prefer the sea-level figure from the NMEA GGA sentence when we have a recent one.
-            if (l.hasAltitude() && System.currentTimeMillis() - ggaAltMs > 5000 && !Double.isNaN(sane(l.getAltitude(), -500, 9000))) { altM = l.getAltitude(); altIsMsl = false; }
-            if (l.hasSpeed()) { gpsSpeedKmh = l.getSpeed() * 3.6; gpsSpeedAt = System.currentTimeMillis(); }
-            lat = l.getLatitude(); lon = l.getLongitude(); fixAt = System.currentTimeMillis();
+            if (l.hasAltitude() && now - ggaAltMs > 5000 && !Double.isNaN(sane(l.getAltitude(), -500, 9000))) { altM = l.getAltitude(); altIsMsl = false; }
+            if (l.hasSpeed()) { gpsSpeedKmh = l.getSpeed() * 3.6; gpsSpeedAt = now; }
+            lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
             if (l.hasBearing() && l.hasSpeed()) gTurn(fixAt, l.getBearing(), l.getSpeed() * 3.6);
             if (l.hasBearing() && l.hasSpeed() && l.getSpeed() > 1.5f) headingDeg = l.getBearing();
         }
         public void onStatusChanged(String p, int s, Bundle b) {}
         public void onProviderEnabled(String p) { gpsEnabled = true; }
-        public void onProviderDisabled(String p) { gpsEnabled = false; gpsFix = false; }
+        public void onProviderDisabled(String p) { gpsEnabled = false; if (!phoneGpsActive()) gpsFix = false; }
     };
+
+    /** Fix received from the phone over Wi-Fi (PhoneGps); ignored when built-in GPS is working. */
+    void onPhoneLocation(double latitude, double longitude, double altitudeM, double speedKmhVal, double heading, int sats) {
+        long now = System.currentTimeMillis();
+        if (now - lastNativeFixMs < 5000) return;
+        gpsFix = true; lastFixMs = now; lastPhoneFixMs = now;
+        lat = latitude; lon = longitude; fixAt = now;
+        if (!Double.isNaN(altitudeM) && !Double.isNaN(sane(altitudeM, -500, 9000))) {
+            altM = altitudeM; altIsMsl = true; ggaAltMs = now;
+        }
+        if (!Double.isNaN(speedKmhVal) && speedKmhVal >= 0 && speedKmhVal < 400) {
+            gpsSpeedKmh = speedKmhVal; gpsSpeedAt = now;
+            if (!Double.isNaN(heading) && heading >= 0 && heading <= 360) {
+                gTurn(now, heading, speedKmhVal);
+                if (speedKmhVal > 5.4) headingDeg = heading;
+            }
+        }
+        if (sats > 0) satsUsed = sats;
+    }
+
+    /** True while the car's own built-in GPS has a fresh fix. */
+    boolean nativeGpsFresh() { return !demo && System.currentTimeMillis() - lastNativeFixMs < 5000; }
+
+    /** True while using phone GPS over Wi-Fi (and built-in GPS has no fix). */
+    boolean phoneGpsActive() {
+        long now = System.currentTimeMillis();
+        return !demo && now - lastPhoneFixMs < 5000 && now - lastNativeFixMs >= 5000;
+    }
     private Object gnssCb, nmeaL;   // typed as Object so the class still loads if the API is missing
 
     /** Parse one NMEA sentence. Only GGA is used: fix quality, satellites in use, altitude above sea level. */
@@ -1939,6 +1968,7 @@ final class Car {
     /** Short GPS status for the Trail page. */
     String gpsText() {
         if (demo) return "GPS 9 satellites";
+        if (phoneGpsActive()) return satsUsed > 0 ? "Phone GPS · " + satsUsed + " sats" : "Phone GPS";
         if (!gpsProvider) return "no GPS on this unit";
         if (gpsDenied) return "no location permission";
         if (!gpsEnabled) return "GPS off in Android settings";
@@ -1961,12 +1991,14 @@ final class Car {
                     + ", " + (as == null ? "no accelerometer" : "accelerometer " + as.getName() + "/" + as.getVendor() + " range " + as.getMaximumRange()));
         } catch (Throwable t) { tiltSensor = false; L.w("tilt: " + t); }
         try { startGps(); } catch (Throwable t) { L.w("gps: " + t); }
+        try { PhoneGps.sync(this); } catch (Throwable t) { L.w("phone gps: " + t); }
         RoadWatch.get(ctx).start(this);   // potholes, surface, snapshots (2026-12-18)
     }
 
     void stopSensors() {
         try { if (sm != null) sm.unregisterListener(tiltL); } catch (Throwable ignore) {}
         RoadWatch.get(ctx).stop(this);
+        try { PhoneGps.stop(); } catch (Throwable ignore) {}
         try { if (lm != null) lm.removeUpdates(locL); } catch (Throwable ignore) {}
         try { if (lm != null && gnssCb != null) lm.unregisterGnssStatusCallback((android.location.GnssStatus.Callback) gnssCb); } catch (Throwable ignore) {}
         try { if (lm != null && nmeaL != null) lm.removeNmeaListener((android.location.OnNmeaMessageListener) nmeaL); } catch (Throwable ignore) {}

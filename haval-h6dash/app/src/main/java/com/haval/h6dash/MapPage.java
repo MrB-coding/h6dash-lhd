@@ -10,7 +10,7 @@ import java.io.File;
 final class MapPage extends Page {
     private final Car car;
     private final Launcher launcher;
-    private final RectF autoSw = new RectF(), getBtn = new RectF(), wifiBtn = new RectF(), showSw = new RectF();
+    private final RectF autoSw = new RectF(), getBtn = new RectF(), wifiBtn = new RectF(), showSw = new RectF(), phoneGpsSw = new RectF();
     private volatile int mapDate, limitsDate;
     private volatile boolean waiting, wifi, reading;
     private volatile long readAt;
@@ -23,6 +23,7 @@ final class MapPage extends Page {
         if (getBtn.contains(x, y)) { if (!car.demo) MapUpdater.tap(car); return true; }
         if (wifiBtn.contains(x, y)) { if (launcher != null) launcher.openWifi(); return true; }
         if (showSw.contains(x, y)) { p.edit().putBoolean(SpeedLimits.K_SHOW, !SpeedLimits.on(p)).apply(); return true; }
+        if (phoneGpsSw.contains(x, y)) { p.edit().putBoolean(PhoneGps.K_ON, !PhoneGps.on(p)).apply(); PhoneGps.sync(car); return true; }
         return false;
     }
 
@@ -47,7 +48,8 @@ final class MapPage extends Page {
     @Override void draw(Canvas c, Draw d, Car car) {
         read();
         updates(c, d, 32, 80, 918, 532);
-        limits(c, d, 970, 80, 918, 532);
+        limits(c, d, 970, 80, 918, 260);
+        phoneGps(c, d, 970, 360, 918, 252);
     }
 
     private static void line(Canvas c, Draw d, float x, float y, float w, String s) { d.textFit(c, x, y, s, 20, w, Pal.SILVER, Draw.MED, Draw.L); }
@@ -73,14 +75,23 @@ final class MapPage extends Page {
 
     private void limits(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "SPEED LIMITS", null, 0);
-        d.text(c, x + 24, y + 98, "Show next to your speed", 22, Pal.TEXT, Draw.MED, Draw.L);
-        SettingsPage.toggle(c, d, x + w - 24, y + 90, SpeedLimits.on(car.prefs), showSw);
-        line(c, d, x + 24, y + 144, w - 48, "On Home and Drive.");
+        d.text(c, x + 24, y + 88, "Show next to your speed", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 80, SpeedLimits.on(car.prefs), showSw);
+        line(c, d, x + 24, y + 128, w - 48, "On Home and Drive. From the map, not road signs.");
         int l = SpeedLimits.get(car.context()).limit(car);
-        if (l > 0) SpeedLimits.sign(c, d, x + w / 2, y + 290, 84, l);
-        else d.text(c, x + w / 2, y + 300, !SpeedLimits.on(car.prefs) ? "Off" : limitsDate == 0 ? "No speed limits on the car yet" : "No limit known here", 24, Pal.DIM, Draw.MED, Draw.C);
-        line(c, d, x + 24, y + 440, w - 48, "They come from the map, not from the road signs, so follow the signs.");
-        line(c, d, x + 24, y + 470, w - 48, "Most main roads have one, few small streets do.");
-        line(c, d, x + 24, y + 500, w - 48, "Nothing shows when the car isn't sure which road you're on.");
+        if (l > 0) SpeedLimits.sign(c, d, x + w / 2, y + 194, 42, l);
+        else d.text(c, x + w / 2, y + 202, !SpeedLimits.on(car.prefs) ? "Off" : limitsDate == 0 ? "No speed limits on the car yet" : "No limit known here", 22, Pal.DIM, Draw.MED, Draw.C);
+    }
+
+    private void phoneGps(Canvas c, Draw d, float x, float y, float w, float h) {
+        boolean on = PhoneGps.on(car.prefs);
+        d.card(c, x, y, w, h, "PHONE GPS", "PORT " + PhoneGps.PORT, 0);
+        d.text(c, x + 24, y + 88, "Use phone GPS over Wi-Fi", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 80, on, phoneGpsSw);
+        line(c, d, x + 24, y + 130, w - 48, "Uses your phone's GPS when the car has no fix.");
+        line(c, d, x + 24, y + 160, w - 48, "Install H6 GPS on your phone (or Share GPS on port 50000).");
+        String st = !on ? "Off." : car.demo ? "Phone GPS ready (demo)." : PhoneGps.status.isEmpty() ? "Waiting for Wi-Fi." : PhoneGps.status;
+        int col = car.phoneGpsActive() ? Pal.GREEN : on ? Pal.AMB2 : Pal.SILVER;
+        d.textFit(c, x + 24, y + 212, st, 22, w - 48, col, Draw.MED, Draw.L);
     }
 }
