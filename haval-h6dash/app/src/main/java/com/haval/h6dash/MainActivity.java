@@ -88,6 +88,8 @@ public class MainActivity extends Activity implements DashView.Host {
         // Every car function with live values and decoded buttons (2026-12-17); last.
         pages.add(new TestPage(this, car));
         SettingsPage settings = new SettingsPage(car, launcher);
+        settings.look = new Runnable() { public void run() { checkTheme(); } };
+        settings.askTimes = new Runnable() { public void run() { askLookTimes(); } };
         settings.resetTrips = new Runnable() { public void run() { askResetAllTrips(); } };
         pages.add(settings);                           // 11: Vehicle settings, as the concept board
         pages.add(new HealthPage(car));                // 12: battery, warm-up, engine health check
@@ -553,7 +555,7 @@ public class MainActivity extends Activity implements DashView.Host {
         } catch (Throwable t) { L.w("ui: best times dialog: " + t); }
     }
 
-    /** Day or night look, as the driver set it (or following sunset and sunrise where the car is). */
+    /** Day or night look, as the driver set it (or by the sun, or by set times). */
     void checkTheme() {
         try {
             if (Pal.apply(car.wantNight(System.currentTimeMillis()))) retheme();
@@ -573,25 +575,67 @@ public class MainActivity extends Activity implements DashView.Host {
         dash.invalidate();
     }
 
-    static final String[] THEMES = {"Automatic (sunset and sunrise)", "Day", "Night"};
-
-    /** Tap on the clock: choose the look. Parked only, like the other settings. */
+    /** Tap on the clock: choose the look (also in Vehicle, Settings). Parked only, like the other settings. */
     @Override public void onClock() {
         if (isFinishing()) return;
         if (car.moving()) { parkedOnly(); return; }
         try {
             new H6Dialog.Builder(this)
                     .setTitle("Screen look")
-                    .setSingleChoiceItems(THEMES, car.theme(), new android.content.DialogInterface.OnClickListener() {
+                    .setSingleChoiceItems(new String[]{"Auto (sunset and sunrise)", "Day", "Night", "Set times (night from " + Car.clock(car.nightFrom()) + " to " + Car.clock(car.dayFrom()) + ")"}, car.theme(), new android.content.DialogInterface.OnClickListener() {
                         public void onClick(android.content.DialogInterface di, int which) {
+                            di.dismiss();
+                            if (which == Car.THEME_TIMES) { askLookTimes(); return; }
                             car.setTheme(which);
                             checkTheme();
-                            di.dismiss();
                         }
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
         } catch (Throwable t) { L.w("ui: theme dialog: " + t); }
+    }
+
+    /** The two times for the night look. Nothing changes until "Use these times". */
+    void askLookTimes() {
+        if (isFinishing()) return;
+        if (car.moving()) { parkedOnly(); return; }
+        try {
+            final int[] at = {car.nightFrom(), car.dayFrom()};
+            Ui u = new Ui(this, Math.max(0.5f, Math.min(2f, getResources().getDisplayMetrics().widthPixels / Pal.W)));
+            android.widget.LinearLayout box = u.col();
+            box.addView(timeRow(u, "Night look from", at, 0));
+            box.addView(u.gap(1, 16));
+            box.addView(timeRow(u, "Day look from", at, 1));
+            new H6Dialog.Builder(this)
+                    .setTitle("Set times for the screen look")
+                    .setView(box)
+                    .setPositiveButton("Use these times", new android.content.DialogInterface.OnClickListener() {
+                        public void onClick(android.content.DialogInterface di, int which) { car.setTimes(at[0], at[1]); checkTheme(); dash.invalidate(); }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } catch (Throwable t) { L.w("ui: look times dialog: " + t); }
+    }
+
+    private static View timeRow(Ui u, String label, final int[] at, final int i) {
+        android.widget.LinearLayout row = u.row();
+        row.addView(u.text(label, 22, Pal.TEXT, Draw.MED), Ui.weight(1f));
+        final android.widget.TextView val = u.text(Car.clock(at[i]), 30, Pal.TEXT, Draw.COND);
+        val.setGravity(android.view.Gravity.CENTER);
+        for (int k = 0; k < 2; k++) {
+            final int step = k == 0 ? -Car.LOOK_STEP : Car.LOOK_STEP;
+            android.widget.TextView b = u.button(k == 0 ? "−" : "+", false);
+            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u.px(30));
+            b.setPadding(0, 0, 0, 0);
+            b.setGravity(android.view.Gravity.CENTER);
+            b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                at[i] = Car.dayMinute(at[i] + step);
+                val.setText(Car.clock(at[i]));
+            }});
+            if (k == 1) row.addView(val, new android.widget.LinearLayout.LayoutParams(u.px(130), Ui.WRAP));
+            row.addView(b, new android.widget.LinearLayout.LayoutParams(u.px(84), u.px(64)));
+        }
+        return row;
     }
 
     /** Tap on a seat panel on Climate: check the sides against the car's own climate screen. */

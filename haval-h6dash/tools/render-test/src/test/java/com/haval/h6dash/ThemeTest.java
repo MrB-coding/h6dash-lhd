@@ -50,7 +50,7 @@ public class ThemeTest {
         CarPropertyManager.put(Car.P_FUEL_CAP, 0, 58000f);
         CarPropertyManager.put(Car.P_ODO, 0, 61234f);
         CarPropertyManager.put(Car.P_IGN, 0, 4);
-        CarPropertyManager.put(Car.P_NIGHT, 0, true);       // headlights on
+        CarPropertyManager.put(Car.P_NIGHT, 0, false);      // as in this car: it never comes on
         AptivCarSettingFunction.VALUES.put(Car.F_TQ_FRONT, 45);
         AptivCarSettingFunction.VALUES.put(Car.F_TQ_REAR, 55);
         for (int i = 0; i < 4; i++) AptivCarSettingFunction.VALUES.put(Car.F_TP[i], 240000);
@@ -125,23 +125,116 @@ public class ThemeTest {
         assertTrue("the rail stays dark with light text", (Pal.RAIL & 0xFF) < 0x40 && (Pal.RAIL_TEXT & 0xFF) > 0xC0);
     }
 
-    @Test public void followsHeadlightsAndRenders() throws Exception {
+    /** Puts the car where the sun is right overhead now, or on the other side of the world. */
+    private static void sun(boolean up) {
+        double h = (System.currentTimeMillis() % 86400000L) / 3600000.0, lon = (12 - h) * 15 + (up ? 0 : 180);
+        if (lon > 180) lon -= 360;
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("h6dash", 0).edit()
+                .putFloat("loc.lat", 0).putFloat("loc.lon", (float) lon).commit();
+    }
+
+    /** 2026-06-15 or -12-15 at this Dubai time. */
+    private static long dubai(int month, int hour, int min) {
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dubai"));
+        c.clear(); c.set(2026, month - 1, 15, hour, min);
+        return c.getTimeInMillis();
+    }
+
+    /** Auto with no GPS ever: the sun over Dubai, not the car's night flag, which never comes on in this car. */
+    @Test public void autoWorksWithoutGps() {
+        Car car = new Car(org.robolectric.RuntimeEnvironment.getApplication());
+        assertFalse(car.prefs.contains("loc.lat"));
+        car.night = 0;
+        for (int[] t : new int[][]{{6, 12, 0, 0}, {6, 18, 50, 0}, {6, 19, 30, 1}, {12, 17, 0, 0}, {12, 18, 0, 1}, {12, 2, 0, 1}, {12, 6, 30, 1}, {12, 7, 30, 0}}) {
+            car.setTheme(Car.THEME_AUTO);   // the first answer counts at once
+            assertEquals(t[0] + "/" + t[1] + ":" + t[2], t[3] == 1, car.wantNight(dubai(t[0], t[1], t[2])));
+        }
+    }
+
+    @Test public void setTimesDecideTheLook() {
+        java.util.TimeZone was = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Dubai"));
+            Car car = new Car(org.robolectric.RuntimeEnvironment.getApplication());
+            car.setTimes(19 * 60 + 30, 5 * 60 + 45);
+            assertEquals(Car.THEME_TIMES, car.theme());
+            assertFalse(car.wantNight(dubai(6, 19, 29)));
+            assertTrue("on the minute", car.wantNight(dubai(6, 19, 30)));
+            assertTrue("over midnight", car.wantNight(dubai(6, 0, 0)));
+            assertTrue(car.wantNight(dubai(6, 5, 44)));
+            assertFalse(car.wantNight(dubai(6, 5, 45)));
+            assertEquals("Night look from 19:30 to 5:45. Tap Set times to change it.", car.lookLine(0));
+            car.setTimes(60, 300);   // both after midnight
+            assertFalse(car.wantNight(dubai(6, 0, 59)));
+            assertTrue(car.wantNight(dubai(6, 1, 0)));
+            assertFalse(car.wantNight(dubai(6, 5, 0)));
+            assertFalse(car.wantNight(dubai(6, 23, 0)));
+            car.setTimes(300, 300);
+            assertFalse("the same time twice: always day", car.wantNight(dubai(6, 5, 0)));
+            assertEquals("back round midnight", 1425, Car.dayMinute(-15));
+            assertEquals(0, Car.dayMinute(1440));
+        } finally { java.util.TimeZone.setDefault(was); }
+    }
+
+    /** Vehicle, Settings: the four choices, and the times popup. */
+    @Test public void looksAreOnTheSettingsPage() throws Exception {
+        new File(OUT).mkdirs();
+        CarPropertyManager.put(Car.P_SPEED, 0, 0f);
+        sun(true);
+        Intent i = new Intent().putExtra("demo", false).putExtra("tab", 11);
+        ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
+        MainActivity a = ac.get();
+        Car car = carOf(a);
+        a.onTab(11); pump(1500);
+        Field sf = MainActivity.class.getDeclaredField("pages"); sf.setAccessible(true);
+        SettingsPage page = (SettingsPage) ((java.util.List<?>) sf.get(a)).get(11);
+        a.startCard.dismiss();   // the "Ready to go" card
+        shoot(a, "look-auto.png");
+        Field rf = SettingsPage.class.getDeclaredField("lookR"); rf.setAccessible(true);
+        android.graphics.RectF[] r = (android.graphics.RectF[]) rf.get(page);
+        assertTrue(page.tap(r[2].centerX(), r[2].centerY()));
+        assertEquals(Car.THEME_NIGHT, car.theme());
+        assertTrue("at once", Pal.night);
+        shoot(a, "look-night.png");
+        page.tap(r[0].centerX(), r[0].centerY());
+        assertFalse("Auto, with the sun up, at once", Pal.night);
+        page.tap(r[1].centerX(), r[1].centerY());
+        assertEquals(Car.THEME_DAY, car.theme());
+        page.tap(r[3].centerX(), r[3].centerY()); pump(300);
+        assertEquals("nothing changes before the times are confirmed", Car.THEME_DAY, car.theme());
+        android.app.Dialog d = Dlg.latest();
+        assertNotNull(d);
+        java.util.List<android.widget.TextView> b = Dlg.buttons(d);   // − + (night), − + (day), Cancel, Use
+        assertEquals(6, b.size());
+        b.get(1).performClick(); b.get(1).performClick(); b.get(2).performClick();
+        View root = Dlg.root(d);
+        root.measure(View.MeasureSpec.makeMeasureSpec(820, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.AT_MOST));
+        root.layout(0, 0, root.getMeasuredWidth(), root.getMeasuredHeight());
+        Bitmap bm = Bitmap.createBitmap(root.getMeasuredWidth(), root.getMeasuredHeight(), Bitmap.Config.ARGB_8888);
+        root.draw(new android.graphics.Canvas(bm));
+        try (FileOutputStream fo = new FileOutputStream(new File(OUT, "look-times.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
+        Dlg.positive(d); pump(300);
+        assertEquals(Car.THEME_TIMES, car.theme());
+        assertEquals(18 * 60 + 30, car.nightFrom());
+        assertEquals(5 * 60 + 45, car.dayFrom());
+        shoot(a, "look-set.png");
+        ac.pause().stop().destroy();
+    }
+
+    @Test public void followsTheSunAndRenders() throws Exception {
         new File(OUT).mkdirs();
         Pal.apply(false);
-        CarPropertyManager.put(Car.P_NIGHT, 0, false);   // off first: the app takes the car's first answer at once
+        sun(true);
         Intent i = new Intent().putExtra("demo", false).putExtra("tab", 0);
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
         MainActivity a = ac.get();
         Car car = carOf(a);
         assertEquals(Car.THEME_AUTO, car.theme());
-        long until = System.currentTimeMillis() + 15000;
-        while (System.currentTimeMillis() < until && car.night == null) pump(200);
-        pump(1000);
         assertFalse("starts in the day look", Pal.night);
-        CarPropertyManager.put(Car.P_NIGHT, 0, true);
-        until = System.currentTimeMillis() + 15000;
+        sun(false);
+        long until = System.currentTimeMillis() + 15000;
         while (System.currentTimeMillis() < until && !Pal.night) pump(200);
-        assertTrue("dark once the night flag has been on a while", Pal.night);
+        assertTrue("dark once the sun has been down a while", Pal.night);
         for (int tab = 0; tab < 7; tab++) {
             a.onTab(tab);
             pump(1200);
@@ -149,10 +242,10 @@ public class ThemeTest {
             int px = lastShot.getPixel(CarScreen.X0 + 4, 30);   // the page background (the bottom bar is dark anyway)
             assertEquals("tab " + tab + ": black edge", 0, (px & 0xFFFFFF) > 0x101010 ? 1 : 0);
         }
-        // a view page rebuilt in the day look when the headlights go off
+        // a view page rebuilt in the day look when the sun is up
         a.onTab(4);
         pump(600);
-        CarPropertyManager.put(Car.P_NIGHT, 0, false);
+        sun(true);
         until = System.currentTimeMillis() + 30000;
         while (System.currentTimeMillis() < until && Pal.night) pump(500);
         assertFalse("light again", Pal.night);
@@ -164,7 +257,7 @@ public class ThemeTest {
 
     @Test public void driverChoosesTheLook() throws Exception {
         Pal.apply(false);
-        CarPropertyManager.put(Car.P_NIGHT, 0, false);
+        sun(true);
         Intent i = new Intent().putExtra("demo", false).putExtra("tab", 4);
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
         MainActivity a = ac.get();
@@ -187,7 +280,7 @@ public class ThemeTest {
             pump(300);
             android.app.Dialog d = Dlg.latest();
             assertNotNull(d);
-            assertEquals(3, Dlg.count(d));
+            assertEquals(4, Dlg.count(d));
             Dlg.item(d, picks[k]);
             pump(300);
             assertEquals(picks[k], car.theme());

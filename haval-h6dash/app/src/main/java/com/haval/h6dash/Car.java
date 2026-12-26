@@ -1511,26 +1511,63 @@ final class Car {
      * driver against the car's own climate screen). Only changes which side of the app shows it.
      */
     // ------------------------------------------------------------------ day / night look
-    static final int THEME_AUTO = 0, THEME_DAY = 1, THEME_NIGHT = 2;
-    int theme() { int t = prefs.getInt("theme", THEME_AUTO); return t < 0 || t > 2 ? THEME_AUTO : t; }
-    void setTheme(int t) { prefs.edit().putInt("theme", t).apply(); }
+    static final int THEME_AUTO = 0, THEME_DAY = 1, THEME_NIGHT = 2, THEME_TIMES = 3;
+    int theme() { int t = prefs.getInt("theme", THEME_AUTO); return t < 0 || t > 3 ? THEME_AUTO : t; }
+    void setTheme(int t) { prefs.edit().putInt("theme", t).apply(); autoNight.fresh = true; }   // back on Auto it shows at once
     final AutoNight autoNight = new AutoNight();
     { autoNight.fresh = true; }
+
+    /** Set times (driver, 2026-12-27): minutes after midnight, in steps of 15. */
+    static final String K_DARK_FROM = "look.night", K_DAY_FROM = "look.day";
+    static final int LOOK_STEP = 15;
+    int nightFrom() { return dayMinute(prefs.getInt(K_DARK_FROM, 18 * 60)); }
+    int dayFrom() { return dayMinute(prefs.getInt(K_DAY_FROM, 6 * 60)); }
+    void setTimes(int night, int day) {
+        prefs.edit().putInt(K_DARK_FROM, dayMinute(night)).putInt(K_DAY_FROM, dayMinute(day)).apply();
+        setTheme(THEME_TIMES);
+    }
+    /** Round the clock: a step past midnight carries on at the other end. */
+    static int dayMinute(int m) { return ((m % 1440) + 1440) % 1440; }
+    static String clock(int minute) { return String.format(java.util.Locale.US, "%d:%02d", minute / 60, minute % 60); }
+    static int minuteOf(long now) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(now);
+        return c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+    }
+    /** Night from one time to the other, also over midnight. The same time twice: never night. */
+    static boolean between(int m, int from, int to) { return from <= to ? m >= from && m < to : m >= from || m < to; }
+
+    /** Where the sun is worked out for: the GPS now, else where it was last seen, else Dubai (as the Home map). */
+    double[] sunPlace(long now) {
+        double la = lat, lo = lon;
+        if (!Double.isNaN(la) && gpsFresh()) {
+            if (now - locSavedAt > 600000) { locSavedAt = now; prefs.edit().putFloat("loc.lat", (float) la).putFloat("loc.lon", (float) lo).apply(); }
+            return new double[]{la, lo};
+        }
+        return prefs.contains("loc.lat") ? new double[]{prefs.getFloat("loc.lat", 0), prefs.getFloat("loc.lon", 0)} : new double[]{25.2048, 55.2708};
+    }
 
     /** True when the night look should show now. Called on the screen thread. */
     boolean wantNight(long now) {
         int t = theme();
         if (t == THEME_DAY) return false;
         if (t == THEME_NIGHT) return true;
-        // Sunset and sunrise where the car is (driver, 2026-12-19: the headlight flag doesn't work on this car).
-        // The place: the GPS now, else where it was last seen; only with neither, the car's night flag.
-        double la = lat, lo = lon;
-        if (!Double.isNaN(la) && gpsFresh()) {
-            if (now - locSavedAt > 600000) { locSavedAt = now; prefs.edit().putFloat("loc.lat", (float) la).putFloat("loc.lon", (float) lo).apply(); }
-        } else if (prefs.contains("loc.lat")) { la = prefs.getFloat("loc.lat", 0); lo = prefs.getFloat("loc.lon", 0); }
-        else return remember(autoNight.step(night, now));
-        boolean dark = TrailLog.sunElevation(now, la, lo) < SUNSET_DEG;
-        return remember(autoNight.step(dark ? 1 : 0, now));
+        if (t == THEME_TIMES) return remember(between(minuteOf(now), nightFrom(), dayFrom()));
+        // Sunset and sunrise where the car is. The car's night flag doesn't come on here (driver, 2026-12-19),
+        // so with no place known it isn't used either (2026-12-27: it kept the day look all night).
+        double[] at = sunPlace(now);
+        return remember(autoNight.step(TrailLog.sunElevation(now, at[0], at[1]) < SUNSET_DEG ? 1 : 0, now));
+    }
+
+    /** One line for Settings: what the chosen look does. */
+    String lookLine(long now) {
+        int t = theme();
+        if (t == THEME_DAY) return "Always the day look.";
+        if (t == THEME_NIGHT) return "Always the night look.";
+        if (t == THEME_TIMES) return "Night look from " + clock(nightFrom()) + " to " + clock(dayFrom()) + ". Tap Set times to change it.";
+        double[] at = sunPlace(now), sun = TrailLog.sun(now, at[0], at[1], SUNSET_DEG);
+        if (Double.isNaN(sun[0])) return "Night look from sunset to sunrise.";
+        return "Night look from sunset (" + clock(minuteOf((long) sun[1])) + ") to sunrise (" + clock(minuteOf((long) sun[0])) + ").";
     }
     /**
      * The look shown last is kept (driver, 2026-12-19): H6 Dash starts in it, so it doesn't open in day and

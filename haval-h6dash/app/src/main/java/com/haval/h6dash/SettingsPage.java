@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Vehicle "Settings", laid out as the concept board (2026-12-17): theme and phone projection |
+ * Vehicle "Settings", laid out as the concept board (2026-12-17): theme, screen look and phone projection |
  * automations and service | drive settings. Every change goes through Controls, as on the other
  * tabs; the car's raw settings are on the "Car settings" sub-tab (VehiclePage).
  */
@@ -18,7 +18,11 @@ final class SettingsPage extends Page {
     private final RectF shareBtn = new RectF(), updBtn = new RectF(), tripsBtn = new RectF();
     /** Asks, then resets every trip (MainActivity sets it). */
     Runnable resetTrips;
-    private final RectF engBtn = new RectF(), cpSw = new RectF(), aaSw = new RectF(), heatSw = new RectF(), hotSw = new RectF(), leaveSw = new RectF(), openSw = new RectF(),
+    /** Shows a new day / night choice at once; asks for the two times (MainActivity sets both). */
+    Runnable look, askTimes;
+    private static final String[] LOOKS = {"Auto", "Day", "Night", "Set times"};   // Car.THEME_AUTO ... THEME_TIMES
+    private final RectF[] lookR = rects(LOOKS.length);
+    private final RectF cpSw = new RectF(), aaSw = new RectF(), heatSw = new RectF(), hotSw = new RectF(), leaveSw = new RectF(), openSw = new RectF(),
             belowM = new RectF(), belowP = new RectF(), seatM = new RectF(), seatP = new RectF(), expertBtn = new RectF();
     private final RectF[] expertOnR = {new RectF(), new RectF()};
     /** Drive mode at start: Off, Normal, Eco (Auto.START_MODES). */
@@ -42,7 +46,11 @@ final class SettingsPage extends Page {
     @Override boolean tap(float x, float y) {
         Controls k = car.controls;
         android.content.SharedPreferences p = car.prefs;
-        if (engBtn.contains(x, y)) { if (launcher != null) launcher.openEngineer(); return true; }
+        for (int i = 0; i < lookR.length; i++) if (lookR[i].contains(x, y)) {
+            if (i == Car.THEME_TIMES) { if (askTimes != null) askTimes.run(); }
+            else { car.setTheme(i); if (look != null) look.run(); }
+            return true;
+        }
         if (shareBtn.contains(x, y)) { if (PhoneShare.open()) PhoneShare.stop(); else PhoneShare.start(car.context()); return true; }
         if (updBtn.contains(x, y)) { Updater.tap(car); if (launcher != null && !car.demo && PhoneShare.wifiIp() == null) launcher.openWifi(); return true; }
         if (tripsBtn.contains(x, y)) { if (resetTrips != null) resetTrips.run(); return true; }
@@ -106,8 +114,9 @@ final class SettingsPage extends Page {
 
     @Override void draw(Canvas c, Draw d, Car car) {
         readThemes();
-        theme(c, d, 32, 80, 560, 176);
-        projection(c, d, 32, 276, 560, 336);
+        theme(c, d, 32, 80, 560, 152);
+        look(c, d, 32, 248, 560, 134);
+        projection(c, d, 32, 398, 560, 214);
         auto(c, d, 612, 80, 600, 532);
         drive(c, d, 1232, 80, 656, 532);
     }
@@ -155,22 +164,34 @@ final class SettingsPage extends Page {
         int n = themes.size(), chosen = Controls.clusterTheme(car.prefs);
         float bw = (w - 48 - 8 * (THEMES.length - 1)) / THEMES.length;
         for (int i = 0; n > 0 && i < THEMES.length; i++)
-            pill(c, d, x + 24 + i * (bw + 8), y + 56, bw, 56, Controls.clusterName(THEMES[i]), THEMES[i] == (chosen != 0 ? chosen : curTheme), themeR[i]);
+            pill(c, d, x + 24 + i * (bw + 8), y + 50, bw, 52, Controls.clusterName(THEMES[i]), THEMES[i] == (chosen != 0 ? chosen : curTheme), themeR[i]);
         Controls k = car.controls;
         String nt = note(k, "Theme");
         String msg = nt != null ? nt : n == 0 ? (car.demo ? "Themes need the car." : car.themes.status())
                 : !k.enabled() ? "Controls are switched off on Vehicle › Test."
                 : "For the cluster and the centre screen. Some screens only follow after the head unit restarts.";
-        d.wrap(c, x + 24, y + (n == 0 ? 76 : 140), w - 48, msg, 15, nt != null ? Pal.AMB2 : Pal.SILVER, Draw.MED, 20);
+        d.wrap(c, x + 24, y + (n == 0 ? 76 : 122), w - 48, msg, 15, nt != null ? Pal.AMB2 : Pal.SILVER, Draw.MED, 18);
+    }
+
+    /** H6 Dash's own day / night look (driver, 2026-12-27; before, only a tap on the clock). */
+    private void look(Canvas c, Draw d, float x, float y, float w, float h) {
+        d.card(c, x, y, w, h, "SCREEN LOOK · DAY OR NIGHT", null, 0);
+        float bw = (w - 48 - 8 * (LOOKS.length - 1)) / LOOKS.length;
+        int now = car.theme();
+        for (int i = 0; i < LOOKS.length; i++) {
+            pill(c, d, x + 24 + i * (bw + 8), y + 54, bw, 48, LOOKS[i], i == now, lookR[i]);
+            lookR[i].inset(0, -8);   // 64 px to tap
+        }
+        d.textFit(c, x + 24, y + 123, car.lookLine(System.currentTimeMillis()), 15, w - 48, Pal.SILVER, Draw.MED, Draw.L);
     }
 
     private void projection(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "PHONE PROJECTION", null, 0);
         Integer aa = car.androidAuto, cp = car.carplayWireless;
-        d.text(c, x + 24, y + 90, "Android Auto", 22, Pal.TEXT, Draw.MED, Draw.L);
-        toggle(c, d, x + w - 24, y + 82, aa == null ? null : aa == 1, aaSw);
-        d.text(c, x + 24, y + 154, "Wireless CarPlay", 22, Pal.TEXT, Draw.MED, Draw.L);
-        toggle(c, d, x + w - 24, y + 146, cp == null ? null : cp == 1, cpSw);
+        d.text(c, x + 24, y + 86, "Android Auto", 20, Pal.TEXT, Draw.MED, Draw.L);
+        toggle(c, d, x + 244, y + 79, aa == null ? null : aa == 1, aaSw);
+        d.text(c, x + 284, y + 86, "Wireless CarPlay", 20, Pal.TEXT, Draw.MED, Draw.L);
+        toggle(c, d, x + w - 24, y + 79, cp == null ? null : cp == 1, cpSw);
         Controls k = car.controls;
         String nt = note(k, "Wireless CarPlay", "Android Auto");
         // logs to the phone and updates (2026-12-19): their status takes the note's place while there is one
@@ -178,13 +199,12 @@ final class SettingsPage extends Page {
         String st = sharing ? PhoneShare.status : !Updater.status.isEmpty() ? Updater.status : PhoneShare.status;
         if (nt == null && !st.isEmpty()) nt = st;
         // one line: the latest status, else the hint (docs/UX.md)
-        d.textFit(c, x + 24, y + 194, nt != null ? nt : !k.enabled() ? "Controls are off (Vehicle › Test)."
+        d.textFit(c, x + 24, y + 130, nt != null ? nt : !k.enabled() ? "Controls are off (Vehicle › Test)."
                 : "Takes effect after a restart (car off, then on).", 18, w - 48, nt != null ? Pal.AMB2 : Pal.SILVER, Draw.MED, Draw.L);
-        float bw = (w - 48 - 12) / 2, by = y + h - 130;
-        TrailPage.flatButton(c, d, x + 24, by, bw, 56, "Software password", false, engBtn);
-        TrailPage.flatButton(c, d, x + 36 + bw, by, bw, 56, "Reset all trips", false, tripsBtn);
-        TrailPage.flatButton(c, d, x + 24, by + 66, bw, 56, sharing ? "Stop sending" : "Send logs", sharing, shareBtn);
-        TrailPage.flatButton(c, d, x + 36 + bw, by + 66, bw, 56, Updater.busy ? "Working…" : Updater.offerUrl != null ? "Install update" : "Updates", Updater.offerUrl != null, updBtn);
+        float bw = (w - 48 - 24) / 3, by = y + h - 72;   // Software password is on Extras
+        TrailPage.flatButton(c, d, x + 24, by, bw, 56, "Reset all trips", false, tripsBtn);
+        TrailPage.flatButton(c, d, x + 36 + bw, by, bw, 56, sharing ? "Stop sending" : "Send logs", sharing, shareBtn);
+        TrailPage.flatButton(c, d, x + 48 + 2 * bw, by, bw, 56, Updater.busy ? "Working…" : Updater.offerUrl != null ? "Install update" : "Updates", Updater.offerUrl != null, updBtn);
     }
 
     private void auto(Canvas c, Draw d, float x, float y, float w, float h) {

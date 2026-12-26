@@ -29,6 +29,8 @@ public class RenderTest {
         new File(OUT).mkdirs();
         Intent i = new Intent();
         i.putExtra("demo", demo);
+        android.content.SharedPreferences sp = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("h6dash", 0);
+        if (!sp.contains("theme")) sp.edit().putInt("theme", Car.THEME_DAY).commit();   // the same pictures at any hour
         i.putExtra("tab", 0);
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
         MainActivity a = ac.get();

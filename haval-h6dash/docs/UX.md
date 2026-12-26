@@ -55,5 +55,7 @@ off with "…" instead. The view-based pages (Car, Data, Test) use the same scal
 - **Header (76 px):** clock and outside temperature, status chips, quick temperature and fan,
   now playing; on the right the page tabs of the current section. Header buttons are 56 px circles
   with a 76 px target.
+- **Day / night look:** Vehicle > Settings, Screen look (Auto, Day, Night, Set times), or tap the clock
+  when parked. Auto goes by sunset and sunrise at the GPS place, else the last one, else Dubai.
 - **Rail (78 px, bottom):** six sections, icon and label, 22 px. The open section is lit; a section
   with something waiting (a fill-up) flashes.
