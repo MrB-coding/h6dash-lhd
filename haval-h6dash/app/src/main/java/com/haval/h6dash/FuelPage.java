@@ -116,8 +116,8 @@ final class FuelPage extends Page {
         if (side != null) d.textFit(c, x + 24, y + 490, "Second side of the tank " + side + ".", 15, w - 48, Pal.DIM, Draw.MED, Draw.L);
         double price = book().price();
         double fill = Double.isNaN(l) || Double.isNaN(tank) || price <= 0 ? Double.NaN : Math.max(0, tank - l) * price;
-        row(c, d, x + 24, y + 380, w - 48, "To fill up", Double.isNaN(fill) ? (price <= 0 ? "set the price" : Draw.DASH) : "R " + Math.round(fill));
-        String ps = price > 0 ? String.format(Locale.US, "R %.2f / L", price) : "tap to set";
+        row(c, d, x + 24, y + 380, w - 48, "To fill up", Double.isNaN(fill) ? (price <= 0 ? "set the price" : Draw.DASH) : "AED " + Math.round(fill));
+        String ps = price > 0 ? String.format(Locale.US, "AED %.2f / L", price) : "tap to set";
         row(c, d, x + 24, y + 430, w - 48, "Fuel price", ps);
         float pw = d.width(ps, 24, Draw.COND);
         d.line(c, x + w - 24 - pw, y + 436, x + w - 24, y + 436, Pal.AMB, 1.5f);
@@ -139,8 +139,8 @@ final class FuelPage extends Page {
         for (Logbook.Refuel f : fills) if (f.at >= cal.getTimeInMillis() && f.price > 0) month += f.cost();
         String[][] sum = {
                 {"Average", Double.isNaN(recent) ? Draw.DASH : String.format(Locale.US, "%.1f", recent), "L/100 km"},
-                {"Cost per km", Double.isNaN(perKm) ? Draw.DASH : String.format(Locale.US, "R %.2f", perKm), ""},
-                {"This month", month > 0 ? "R " + Math.round(month) : Draw.DASH, ""}};
+                {"Cost per km", Double.isNaN(perKm) ? Draw.DASH : String.format(Locale.US, "AED %.2f", perKm), ""},
+                {"This month", month > 0 ? "AED " + Math.round(month) : Draw.DASH, ""}};
         float sw = (w - 48) / 3;
         for (int i = 0; i < 3; i++) {
             float sx = x + 24 + i * sw;
@@ -172,8 +172,8 @@ final class FuelPage extends Page {
                 if (kl[0] >= 30 && kl[1] >= 2) per = String.format(Locale.US, "%.1f", kl[1] / kl[0] * 100);
             }
             String[] v = {day.format(new Date(f.at)), String.format(Locale.US, "%.1f L", f.litres),
-                    f.price > 0 ? String.format(Locale.US, "R %.2f", f.price) : Draw.DASH,
-                    f.price > 0 ? "R " + Math.round(f.cost()) : Draw.DASH, km, per};
+                    f.price > 0 ? String.format(Locale.US, "AED %.2f", f.price) : Draw.DASH,
+                    f.price > 0 ? "AED " + Math.round(f.cost()) : Draw.DASH, km, per};
             for (int j = 0; j < v.length; j++)
                 d.text(c, x + 24 + (w - 48) * col[j], base, v[j], 20, Draw.DASH.equals(v[j]) ? Pal.FAINT : Pal.TEXT, j == 0 ? Draw.MED : Draw.COND, Draw.L);
             rowF[i] = f;

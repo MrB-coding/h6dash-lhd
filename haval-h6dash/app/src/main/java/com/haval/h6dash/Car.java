@@ -1487,9 +1487,12 @@ final class Car {
     }
 
     static Integer pick(Integer a, Integer b) { return a != null ? a : b; }
-    /** Tyre pressure as text: bar when the scale is known, else the car's raw number (if short), else a dash. */
+    /** Pressures are kept in bar inside the app and shown in PSI, as the car and the pumps here do. */
+    static final double PSI_PER_BAR = 14.5038;
+    static double psi(double bar) { return bar * PSI_PER_BAR; }
+    /** Tyre pressure as text: whole PSI when the scale is known, else the car's raw number (if short), else a dash. */
     boolean tyreRaw(int i) { return Double.isNaN(tyreBar[i]) && tyreRaw[i] > 0 && tyreRaw[i] <= 99999; }
-    String tyreText(int i) { return tyreRaw(i) ? String.valueOf(tyreRaw[i]) : Draw.f2(tyreBar[i]); }
+    String tyreText(int i) { return tyreRaw(i) ? String.valueOf(tyreRaw[i]) : Draw.f0(psi(tyreBar[i])); }
     /** Speed from the car, else from GPS. */
     double speedOrGps() { return Double.isNaN(speedKmh) ? gpsSpeedKmh : speedKmh; }
 

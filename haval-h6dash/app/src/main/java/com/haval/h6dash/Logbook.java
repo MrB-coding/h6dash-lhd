@@ -108,7 +108,7 @@ final class Logbook {
     /**
      * A fill-up the gauge saw, not in the log yet (driver, 2026-12-21: "don't auto add, rather flash the trips
      * tab and ask"; the gauge said 18.9 L for a R300, 12 L fill). It goes in only when the driver says yes and
-     * gives the rand amount and price from the pump. Not saved: a restart forgets it.
+     * gives the amount paid and price from the pump. Not saved: a restart forgets it.
      */
     volatile Refuel seen;
 

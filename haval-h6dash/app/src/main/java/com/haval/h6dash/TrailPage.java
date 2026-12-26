@@ -105,11 +105,11 @@ final class TrailPage extends Page {
         int pr = Math.max(0, Math.min(3, car.prefs.getInt("air.preset", 1)));
         d.card(c, x, y, w, h, "AIR DOWN", null, 0);
         double[] tg = new double[4];
-        for (int i = 0; i < 4; i++) tg[i] = car.prefs.getFloat("air.t" + i, (float) OffRoadPage.PRESET_DEF[i]);
-        DrivePage.caps(c, d, x + w - 24, y + 38, String.format(Locale.US, "TARGET %.1f BAR", tg[pr]), Pal.DIM);
+        for (int i = 0; i < 4; i++) tg[i] = OffRoadPage.targetPsi(car.prefs, i);
+        DrivePage.caps(c, d, x + w - 24, y + 38, String.format(Locale.US, "TARGET %.0f PSI", tg[pr]), Pal.DIM);
         float px = x + 24;
         for (int i = 0; i < 4; i++) {
-            String lab = OffRoadPage.PRESETS[i] + String.format(Locale.US, " %.1f", tg[i]);
+            String lab = OffRoadPage.PRESETS[i] + String.format(Locale.US, " %.0f", tg[i]);
             float pw = d.width(lab, 18, Draw.MED) + 40;
             pill(c, d, px, y + 54, pw, 52, lab, i == pr, presetR[i]);
             px += pw + 8;
@@ -120,15 +120,15 @@ final class TrailPage extends Page {
         for (int i = 0; i < 4; i++) {
             float tx = x + 24 + i * (tw + 10);
             double v = car.tyreBar[i];
-            int n = OffRoadPage.need(v, tg[pr]);
+            int n = OffRoadPage.need(v, tg[pr] / Car.PSI_PER_BAR);
             boolean known = !Double.isNaN(v), at = known && n == 0, spinning = spin[i] > 0;
             d.rect(c, tx, ty, tw, th, 14, at ? Pal.OK_FILL : spinning ? Pal.AMB_FILL : Pal.CARD2);
             if (at || spinning) d.rectS(c, tx, ty, tw, th, 14, 0, at ? Pal.GREEN : Pal.AMB, 1.5f);
             d.text(c, tx + 14, ty + 28, k[i], 13, Pal.DIM, Draw.MED, Draw.L, 2);
             d.text(c, tx + tw - 14, ty + 28, Double.isNaN(car.tyreC[i]) ? "" : Math.round(car.tyreC[i]) + "°C", 15, Pal.SILVER, Draw.MED, Draw.R);
-            d.text(c, tx + 14, ty + 62, car.tyreText(i), 36, !known ? Pal.FAINT : at ? Pal.GREEN : Pal.TEXT, Draw.COND, Draw.L);
+            d.text(c, tx + 14, ty + 62, car.tyreRaw(i) ? car.tyreText(i) : Draw.f1(Car.psi(v)), 36, !known ? Pal.FAINT : at ? Pal.GREEN : Pal.TEXT, Draw.COND, Draw.L);
             String what = spinning ? "spin +" + Math.round(spin[i]) + " km/h" : !known ? "" : at ? "at target"
-                    : String.format(Locale.US, n > 0 ? "let out %.2f" : "pump %.2f", Math.abs(v - tg[pr]));
+                    : String.format(Locale.US, n > 0 ? "let out %.1f" : "pump %.1f", Math.abs(Car.psi(v) - tg[pr]));
             d.text(c, tx + 14, ty + th - 10, what, 15, at ? Pal.GREEN : Pal.RED, Draw.MED, Draw.L);
         }
     }
@@ -247,7 +247,7 @@ final class TrailPage extends Page {
         String head = Double.isNaN(car.headingDeg) ? Draw.DASH : compass(car.headingDeg) + " " + Math.round(car.headingDeg) + "°";
         String[][] rows = {
                 {"Altitude", Draw.f0(alt), altU},
-                {"Barometer", Draw.f1(car.baroKpa), "kPa"},
+                {"Barometer", Draw.f0(car.baroKpa * 10), "hPa"},
                 {"Heading", head, ""},
                 {"Steering", steerText(car.steerDeg), ""}};
         for (int i = 0; i < 4; i++) {

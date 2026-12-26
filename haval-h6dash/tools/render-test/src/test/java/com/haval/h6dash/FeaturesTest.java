@@ -100,6 +100,22 @@ public class FeaturesTest {
         assertEquals(0, OffRoadPage.need(Double.NaN, 1.6));
     }
 
+    /** UAE units (2026-12-26): PSI on screen, bar underneath; money in dirhams. */
+    @Test public void uaeUnits() {
+        assertEquals(35.2, Car.psi(2.43), 0.05);
+        android.content.SharedPreferences p = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("uae-units-test", 0);
+        p.edit().clear().commit();
+        double[] want = {35, 23, 15, 19};
+        for (int i = 0; i < 4; i++) assertEquals(want[i], OffRoadPage.targetPsi(p, i), 0);
+        p.edit().putFloat("air.t2", 1.2f).commit();   // set in bar in an older version
+        assertEquals(17, OffRoadPage.targetPsi(p, 2), 0);
+        for (int psi = OffRoadPage.MIN_PSI; psi <= OffRoadPage.MAX_PSI; psi++) {
+            p.edit().putFloat("air.t2", (float) (psi / Car.PSI_PER_BAR)).commit();
+            assertEquals(psi, OffRoadPage.targetPsi(p, 2), 0);
+        }
+        assertEquals("AED 2.60", LogPage.money(2.6));
+    }
+
     @Test public void weekStartsMonday() {
         Calendar c = Calendar.getInstance();
         c.set(2026, Calendar.DECEMBER, 17, 15, 30);   // a Thursday
@@ -194,7 +210,7 @@ public class FeaturesTest {
         String all = "";
         for (Object[] l : sc.lines()) all += l[0] + "=" + l[1] + "; ";
         assertTrue(all, all.contains("Outside=-7 °C"));
-        assertTrue(all, all.contains("Tyres=2.4 20° · 1.6 20° · 2.4 20° · 2.4 20°"));
+        assertTrue(all, all.contains("Tyres=35 20° · 23 20° · 35 20° · 35 20°"));
         render(a, "live-startcard.png");
         // a tap closes it
         long t = android.os.SystemClock.uptimeMillis();

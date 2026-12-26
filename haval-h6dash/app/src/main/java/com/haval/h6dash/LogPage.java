@@ -141,12 +141,12 @@ final class LogPage extends Page {
         return b;
     }
 
-    static String money(double v) { return Double.isNaN(v) ? "—" : String.format(Locale.US, "R%.2f", v); }
+    static String money(double v) { return Double.isNaN(v) ? "—" : String.format(Locale.US, "AED %.2f", v); }
 
     static String sumText(String what, Logbook.Sum s) {
         if (s.drives == 0) return what + ": no drives";
         String per = s.km >= 5 && s.litres >= 0.3 ? String.format(Locale.US, " · %.1f L/100", s.litres / s.km * 100) : "";
-        String cost = s.costKnown && s.cost > 0 ? " · " + money(s.cost) + String.format(Locale.US, " (R%.2f/km)", s.cost / Math.max(0.1, s.km)) : s.litres > 0.05 ? " · set the price" : "";
+        String cost = s.costKnown && s.cost > 0 ? " · " + money(s.cost) + String.format(Locale.US, " (AED %.2f/km)", s.cost / Math.max(0.1, s.km)) : s.litres > 0.05 ? " · set the price" : "";
         return String.format(Locale.US, "%s: %d drive%s, %.0f km, %.1f L", what, s.drives, s.drives == 1 ? "" : "s", s.km, s.litres) + per + cost;
     }
 
@@ -185,7 +185,7 @@ final class LogPage extends Page {
         for (int k = 0; k < v.length; k++) {
             Logbook.Drive d = new Logbook.Drive();
             d.end = t; d.start = t - (long) v[k][1] * 60000; d.km = v[k][0]; d.litres = v[k][2]; d.maxKmh = v[k][3];
-            d.price = 22.85; d.business = k % 3 == 0;
+            d.price = 2.60; d.business = k % 3 == 0;
             demo.add(d);
             t -= (k % 2 == 0 ? 9 : 20) * 3600000L;
         }

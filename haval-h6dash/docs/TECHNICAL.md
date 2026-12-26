@@ -6,7 +6,7 @@ For what the app does and how to install it, see the [README](../../README.md).
 ## OBD backup (optional, needs a Bluetooth dongle)
 
 If the head unit never shows coolant, boost or the others, a cheap Bluetooth ELM327 dongle
-(the "OBD2 Bluetooth" plug, about R150 to R400) in the OBD port under the dash can fill them in.
+(the "OBD2 Bluetooth" plug) in the OBD port under the dash can fill them in.
 
 1. Plug the dongle in and switch the ignition on.
 2. All data tab > OBD DONGLE > Choose dongle (parked). Pick it from the paired list, or
