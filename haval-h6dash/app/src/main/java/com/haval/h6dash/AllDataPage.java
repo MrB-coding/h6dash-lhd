@@ -54,7 +54,7 @@ final class AllDataPage extends Page {
     private int listTries;
     private String reportPath;
     private long lastList;
-    private TextView tDemo, tChanged, tMark, tScan, count, tReport, tObd, obdLine, codesLine;
+    private TextView tDemo, tChanged, tMark, tScan, count, tReport, tFull, tObd, obdLine, codesLine;
     private LinearLayout slotsBox;
     private TextView countTop;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -123,8 +123,11 @@ final class AllDataPage extends Page {
         }});
         tReport = toggle(r1, "Save report");
         tReport.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { saveReport(); } });
+        tFull = toggle(r1, "Full scan");
+        tFull.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { fullScan(); } });
         set.addView(r1);
-        TextView note = ui.text("Demo data fills every screen with made-up numbers so you can see the layout off the car. Leave it off when driving.",
+        TextView note = ui.text("Demo data fills every screen with made-up numbers so you can see the layout off the car. Leave it off when driving. "
+                + "Full scan writes down everything the car will tell this app, hidden parts too. It only reads. Send logs takes the file along.",
                 14, Pal.FAINT, Draw.MED);
         note.setPadding(0, ui.px(10), 0, 0);
         set.addView(note);
@@ -449,6 +452,20 @@ final class AllDataPage extends Page {
                 applyStatus();
             }});
         }}, "h6dash-report").start();
+    }
+
+    /** Everything the app can read, in one file for the PC (FullScan). Reads only. */
+    private void fullScan() {
+        if (car.demo) { style(tFull, "Turn demo off first", false); return; }
+        tFull.setEnabled(false);
+        tFull.setText("Scanning…");
+        FullScan.start(car, ctx, "", new FullScan.Done() { public void done(final java.io.File f, final int n) {
+            h.post(new Runnable() { public void run() {
+                tFull.setEnabled(true);
+                style(tFull, f != null ? "Scan saved, " + n + " lines" : "Couldn't save", f != null);
+                if (f != null) { reportPath = f.getAbsolutePath(); applyStatus(); }
+            }});
+        }});
     }
 
     private static java.io.File write(java.io.File dir, byte[] data) throws java.io.IOException {

@@ -114,6 +114,8 @@ public class WriteGuardTest {
         "getManager", "getHvacFunctionValue", "getHvacFunctionState", "getVehicleGear", "toTemperatureValue",
         "getAptivAvmManager", "getAptivRvcManager", "isLiveFrameSupported", "getLatestLiveFrame",
         "getVehicleFunctionValueArray",
+        "getCustomerConfig", "getBoardType", "getAptivConfigBytes",      // full scan: how the factory set the car up
+        "getAccess", "getChangeMode", "getMinValue", "getMaxValue",      // full scan: a property's limits
         "createInsecureRfcommSocket",   // Bluetooth: the dongle's channel-1 socket
         "createThemeManager", "isConnected", "getLocalThemeList", "getCurrentTheme",
         "getSpeakerDelay", "getAudioBalance", "getAudioFade", "getSpeedCompensationLevel", "getAudioBestPosition",
