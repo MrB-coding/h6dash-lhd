@@ -125,7 +125,7 @@ final class MapSearchDialog {
             list.addView(msg);
             new Thread(new Runnable() { public void run() {
                 try {
-                    final List<MapNav.Place> res = MapNav.search(q, nearLat, nearLon);
+                    final List<MapNav.Place> res = MapNav.search(car, q, nearLat, nearLon);
                     main.post(new Runnable() { public void run() {
                         if (my != searchSeq[0] || !d.isShowing()) return;
                         list.removeAllViews();

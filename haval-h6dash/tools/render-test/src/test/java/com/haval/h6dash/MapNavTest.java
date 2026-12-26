@@ -52,10 +52,13 @@ public class MapNavTest {
                 lon0, lat0, lon0, lat1, lon1, lat1);
     }
 
+    private String origGPlaces = MapNav.googlePlacesUrl, origGRoutes = MapNav.googleRoutesUrl;
     private String origArcgis = MapNav.arcgisUrl, origNom = MapNav.nominatimUrl, origOsrm = MapNav.osrmUrl;
 
     @After public void tearDown() {
         MapNav.stop();
+        MapNav.googlePlacesUrl = origGPlaces;
+        MapNav.googleRoutesUrl = origGRoutes;
         MapNav.arcgisUrl = origArcgis;
         MapNav.nominatimUrl = origNom;
         MapNav.osrmUrl = origOsrm;
@@ -204,5 +207,85 @@ public class MapNavTest {
         rec = MapNav.recents(prefs, 25.2, 55.2);
         assertEquals(8, rec.size());
         assertEquals("Place 5", rec.get(0).name);
+    }
+
+    @Test public void parsesGooglePlacesAndRoutes() throws Exception {
+        String gPlaces = "{\"places\":[{"
+                + "\"displayName\":{\"text\":\"Al Meshwar Restaurant\"},"
+                + "\"shortFormattedAddress\":\"Sheikh Zayed Rd, Al Safa, Dubai\","
+                + "\"primaryTypeDisplayName\":{\"text\":\"Lebanese restaurant\"},"
+                + "\"location\":{\"latitude\":25.1720,\"longitude\":55.2380}"
+                + "}]}";
+        List<MapNav.Place> ps = MapNav.parseGooglePlaces(gPlaces, 25.2048, 55.2708);
+        assertEquals(1, ps.size());
+        assertEquals("Al Meshwar Restaurant", ps.get(0).name);
+        assertEquals("Lebanese restaurant · Sheikh Zayed Rd, Al Safa, Dubai", ps.get(0).sub);
+        assertTrue(ps.get(0).distM > 4000 && ps.get(0).distM < 6000);
+
+        // Standard Google polyline example: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" -> (38.5,-120.2), (40.7,-120.95), (43.252,-126.453)
+        List<double[]> pts = MapNav.decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+        assertEquals(3, pts.size());
+        assertEquals(38.5, pts.get(0)[0], 1e-4);
+        assertEquals(-120.2, pts.get(0)[1], 1e-4);
+        assertEquals(43.252, pts.get(2)[0], 1e-4);
+
+        String gRoute = "{\"routes\":[{"
+                + "\"distanceMeters\":1200,\"duration\":\"185s\","
+                + "\"polyline\":{\"encodedPolyline\":\"_p~iF~ps|U_ulLnnqC_mqNvxq`@\"},"
+                + "\"legs\":[{\"steps\":["
+                + "{\"distanceMeters\":600,\"staticDuration\":\"90s\",\"navigationInstruction\":{\"maneuver\":\"DEPART\",\"instructions\":\"Head north\"},\"startLocation\":{\"latLng\":{\"latitude\":38.5,\"longitude\":-120.2}}},"
+                + "{\"distanceMeters\":600,\"staticDuration\":\"95s\",\"navigationInstruction\":{\"maneuver\":\"TURN_RIGHT\",\"instructions\":\"Turn right onto Sheikh Zayed Rd\"},\"startLocation\":{\"latLng\":{\"latitude\":40.7,\"longitude\":-120.95}}}"
+                + "]}]}]}";
+        MapNav.NavRoute r = MapNav.parseGoogleRoute(gRoute);
+        assertEquals(3, r.pointCount());
+        assertEquals(185, r.totalDur, 0.1);
+        assertEquals(2, r.steps.size());   // TURN_RIGHT + synthetic ARRIVE
+        assertEquals(ClusterBridge.RIGHT, r.steps.get(0).arrow);
+        assertEquals("Turn right", r.steps.get(0).instruction);
+        assertEquals("Sheikh Zayed Rd", r.steps.get(0).road);
+        assertEquals(ClusterBridge.ARRIVE, r.steps.get(1).arrow);
+        assertEquals("AIza••••1234", MapNav.maskedKey("AIzaSyDummyKeyValue1234"));
+    }
+
+    @Test public void googleSearchUsesKeyAndFallsBackOnError() throws Exception {
+        final AtomicInteger googleHits = new AtomicInteger();
+        HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/gplaces", new HttpHandler() {
+            public void handle(HttpExchange ex) throws IOException {
+                googleHits.incrementAndGet();
+                String key = ex.getRequestHeaders().getFirst("X-Goog-Api-Key");
+                if ("good-key".equals(key)) {
+                    byte[] b = "{\"places\":[{\"displayName\":{\"text\":\"Meshwar Dubai\"},\"shortFormattedAddress\":\"Al Safa\",\"location\":{\"latitude\":25.17,\"longitude\":55.23}}]}".getBytes("UTF-8");
+                    ex.sendResponseHeaders(200, b.length);
+                    try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+                } else {
+                    ex.sendResponseHeaders(403, -1);
+                    ex.close();
+                }
+            }
+        });
+        srv.createContext("/arcgis", new HttpHandler() {
+            public void handle(HttpExchange ex) throws IOException {
+                byte[] b = ARCGIS_SAMPLE.getBytes("UTF-8");
+                ex.sendResponseHeaders(200, b.length);
+                try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+            }
+        });
+        srv.start();
+        try {
+            int port = srv.getAddress().getPort();
+            MapNav.googlePlacesUrl = "http://127.0.0.1:" + port + "/gplaces";
+            MapNav.arcgisUrl = "http://127.0.0.1:" + port + "/arcgis";
+
+            List<MapNav.Place> ok = MapNav.search("good-key", "meshwar", 25.2048, 55.2708);
+            assertEquals(1, ok.size());
+            assertEquals("Meshwar Dubai", ok.get(0).name);
+
+            List<MapNav.Place> fb = MapNav.search("bad-key", "dubai mall", 25.2048, 55.2708);
+            assertEquals("fell back to ArcGIS", "Dubai Mall", fb.get(0).name);
+            assertEquals(2, googleHits.get());
+        } finally {
+            srv.stop(0);
+        }
     }
 }
