@@ -56,8 +56,8 @@ final class ServicePage extends Page {
             boolean low = !Double.isNaN(bar) && bar < 1.9;
             d.rect(c, tx, ty, tw, th, 16, low ? Pal.WARN_ROW : Pal.CARD2);
             d.text(c, tx + 20, ty + 34, names[i], 13, Pal.DIM, Draw.MED, Draw.L, 2);
-            d.text(c, tx + 20, ty + th / 2 + 34, Double.isNaN(bar) ? Draw.DASH : String.format(Locale.US, "%.2f", bar), 64, Double.isNaN(bar) ? Pal.FAINT : low ? Pal.WARN2 : Pal.TEXT, Draw.COND, Draw.L);
-            d.text(c, tx + tw - 20, ty + th / 2 + 34, "bar", 18, Pal.SILVER, Draw.MED, Draw.R);
+            d.text(c, tx + 20, ty + th / 2 + 34, Double.isNaN(bar) ? Draw.DASH : Draw.f0(Car.psi(bar)), 64, Double.isNaN(bar) ? Pal.FAINT : low ? Pal.WARN2 : Pal.TEXT, Draw.COND, Draw.L);
+            d.text(c, tx + tw - 20, ty + th / 2 + 34, "PSI", 18, Pal.SILVER, Draw.MED, Draw.R);
             d.text(c, tx + 20, ty + th - 20, Double.isNaN(t) ? "temperature not read" : Math.round(t) + " °C", 17, Pal.SILVER, Draw.MED, Draw.L);
         }
         d.text(c, x + 24, y + h - 18, "Air down and pump up for the trail: Off-road › Air & track.", 14, Pal.DIM, Draw.MED, Draw.L);

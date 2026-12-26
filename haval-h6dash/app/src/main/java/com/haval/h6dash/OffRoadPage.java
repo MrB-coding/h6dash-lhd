@@ -15,7 +15,8 @@ import java.util.Locale;
  */
 final class OffRoadPage extends Page {
     static final String[] PRESETS = {"Road", "Gravel", "Sand", "Rocks"};
-    static final double[] PRESET_DEF = {2.4, 1.6, 1.0, 1.3};
+    static final double[] PRESET_PSI = {35, 23, 15, 19};
+    static final int MIN_PSI = 12, MAX_PSI = 44;
     static final double AT_TARGET = 0.05, LO = 0.6, HI = 3.0;
 
     private final Context ctx;
@@ -35,7 +36,9 @@ final class OffRoadPage extends Page {
 
     SharedPreferences prefs() { return car.prefs; }
     int preset() { return Math.max(0, Math.min(3, prefs().getInt("air.preset", 1))); }
-    double target(int p) { return prefs().getFloat("air.t" + p, (float) PRESET_DEF[p]); }
+    /** Target in whole PSI. Saved in bar ("air.t0".."air.t3"), so targets set in older versions carry over. */
+    static double targetPsi(SharedPreferences p, int i) { return Math.round(Car.psi(p.getFloat("air.t" + i, (float) (PRESET_PSI[i] / Car.PSI_PER_BAR)))); }
+    double target(int p) { return targetPsi(prefs(), p) / Car.PSI_PER_BAR; }
 
     static final String K_BY_PATH = "track.back.path";
 
@@ -45,8 +48,8 @@ final class OffRoadPage extends Page {
         for (int i = 0; i < 4; i++) if (presetBtn[i].contains(x, y)) { e.putInt("air.preset", i).apply(); return true; }
         int p = preset();
         if (tMinus.contains(x, y) || tPlus.contains(x, y)) {
-            double t = Math.round((target(p) + (tPlus.contains(x, y) ? 0.1 : -0.1)) * 10) / 10.0;
-            e.putFloat("air.t" + p, (float) Math.max(0.8, Math.min(3.0, t))).apply();
+            double t = targetPsi(prefs(), p) + (tPlus.contains(x, y) ? 1 : -1);
+            e.putFloat("air.t" + p, (float) (Math.max(MIN_PSI, Math.min(MAX_PSI, t)) / Car.PSI_PER_BAR)).apply();
             return true;
         }
         if (levelBtn.contains(x, y)) {
@@ -111,13 +114,13 @@ final class OffRoadPage extends Page {
         float bw = (w - 48 - 3 * 12) / 4f;
         for (int i = 0; i < 4; i++) {
             float bx = x + 24 + i * (bw + 12);
-            d.button(c, bx, top + 60, bw, 56, PRESETS[i] + String.format(Locale.US, "  %.1f", target(i)), i == p, presetBtn[i]);
+            d.button(c, bx, top + 60, bw, 56, PRESETS[i] + String.format(Locale.US, "  %.0f", Car.psi(target(i))), i == p, presetBtn[i]);
         }
         // target stepper
         float ty = top + 132;
         d.text(c, x + 24, ty + 34, "Target", 18, Pal.DIM, Draw.MED, Draw.L);
         d.button(c, x + 140, ty, 64, 48, "−", false, tMinus);
-        d.text(c, x + 290, ty + 36, String.format(Locale.US, "%.1f bar", t), 30, Pal.TEXT, Draw.REG, Draw.C);
+        d.text(c, x + 290, ty + 36, String.format(Locale.US, "%.0f PSI", Car.psi(t)), 30, Pal.TEXT, Draw.REG, Draw.C);
         d.button(c, x + 376, ty, 64, 48, "+", false, tPlus);
         int at = 0, known = 0, out = 0, in = 0;
         for (int i = 0; i < 4; i++) {
@@ -147,8 +150,8 @@ final class OffRoadPage extends Page {
             d.text(c, cx + 16, cy + 28, nm[i], 13, Pal.DIM, Draw.MED, Draw.L, 2);
             // tyre temperature beside the name, as on the cluster's tyre page (warm tyres read high)
             if (!Double.isNaN(car.tyreC[i])) d.text(c, cx + cw - 16, cy + 28, Math.round(car.tyreC[i]) + " °C", 15, Pal.SILVER, Draw.MED, Draw.R);
-            d.text(c, cx + 16, cy + 74, Double.isNaN(v) ? Draw.DASH : String.format(Locale.US, "%.2f", v), 36, ok ? Pal.GREEN : Pal.TEXT, Draw.REG, Draw.L);
-            String what = Double.isNaN(v) ? "" : n == 0 ? "at target" : String.format(Locale.US, n > 0 ? "let out %.2f" : "pump %.2f", Math.abs(v - t));
+            d.text(c, cx + 16, cy + 74, Double.isNaN(v) ? Draw.DASH : Draw.f1(Car.psi(v)), 36, ok ? Pal.GREEN : Pal.TEXT, Draw.REG, Draw.L);
+            String what = Double.isNaN(v) ? "" : n == 0 ? "at target" : String.format(Locale.US, n > 0 ? "let out %.1f" : "pump %.1f", Car.psi(Math.abs(v - t)));
             d.text(c, cx + cw - 16, cy + 74, what, 18, ok ? Pal.GREEN : Pal.AMB2, Draw.MED, Draw.R);
             // track from LO to HI bar, filled to the pressure, tick at the target
             float tx = cx + 16, tw = cw - 32, tyy = cy + 96;

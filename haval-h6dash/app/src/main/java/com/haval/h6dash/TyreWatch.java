@@ -107,7 +107,7 @@ final class TyreWatch {
                 double days = (last.at - old.get(0).at) / (double) DAY;
                 for (int i = 0; i < 4; i++) {
                     double drop = base[i] - now3[i];
-                    if (drop >= SLOW_BAR) alert[i] = String.format(Locale.US, "%s losing air: %.2f bar behind the others over %.0f days", NAMES[i], drop, days);
+                    if (drop >= SLOW_BAR) alert[i] = String.format(Locale.US, "%s losing air: %.1f PSI behind the others over %.0f days", NAMES[i], Car.psi(drop), days);
                 }
             }
         }
@@ -117,7 +117,7 @@ final class TyreWatch {
             for (int i = 0; i < 4; i++) {
                 double drop = first[i] - cur[i];
                 if (drop >= FAST_BAR && drive.get(0).at >= resetAt) {
-                    alert[i] = String.format(Locale.US, "%s dropping fast: %.2f bar in %d min. Stop and check", NAMES[i], drop,
+                    alert[i] = String.format(Locale.US, "%s dropping fast: %.1f PSI in %d min. Stop and check", NAMES[i], Car.psi(drop),
                             (drive.get(drive.size() - 1).at - drive.get(0).at) / 60000);
                     fast[i] = true;
                 }

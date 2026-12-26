@@ -123,7 +123,7 @@ final class HealthPage extends Page {
                 {"Turbo inlet (exhaust) temp", Double.isNaN(turbo) ? Draw.DASH : Math.round(turbo) + " °C"},
                 {"Ignition timing", Double.isNaN(timing) ? Draw.DASH : String.format(Locale.US, "%.0f° before top", timing)},
                 {"Fuel rail pressure", Double.isNaN(rail) ? Draw.DASH : String.format(Locale.US, "%.1f MPa", rail)},
-                {"A/C refrigerant pressure", Double.isNaN(car.acKpa) ? Draw.DASH : String.format(Locale.US, "%.0f kPa", car.acKpa)}};
+                {"A/C refrigerant pressure", Double.isNaN(car.acKpa) ? Draw.DASH : String.format(Locale.US, "%.0f PSI", Car.psi(car.acKpa / 100))}};
         int[] v = {
                 Double.isNaN(mon) ? INFO : mil ? BAD : OK,
                 codes < 0 ? INFO : codes == 0 ? OK : LOOK,

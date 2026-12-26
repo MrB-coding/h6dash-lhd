@@ -272,6 +272,17 @@ public class ClusterTest {
         shot("trail-guide.png");
         rw.tarLat = rw.tarLon = Double.NaN;
         ac.get().onTab(13); c.fuelFine = 11.4; shot("fuel-sense.png");
+        // the same page with drives and fill-ups in it: the AED amounts have to fit
+        Logbook lb = Logbook.get(c.context()); lb.setPrice(2.6);
+        long now = System.currentTimeMillis();
+        for (int i = 11; i >= 0; i--) {
+            Logbook.Drive dr = new Logbook.Drive();
+            dr.end = now - i * 7200000L - 60000; dr.start = dr.end - 3600000; dr.km = 98; dr.litres = 9.4 + i % 3; dr.price = 2.6;
+            lb.drives.add(dr);
+        }
+        for (int i = 3; i >= 0; i--) lb.addRefuel(now - i * 21600000L, 52.4 - i, 2.6);
+        shot("fuel-filled.png");
+        lb.drives.clear(); lb.refuels.clear(); lb.setPrice(0);
         ac.get().onTab(20); shot("cluster-live.png");   // drawn, so the buttons have their places
         c.controls.clusterTest(5);
         pump(500); shot("cluster-live.png");

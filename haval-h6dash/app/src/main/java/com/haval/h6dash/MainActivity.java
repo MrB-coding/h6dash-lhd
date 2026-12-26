@@ -323,7 +323,7 @@ public class MainActivity extends Activity implements DashView.Host {
         } catch (Throwable t) { L.w("ui: warnings dialog: " + t); }
     }
 
-    /** The exact pump price per litre, typed in (e.g. 26.35). */
+    /** The exact pump price per litre, typed in (e.g. 2.60). */
     void askFuelPrice() {
         if (isFinishing()) return;
         try {
@@ -333,9 +333,9 @@ public class MainActivity extends Activity implements DashView.Host {
             in.setSingleLine(true);
             double cur = book.price();
             if (cur > 0) { in.setText(String.format(java.util.Locale.US, "%.2f", cur)); in.selectAll(); }
-            in.setHint("e.g. 26.35");
+            in.setHint("e.g. 2.60");
             final android.app.Dialog dlg = new H6Dialog.Builder(this)
-                    .setTitle("Fuel price per litre (R)")
+                    .setTitle("Fuel price per litre (AED)")
                     .setView(H6Dialog.withPad(this, in, in))
                     .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
                         public void onClick(android.content.DialogInterface di, int which) {
@@ -355,7 +355,7 @@ public class MainActivity extends Activity implements DashView.Host {
     }
 
     /**
-     * A fill-up from the pump (driver, 2026-12-21): the rand amount and the price per litre; the litres are
+     * A fill-up from the pump (driver, 2026-12-21): the amount paid and the price per litre; the litres are
      * worked out from them. r null: add one now. r the gauge's guess (not in the log): add it at its time.
      * r already in the log: correct it, or delete it.
      */
@@ -368,22 +368,20 @@ public class MainActivity extends Activity implements DashView.Host {
             synchronized (book) { inLog = r != null && book.refuels.contains(r); }
             android.widget.LinearLayout box = new android.widget.LinearLayout(this);
             box.setOrientation(android.widget.LinearLayout.VERTICAL);
-            final android.widget.EditText rand = new android.widget.EditText(this), price = new android.widget.EditText(this);
-            for (android.widget.EditText e : new android.widget.EditText[]{rand, price}) {
+            final android.widget.EditText paid = new android.widget.EditText(this), price = new android.widget.EditText(this);
+            for (android.widget.EditText e : new android.widget.EditText[]{paid, price}) {
                 e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
                 e.setSingleLine(true);
             }
-            rand.setHint("amount paid, R (e.g. 300)");
-            price.setHint("price per litre, R (e.g. 25.85)");
             double p = r != null && r.price > 0 ? r.price : book.price();
-            if (inLog && r.price > 0 && r.litres > 0) rand.setText(String.format(java.util.Locale.US, "%.2f", r.litres * r.price));
+            if (inLog && r.price > 0 && r.litres > 0) paid.setText(String.format(java.util.Locale.US, "%.2f", r.litres * r.price));
             if (p > 0) price.setText(String.format(java.util.Locale.US, "%.2f", p));
             final android.widget.TextView litresOut = new android.widget.TextView(this);
             litresOut.setTextColor(Pal.SILVER);
             litresOut.setTypeface(Draw.MED);
             litresOut.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 22 * getResources().getDisplayMetrics().density);
             final Runnable showLitres = new Runnable() { public void run() {
-                double a = num(rand), pr = num(price);
+                double a = num(paid), pr = num(price);
                 litresOut.setText(a > 0 && pr > 0 ? String.format(java.util.Locale.US, "= %.2f litres", a / pr) : "");
             }};
             android.text.TextWatcher tw = new android.text.TextWatcher() {
@@ -391,25 +389,25 @@ public class MainActivity extends Activity implements DashView.Host {
                 public void onTextChanged(CharSequence x, int a, int b, int c) {}
                 public void afterTextChanged(android.text.Editable e) { showLitres.run(); }
             };
-            rand.addTextChangedListener(tw); price.addTextChangedListener(tw);
+            paid.addTextChangedListener(tw); price.addTextChangedListener(tw);
             showLitres.run();
             int gapPx = Math.round(14 * getResources().getDisplayMetrics().density);
-            rand.setHint("amount paid, R");
-            price.setHint("price per litre, R");
-            box.addView(fieldLabel("Amount paid (R)"));
-            box.addView(rand);
+            paid.setHint("e.g. 150");
+            price.setHint("e.g. 2.60");
+            box.addView(fieldLabel("Amount paid (AED)"));
+            box.addView(paid);
             box.addView(new android.view.View(this), new android.widget.LinearLayout.LayoutParams(1, gapPx));
-            box.addView(fieldLabel("Price per litre (R)"));
+            box.addView(fieldLabel("Price per litre (AED)"));
             box.addView(price);
             box.addView(new android.view.View(this), new android.widget.LinearLayout.LayoutParams(1, gapPx));
             box.addView(litresOut);
             String when = r == null ? "" : " (" + new java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.US).format(new java.util.Date(r.at)) + ")";
             H6Dialog.Builder bld = new H6Dialog.Builder(this)
                     .setTitle((inLog ? "Fill-up" : "How much fuel?") + when)
-                    .setView(H6Dialog.withPad(this, box, rand, price))
+                    .setView(H6Dialog.withPad(this, box, paid, price))
                     .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
                         public void onClick(android.content.DialogInterface di, int which) {
-                            double a = num(rand), pr = num(price);
+                            double a = num(paid), pr = num(price);
                             if (!(pr > 0 && pr < 1000)) pr = book.price();
                             else { pr = Math.round(pr * 100) / 100.0; book.setPrice(pr); }
                             double l = a > 0 && pr > 0 ? a / pr : 0;
@@ -428,7 +426,7 @@ public class MainActivity extends Activity implements DashView.Host {
             dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
             dlg.show();
             H6Dialog.popIn(dlg);
-            rand.requestFocus();
+            paid.requestFocus();
         } catch (Throwable t) { L.w("ui: refuel dialog: " + t); }
     }
 

@@ -185,7 +185,7 @@ final class DrivePage extends Page {
             double p = car.tyreBar[i];
             boolean warn = !Double.isNaN(p) && (p < 1.8 || p > 3.2);
             String n = car.tyreText(i);
-            String unit = (car.tyreRaw(i) ? "raw" : "bar") + (Double.isNaN(car.tyreC[i]) ? "" : " · " + Math.round(car.tyreC[i]) + "°");
+            String unit = (car.tyreRaw(i) ? "raw" : "PSI") + (Double.isNaN(car.tyreC[i]) ? "" : " · " + Math.round(car.tyreC[i]) + "°");
             float nw = d.width(n, 44, Draw.COND), uw = d.width(unit, 18, Draw.MED), tw = nw + 8 + uw;
             float tx = left ? cx - cw / 2 - 40 - tw : cx + cw / 2 + 40;
             int col = Double.isNaN(p) ? (car.tyreRaw(i) ? Pal.DIM : Pal.FAINT) : warn ? Pal.WARN2 : Pal.TEXT;
