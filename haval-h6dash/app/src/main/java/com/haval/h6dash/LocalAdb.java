@@ -94,9 +94,9 @@ final class LocalAdb {
             if (m.cmd == A_AUTH) return "it wants a key";
             if (m.cmd != A_CNXN) return "unexpected answer";
             send(out, A_OPEN, 1, 0, "usb:\0".getBytes("UTF-8"));
+            asked = true;
             m = read(in);
             if (m.cmd != A_OKAY) return "refused";
-            asked = true;
             int remote = m.arg0;
             while ((m = read(in)).cmd != A_CLSE) if (m.cmd == A_WRTE) {
                 L.i("adb: " + new String(m.data, "UTF-8").trim());

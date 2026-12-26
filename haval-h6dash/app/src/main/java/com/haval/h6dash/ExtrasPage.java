@@ -94,7 +94,7 @@ final class ExtrasPage extends Page {
         TrailPage.flatButton(c, d, x + 24, y + 184, 272, 64, live ? "Turn wireless adb off" : "Turn wireless adb on", live, adbBtn);
         d.text(c, x + w - 24 - 96, y + 224, "Keep it on", 22, Pal.TEXT, Draw.MED, Draw.R);
         SettingsPage.toggle(c, d, x + w - 24, y + 216, on, adbSw);
-        line(c, d, x + 24, y + 284, w - 48, KeepAdb.line(car.prefs), live);
+        line(c, d, x + 24, y + 284, w - 48, KeepAdb.line(car.prefs, usbNow), live);
     }
 
     private void links(Canvas c, Draw d, float x, float y, float w, float h) {

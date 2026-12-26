@@ -33,7 +33,8 @@ final class KeepAdb {
     static final long IDLE_MS = 10 * 60 * 1000L, NOTE_MS = 15000;
     /** What port 5555 is doing. OPEN: on, but the connections couldn't be read. */
     static final int CLOSED = 0, IDLE = 1, CONNECTED = 2, OPEN = 3;
-    static final int QUIET = 10, HOST = 0, TCPIP = 2;
+    /** HOST_TRIES: how often Host is sent again before leaving it to the owner. The car lost its USB hub after many mode changes (2026-12-26). */
+    static final int QUIET = 10, HOST = 0, TCPIP = 2, HOST_TRIES = 3;
     /** What sits behind the port when nothing is plugged in, from the car's own USB list (car-log, 2026-12-26). */
     private static final int[] OWN = {0x0424, 0x04FC, 0x0483};
 
@@ -89,16 +90,27 @@ final class KeepAdb {
     private static volatile String note = "";
     private static volatile long noteAt, idleSince = -1;
     private static volatile boolean busy, tried;
+    /** The port is off Host for a moment: the page's own USB buttons wait. */
+    static volatile boolean moving;
+    private static volatile boolean hostStuck;
+    private static volatile int hostTries;
     private static int quiet;
 
     static boolean on(SharedPreferences p) { return p.getBoolean(K_ON, false); }
     static void set(SharedPreferences p, boolean on) {
         p.edit().putBoolean(K_ON, on).remove(K_TRIED).apply();
-        forget();
+        again();
     }
-    static synchronized void forget() { tried = false; quiet = 0; status = ""; note = ""; idleSince = -1; }
+    private static synchronized void again() { tried = false; quiet = 0; status = ""; note = ""; idleSince = -1; }
+    /** As after an app restart. */
+    static synchronized void forget() { again(); hostStuck = false; hostTries = 0; }
 
     static boolean isOn() { return state != CLOSED; }
+
+    /** The 10 minutes are running: AutoService stays for them after the engine goes off. Not after a failed try, so it always ends. */
+    static boolean counting(SharedPreferences p) {
+        return state == IDLE && p.getBoolean(K_OURS, false) && !on(p) && !status.startsWith(NOT_OFF);
+    }
 
     /** The button: on, or off when it's on. Says why when it can't. */
     static synchronized void press(Car c) {
@@ -116,14 +128,17 @@ final class KeepAdb {
     }
     private static void say(String s) { note = s; noteAt = probe.now(); }
 
-    /** The line under the button. */
-    static String line(SharedPreferences p) {
+    /** The line under the button; usb is the port's mode, null when not known. */
+    static String line(SharedPreferences p, Integer usb) {
+        if (hostStuck) return "USB port not back on Host yet: tap Host above.";
         if (busy && !status.isEmpty()) return status;
         if (!note.isEmpty() && probe.now() - noteAt < NOTE_MS) return note;
+        if (!isOn() && usb != null && usb == TCPIP) return "Off, but TCP/IP turns it on at every start. Tap Host above.";
         if (!isOn()) return !status.isEmpty() && !status.equals(IS_ON) ? status
                 : on(p) ? "Turned on by itself after each start." : "Off. Turns off by itself after 10 min with no laptop.";
         if (status.startsWith(NOT_OFF)) return status;
         if (state == CONNECTED) return "On: in use.";
+        if (state == OPEN && p.getBoolean(K_OURS, false) && !on(p)) return "On until you turn it off: can't see if a laptop is connected.";
         long since = idleSince;
         if (since < 0 || on(p)) return "On. No password: anyone on the same Wi-Fi can get in.";
         long min = Math.max(1, (IDLE_MS - (probe.now() - since) + 59999) / 60000);
@@ -146,9 +161,14 @@ final class KeepAdb {
     static synchronized void tick(final Car c) {
         if (busy || c.demo) return;
         final SharedPreferences p = c.prefs;
-        if (p.getBoolean(K_HOST, false)) { run(c, BACK); return; }   // H6 Dash stopped halfway: Host first, whatever else
+        boolean away = p.getBoolean(K_HOST, false);
+        if (away) {   // H6 Dash stopped halfway: Host first, whatever else
+            if (hostTries < HOST_TRIES) { run(c, BACK); return; }
+            away = !isHost(c);   // enough sent: only look whether the owner's tap did it
+            if (!away) hostDone(c);
+        }
         watch(c);
-        if (busy) return;
+        if (busy || away) return;
         if (!on(p) || tried) { quiet = 0; return; }
         int boot = boot(c);
         if (boot > 0 && p.getInt(K_TRIED, 0) == boot) { tried = true; return; }
@@ -167,9 +187,16 @@ final class KeepAdb {
         busy = true;
         if (what != BACK) status = what == ON ? "Turning on." : "Turning off.";
         new Thread(new Runnable() { public void run() {
-            try { if (what == BACK) backToHost(c); else if (what == OFF) turnOff(c); else turnOn(c); }
-            catch (Throwable t) { L.w("keep adb: " + t); }
-            finally { state = probe.state(); idleSince = -1; busy = false; }
+            try {
+                if (what == BACK) { if (isHost(c)) hostDone(c); else backToHost(c); }   // already there: nothing to send
+                else if (what == OFF) turnOff(c); else turnOn(c);
+            } catch (Throwable t) {
+                if (what != BACK) status = what == ON ? "Didn't turn on (error)." : NOT_OFF + " (error).";
+                L.w("keep adb: " + t);
+            } finally {
+                try { state = probe.state(); } catch (Throwable t) { L.w("keep adb: " + t); }
+                idleSince = -1; busy = false;
+            }
         }}, "h6dash-adb").start();
     }
 
@@ -181,11 +208,13 @@ final class KeepAdb {
         if (was == null || was != HOST) { status = "Left alone: the USB port isn't on Host."; return; }
         c.prefs.edit().putBoolean(K_HOST, true).putBoolean(K_OURS, true).commit();   // before the port moves, so a crash can't leave it there
         String e;
+        hostTries = 0;
+        moving = true;
         try {
             e = c.controls.usbForAdb(TCPIP);
             for (int i = 0; e == null && i < 16 && !probe.open() && !probe.plugged(c.context()); i++) probe.sleep(500);
-        } finally { backToHost(c); }
-        if (c.prefs.getBoolean(K_HOST, false)) return;   // backToHost said why, and is tried again
+        } finally { try { backToHost(c); } finally { moving = false; } }
+        if (c.prefs.getBoolean(K_HOST, false)) { status = ""; return; }   // the line says so, and it's tried again
         probe.sleep(3000);
         status = e != null ? "Didn't turn on (" + e + ")." : probe.open() ? IS_ON : "Didn't stay on. The USB port is back on Host.";
         L.i("keep adb: " + status);
@@ -194,20 +223,25 @@ final class KeepAdb {
     /** Adb back to its USB-only mode. The USB port itself isn't touched, so this is fine while driving or with a phone plugged in. */
     private static void turnOff(Car c) {
         tried = true;   // switched off by hand: "keep on" waits for the next start
-        c.prefs.edit().putInt(K_TRIED, boot(c)).putBoolean(K_OURS, false).commit();   // asked once, not every second
+        c.prefs.edit().putInt(K_TRIED, boot(c)).commit();
         String e = probe.off();
-        for (int i = 0; e == null && i < 16 && probe.open(); i++) probe.sleep(500);
-        if (e == null) probe.sleep(3000);   // adb restarts: look again once it's back
-        if (e == null && !probe.open()) status = "";
+        // the port decides, not the answer: adb can stop before it answers, or be off already
+        for (int i = 0; i < 16 && probe.open(); i++) probe.sleep(500);
+        probe.sleep(3000);   // adb restarts: look again once it's back
+        // still on: it stays H6 Dash's, so the 10 minutes start again and then it's asked once more
+        if (!probe.open()) { status = ""; c.prefs.edit().putBoolean(K_OURS, false).commit(); }
         else status = NOT_OFF + (e == null ? "" : " (" + e + ")") + ". Restarting the screen does it.";
         L.i("adb: " + (status.isEmpty() ? "switched off" : status));
     }
 
+    private static boolean isHost(Car c) { Integer m = c.aptiv.usbMode(c.context()); return m != null && m == HOST; }
+    private static void hostDone(Car c) { c.prefs.edit().putBoolean(K_HOST, false).commit(); hostStuck = false; hostTries = 0; }
+
     private static void backToHost(Car c) {
+        hostTries++;
         String e = c.controls.usbForAdb(HOST);
-        Integer now = c.aptiv.usbMode(c.context());
-        if (e == null && now != null && now == HOST) { c.prefs.edit().putBoolean(K_HOST, false).commit(); return; }
-        status = "USB port not back on Host yet: tap Host above.";
+        if (e == null && isHost(c)) { hostDone(c); return; }
+        hostStuck = true;
         L.w("keep adb: host not set " + e);
         probe.sleep(3000);
     }
