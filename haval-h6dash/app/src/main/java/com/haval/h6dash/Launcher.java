@@ -24,11 +24,38 @@ final class Launcher {
         toast("Vehicle settings aren't available on this unit");
     }
 
-    /** The car's Engineer Mode (com.gwmv3.engineermode), as the hidden menu opens it. */
+    /** The car's Engineer Mode with the owner's password filled in; asks for the password the first time. */
     void openEngineer() {
+        String pw = EngineerFill.saved(a);
+        if (pw == null) askPassword(); else openEngineer(pw);
+    }
+
+    /** Asks for the software password and keeps it on this screen only, then opens Engineer Mode with it. */
+    void askPassword() {
+        final android.widget.EditText in = new android.widget.EditText(a);
+        in.setSingleLine(true);
+        // shown while typing: it's typed once, by the owner, and a slip would only show up later
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        in.setHint("Software password");
+        new H6Dialog.Builder(a).setTitle("Your software password")
+                .setMessage("Type it once. H6 Dash keeps it on this screen and fills it in for you from now on.")
+                .setView(in)
+                .setPositiveButton("Save and open", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) {
+                    String pw = in.getText().toString().trim();
+                    if (pw.isEmpty()) { toast("No password typed"); return; }
+                    if (!EngineerFill.save(a, pw)) toast("The password couldn't be saved. It's filled in this once");
+                    openEngineer(pw);
+                }})
+                .setNegativeButton("Open without it", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { openEngineer(null); }})
+                .show();
+    }
+
+    /** The car's Engineer Mode (com.gwmv3.engineermode), as the hidden menu opens it. */
+    private void openEngineer(String pw) {
         if (start(comp("com.gwmv3.engineermode", "com.gwmv3.engineermode.screen.main.EngineerModeActivity"))) {
             // the owner's way to the Others tab (USB mode): the password box opens from this row
-            toast("Tap \"HW Version\" 12 times within 5 seconds, then type your password");
+            if (pw == null || !EngineerFill.begin(a.getApplicationContext(), pw))
+                toast("Tap \"HW Version\" 12 times within 5 seconds, then type your password");
             return;
         }
         toast("Engineer Mode isn't available on this unit");

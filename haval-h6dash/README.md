@@ -50,7 +50,7 @@ outside `Controls.java` writes to the car, a system setting or a shell.
 | 8 | Air & track | Off-road | | 9 | Logbook | Trips |
 | 14 | Trail log | Off-road | | 11, 12, 16 | Settings, Health, Service | Vehicle |
 | 3 | Climate | Comfort | | 4, 5, 10 | Car, All data, Test | Vehicle |
-| 21 | Extras: USB port, Wi-Fi, software password, song on the driver's screen, windows with speed, screen test | Vehicle | | | | |
+| 21 | Extras: USB port, Wi-Fi, software password (filled in for you), song on the driver's screen, windows with speed, screen test | Vehicle | | | | |
 | 22 | Map: map and speed limit updates over Wi-Fi, the speed limit sign | Vehicle | | | | |
 
 ## Code map

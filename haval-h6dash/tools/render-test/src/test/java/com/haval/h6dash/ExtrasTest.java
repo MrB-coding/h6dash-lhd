@@ -101,8 +101,79 @@ public class ExtrasTest {
         while (shadow().getNextStartedActivity() != null) { }
         press(get(page(), "wifiBtn"));
         assertEquals("com.android.settings.wifi.WifiPickerActivity", shadow().getNextStartedActivity().getComponent().getClassName());
+
+        // software password: asked for the first time, then Engineer Mode opens by itself and gets it
+        android.content.Context app = RuntimeEnvironment.getApplication();
+        EngineerFill.save(app, null);
+        press(get(page(), "pwBtn"));
+        assertNull("asks first", shadow().getNextStartedActivity());
+        android.view.View card = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        ((android.widget.EditText) find(card, v -> v instanceof android.widget.EditText)).setText(" test-pass1 ");
+        find(card, v -> v instanceof android.widget.TextView && "Save and open".contentEquals(((android.widget.TextView) v).getText())).performClick();
+        assertEquals("com.gwmv3.engineermode", shadow().getNextStartedActivity().getComponent().getPackageName());
+        assertEquals("test-pass1", EngineerFill.saved(app));
+        String key = android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES;
+        assertTrue(android.provider.Settings.Secure.getString(app.getContentResolver(), key).endsWith(".EngineerFill"));
         press(get(page(), "pwBtn"));
         assertEquals("com.gwmv3.engineermode", shadow().getNextStartedActivity().getComponent().getPackageName());
+        // not in anything the logs to the phone take along
+        assertFalse(prefs().getAll().toString().contains("test-pass1"));
+        java.io.File kept = new java.io.File(app.getNoBackupFilesDir(), "engineer");
+        assertTrue(kept.exists());
+        assertFalse(kept.getPath().startsWith(app.getFilesDir().getPath() + java.io.File.separator));
+        // the car never answers: off again by itself
+        ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("", android.provider.Settings.Secure.getString(app.getContentResolver(), key));
+        EngineerFill.save(app, null);
+        assertNull(EngineerFill.saved(app));
+    }
+    private static android.view.View find(android.view.View v, java.util.function.Predicate<android.view.View> p) {
+        if (p.test(v)) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            android.view.View r = find(((android.view.ViewGroup) v).getChildAt(i), p);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    /** Engineer Mode as the car's own code has it: 12 presses open the box, a wrong password shows a line and leaves it open. */
+    private static final class FakeEngineer implements EngineerFill.Screen {
+        boolean front, list, box, refused; int presses, confirms; String typed = "";
+        public boolean open() { return front; }
+        public boolean box() { return box; }
+        public boolean refused() { return refused; }
+        public boolean pressVersion() { if (!list) return false; if (++presses == 12) box = true; return true; }
+        public boolean fill(String pw) { typed = pw; return true; }
+        public boolean confirm() { confirms++; if (typed.equals("right1")) box = false; else refused = true; return true; }
+    }
+    @Test public void passwordIsFilledInOnce() {
+        FakeEngineer e = new FakeEngineer();
+        EngineerFill.Steps s = new EngineerFill.Steps("right1");
+        assertNull(s.next(e)); assertEquals("another app is in front", 0, e.presses);
+        e.front = true;
+        assertNull(s.next(e)); assertEquals("list not drawn yet", 0, e.presses);
+        e.list = true;
+        assertNull(s.next(e)); assertEquals(12, e.presses);
+        assertNull(s.next(e)); assertEquals("right1", e.typed);
+        assertEquals(EngineerFill.Result.DONE, s.next(e));
+        assertEquals(12, e.presses); assertEquals(1, e.confirms);
+
+        FakeEngineer w = new FakeEngineer(); w.front = w.list = true;
+        EngineerFill.Steps t = new EngineerFill.Steps("wrong");
+        assertNull(t.next(w)); assertNull(t.next(w));
+        assertEquals(EngineerFill.Result.WRONG, t.next(w));
+        assertEquals("never tried twice", 1, w.confirms);
+    }
+
+    @Test public void otherAccessibilityServicesStayOn() {
+        android.content.Context app = RuntimeEnvironment.getApplication();
+        String key = android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES;
+        android.provider.Settings.Secure.putString(app.getContentResolver(), key, "a.b/a.b.C");
+        assertTrue(EngineerFill.enable(app, true));
+        assertTrue(android.provider.Settings.Secure.getString(app.getContentResolver(), key).startsWith("a.b/a.b.C:"));
+        EngineerFill.enable(app, false);
+        assertEquals("a.b/a.b.C", android.provider.Settings.Secure.getString(app.getContentResolver(), key));
+        assertEquals(1, android.provider.Settings.Secure.getInt(app.getContentResolver(), android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 0));
     }
 
     @Test public void screenTestShowsAndStops() throws Exception {

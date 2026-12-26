@@ -37,6 +37,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />   <!-- switches EngineerFill on and off -->
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
@@ -66,6 +67,14 @@
             </intent-filter>
         </activity>
         <service android:name=".AutoService" android:exported="false" />
+        <!-- fills in the owner's password in the car's Engineer Mode; on for a few seconds, only when asked (EngineerFill) -->
+        <service android:name=".EngineerFill" android:exported="true" android:label="H6 Dash password"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/engineer_fill" />
+        </service>
         <receiver android:name=".Updater$Receiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
