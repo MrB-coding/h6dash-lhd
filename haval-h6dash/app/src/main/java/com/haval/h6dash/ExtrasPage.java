@@ -13,7 +13,7 @@ final class ExtrasPage extends Page {
     private final Car car;
     private final Launcher launcher;
     private final RectF[] usb = SettingsPage.rects(Controls.USB_MODES.length), srcR = SettingsPage.rects(ClusterSong.SRC.length), screenR = SettingsPage.rects(2);
-    private final RectF wifiBtn = new RectF(), pwBtn = new RectF(), songSw = new RectF(), songTest = new RectF(),
+    private final RectF wifiBtn = new RectF(), pwBtn = new RectF(), pwNew = new RectF(), songSw = new RectF(), songTest = new RectF(),
             winSw = new RectF(), winM = new RectF(), winP = new RectF(), screenStop = new RectF();
     private volatile String address = "";
     private volatile Integer usbNow;
@@ -28,6 +28,7 @@ final class ExtrasPage extends Page {
         for (int i = 0; i < usb.length; i++) if (usb[i].contains(x, y)) { k.usbMode(i); readAt = 0; return true; }
         if (wifiBtn.contains(x, y)) { if (launcher != null) launcher.openWifi(); return true; }
         if (pwBtn.contains(x, y)) { if (launcher != null) launcher.openEngineer(); return true; }
+        if (pwNew.contains(x, y)) { if (launcher != null) launcher.askPassword(); return true; }
         if (songSw.contains(x, y)) { p.edit().putBoolean(ClusterSong.K_ON, !ClusterSong.on(p)).apply(); return true; }
         if (songTest.contains(x, y)) { k.songTest(); return true; }
         for (int i = 0; i < srcR.length; i++) if (srcR[i].contains(x, y)) { p.edit().putInt(ClusterSong.K_SRC, ClusterSong.SRC[i]).apply(); return true; }
@@ -92,12 +93,13 @@ final class ExtrasPage extends Page {
 
     private void links(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "WI-FI AND SOFTWARE PASSWORD", null, 0);
-        float bw = (w - 48 - 12) / 2;
-        TrailPage.flatButton(c, d, x + 24, y + 60, bw, 64, "Wi-Fi", false, wifiBtn);
-        TrailPage.flatButton(c, d, x + 36 + bw, y + 60, bw, 64, "Software password", false, pwBtn);
+        float wifiW = 104, bw = (w - 48 - 24 - wifiW) / 2;
+        TrailPage.flatButton(c, d, x + 24, y + 60, wifiW, 64, "Wi-Fi", false, wifiBtn);
+        TrailPage.flatButton(c, d, x + 36 + wifiW, y + 60, bw, 64, "Software password", false, pwBtn);
+        TrailPage.flatButton(c, d, x + 48 + wifiW + bw, y + 60, bw, 64, "Change password", false, pwNew);
         line(c, d, x + 24, y + 160, w - 48, address.isEmpty() ? "Wi-Fi isn't connected." : "This screen's Wi-Fi address: " + address, false);
-        line(c, d, x + 24, y + 190, w - 48, "Password: tap \"HW Version\" 12 times within 5 seconds.", false);
-        line(c, d, x + 24, y + 220, w - 48, "Type yours, and the Others tab appears on the left.", false);
+        line(c, d, x + 24, y + 190, w - 48, "Software password fills in your password by itself.", false);
+        line(c, d, x + 24, y + 220, w - 48, "It asks for it the first time, then the Others tab opens up.", false);
     }
 
     private void song(Canvas c, Draw d, float x, float y, float w, float h) {
