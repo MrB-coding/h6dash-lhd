@@ -128,13 +128,18 @@ public class ThemeTest {
     @Test public void followsHeadlightsAndRenders() throws Exception {
         new File(OUT).mkdirs();
         Pal.apply(false);
+        CarPropertyManager.put(Car.P_NIGHT, 0, false);   // off first: the app takes the car's first answer at once
         Intent i = new Intent().putExtra("demo", false).putExtra("tab", 0);
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
         MainActivity a = ac.get();
         Car car = carOf(a);
         assertEquals(Car.THEME_AUTO, car.theme());
-        assertFalse("starts in the day look", Pal.night);
         long until = System.currentTimeMillis() + 15000;
+        while (System.currentTimeMillis() < until && car.night == null) pump(200);
+        pump(1000);
+        assertFalse("starts in the day look", Pal.night);
+        CarPropertyManager.put(Car.P_NIGHT, 0, true);
+        until = System.currentTimeMillis() + 15000;
         while (System.currentTimeMillis() < until && !Pal.night) pump(200);
         assertTrue("dark once the night flag has been on a while", Pal.night);
         for (int tab = 0; tab < 7; tab++) {
