@@ -156,7 +156,7 @@ final class FuelPage extends Page {
         for (int i = 0; i < head.length; i++) d.text(c, x + 24 + (w - 48) * col[i], ty, head[i], 12, Pal.DIM, Draw.MED, Draw.L, 2f);
         for (int i = 0; i < ROWS; i++) { rowF[i] = null; rowR[i].setEmpty(); }
         if (fills.isEmpty()) {
-            d.textWrap(c, x + 24, ty + 50, w - 48, "No fill-ups yet. When the fuel goes up while standing, Trips flashes and asks what you paid. Missed one? Add it below.", 18, Pal.SILVER, Draw.MED);
+            d.textWrap(c, x + 24, ty + 50, w - 48, "No fill-ups yet. When the fuel goes up while standing, Drive flashes and asks what you paid. Missed one? Add it below.", 18, Pal.SILVER, Draw.MED);
         }
         float rh = 48;
         for (int i = 0; i < ROWS && i < fills.size(); i++) {

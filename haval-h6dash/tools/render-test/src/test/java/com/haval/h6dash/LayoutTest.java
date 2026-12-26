@@ -118,6 +118,10 @@ public class LayoutTest {
         assertTrue(p.tap(newer.centerX(), newer.centerY())); assertEquals(4, get(p, "first"));
         car.prefs.edit().putBoolean(Features.K_TAGS, true).commit(); draw(p);
         assertFalse(tag.isEmpty());
+        Bitmap b = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888); b.eraseColor(0xFFEFE6D2);
+        p.draw(new Canvas(b), new Draw(), car);
+        new java.io.File(RenderTest.OUT).mkdirs();
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(RenderTest.OUT, "trips-tags.png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
         Logbook.Drive d = ((Logbook.Drive[]) get(p, "tagDrive"))[0]; boolean was = d.business;
         assertTrue(p.tap(tag.centerX(), tag.centerY())); assertEquals(!was, d.business);
     }
