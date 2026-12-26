@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 final class Slots {
     static final String[] KEYS = {"coolant", "oil", "intake", "gearbox", "boost", "battv"};
     static final String[] LABELS = {"Coolant", "Engine oil", "Intake air", "Gearbox", "Boost", "Battery voltage"};
+    /** What the assigned value must come out in. Boost is bar here and shown in PSI on the pages. */
     static final String[] UNITS = {"°C", "°C", "°C", "°C", "bar", "V"};
 
     /** One assignment: source is "p" (car property id+area) or "f" (vendor function id). */

@@ -114,6 +114,14 @@ public class FeaturesTest {
             assertEquals(psi, OffRoadPage.targetPsi(p, 2), 0);
         }
         assertEquals("AED 2.60", LogPage.money(2.6));
+        assertEquals("16", Car.boostText(1.12));
+        assertEquals("vacuum", "-7", Car.boostText(-0.5));
+        assertEquals("no minus zero", "0", Car.boostText(-0.01));
+        assertEquals(Draw.DASH, Car.boostText(Double.NaN));
+        Sprint.Peaks pk = new Sprint.Peaks();
+        pk.note(100, 3000, 1.12, 90, 90, 40);
+        assertEquals("16.2", pk.text(2));
+        assertEquals("PSI", Sprint.Peaks.UNITS[2]);
     }
 
     @Test public void weekStartsMonday() {

@@ -521,7 +521,7 @@ final class AllDataPage extends Page {
         int pad = Math.round(24 * ui.s);
         box.setPadding(pad, pad / 2, pad, 0);
         TextView info = new TextView(ctx);
-        info.setText("Current raw value: " + e.val + "\nShown value = raw × factor + offset.\nExamples: Kelvin×10 → factor 0.1, offset −273.15. kPa absolute boost → factor 0.01, offset −1.013.");
+        info.setText("Current raw value: " + e.val + "\nShown value = raw × factor + offset.\nExamples: Kelvin×10 → factor 0.1, offset −273.15. kPa absolute boost → factor 0.01, offset −1.013 (boost is set up in bar; the pages show it in PSI).");
         box.addView(info);
         final EditText f = new EditText(ctx);
         f.setHint("Factor (1)");

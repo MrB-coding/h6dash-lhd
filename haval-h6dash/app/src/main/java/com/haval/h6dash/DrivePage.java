@@ -278,20 +278,20 @@ final class DrivePage extends Page {
         // gear, rpm, boost along the bottom
         double rpm = car.rpm, b = car.slot[4];
         String[] lab = {"GEAR", "RPM", "BOOST"};
-        String[] val = {car.gearLabel(), Double.isNaN(rpm) ? Draw.DASH : String.valueOf(Math.round(rpm / 10.0) * 10), Double.isNaN(b) ? Draw.DASH : Draw.f1(b)};
+        String[] val = {car.gearLabel(), Double.isNaN(rpm) ? Draw.DASH : String.valueOf(Math.round(rpm / 10.0) * 10), Car.boostText(b)};
         // under the boost: its target (OBD), its source, or where to find it
-        String bNote = !Double.isNaN(car.boostTgtBar) ? "target " + Draw.f1(car.boostTgtBar) : car.slotObd[4] ? "OBD" : !car.slotMapped[4] ? "see All data" : null;
+        String bNote = !Double.isNaN(car.boostTgtBar) ? "target " + Car.boostText(car.boostTgtBar) : car.slotObd[4] ? "OBD" : !car.slotMapped[4] ? "see All data" : null;
         if (bNote != null) d.text(c, x + 24 + (w - 48) * 5 / 6, y + h - 14, bNote, 13, Pal.DIM, Draw.MED, Draw.C);
         float colW = (w - 48) / 3;
         for (int i = 0; i < 3; i++) {
             float cx = x + 24 + colW * i + colW / 2;
             d.text(c, cx, y + h - 96, lab[i], 14, Pal.DIM, Draw.MED, Draw.C, 2.5f);
-            float vw = d.width(val[i], 44, Draw.COND), uw = i == 2 && !Double.isNaN(b) ? 6 + d.width("bar", 20, Draw.COND) : 0;
+            float vw = d.width(val[i], 44, Draw.COND), uw = i == 2 && !Double.isNaN(b) ? 6 + d.width("PSI", 20, Draw.COND) : 0;
             float vx = cx - (vw + uw) / 2;
             d.snap = i == 1;
             d.textFit(c, vx, y + h - 40, val[i], 44, colW - 10, val[i].equals(Draw.DASH) ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.L);
             d.snap = false;
-            if (uw > 0) d.text(c, vx + vw + 6, y + h - 40, "bar", 20, Pal.DIM, Draw.COND, Draw.L);
+            if (uw > 0) d.text(c, vx + vw + 6, y + h - 40, "PSI", 20, Pal.DIM, Draw.COND, Draw.L);
         }
     }
 }

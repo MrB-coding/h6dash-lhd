@@ -145,7 +145,7 @@ public class SprintTest {
         pk.note(60, 5510, 0.4, 88, 99, 35);
         assertEquals("120", pk.text(0));
         assertEquals("5510", pk.text(1));
-        assertEquals("0.90", pk.text(2));
+        assertEquals("13.1", pk.text(2));
         assertEquals("95", pk.text(3));
         assertEquals("101", pk.text(4));
         assertEquals("40", pk.text(5));

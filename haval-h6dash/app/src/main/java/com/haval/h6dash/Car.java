@@ -1490,6 +1490,8 @@ final class Car {
     /** Pressures are kept in bar inside the app and shown in PSI, as the car and the pumps here do. */
     static final double PSI_PER_BAR = 14.5038;
     static double psi(double bar) { return bar * PSI_PER_BAR; }
+    /** Turbo boost as text, whole PSI; below zero is vacuum. */
+    static String boostText(double bar) { return Double.isNaN(bar) ? Draw.DASH : String.valueOf(Math.round(psi(bar))); }
     /** Tyre pressure as text: whole PSI when the scale is known, else the car's raw number (if short), else a dash. */
     boolean tyreRaw(int i) { return Double.isNaN(tyreBar[i]) && tyreRaw[i] > 0 && tyreRaw[i] <= 99999; }
     String tyreText(int i) { return tyreRaw(i) ? String.valueOf(tyreRaw[i]) : Draw.f0(psi(tyreBar[i])); }

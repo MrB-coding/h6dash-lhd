@@ -139,7 +139,7 @@ final class Sprint {
      */
     static final class Peaks {
         static final String[] NAMES = {"Top speed", "Highest rpm", "Most boost", "Hottest coolant", "Hottest oil", "Hottest intake air"};
-        static final String[] UNITS = {"km/h", "rpm", "bar", "°C", "°C", "°C"};
+        static final String[] UNITS = {"km/h", "rpm", "PSI", "°C", "°C", "°C"};
         final double[] max = {Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN};
         long since;
 
@@ -154,7 +154,7 @@ final class Sprint {
             double v = max[i];
             if (Double.isNaN(v)) return Draw.DASH;
             if (i == 1) return String.valueOf(Math.round(v / 10.0) * 10);
-            if (i == 2) return Draw.f2(v);
+            if (i == 2) return Draw.f1(Car.psi(v));
             return String.valueOf(Math.round(v));
         }
     }
