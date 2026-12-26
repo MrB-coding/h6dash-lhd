@@ -76,7 +76,7 @@ public class UpdaterTest {
         assertArrayEquals(apk, o.toByteArray());
     }
     @Test public void adbOffSaysWhereToTurnItOn() {
-        assertTrue(Updater.failed("Install failed: ", "not in whitelist").contains("Extras › TCP/IP"));
+        assertTrue(Updater.failed("Install failed: ", "not in whitelist").contains("turn it on in Extras"));
         assertEquals("Install failed: no space", Updater.failed("Install failed: ", "no space"));
     }
 }

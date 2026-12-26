@@ -272,6 +272,10 @@ public class ExtrasTest {
         volatile boolean open, plugged, starts = true, stays = true;
         @Override boolean open() { if (AptivCarSetting.usb == 2) open = starts; else if (!stays) open = false; return open; }
         @Override boolean plugged(android.content.Context c) { return plugged; }
+        volatile boolean laptop, sticks; volatile long now = 1000; volatile int offs;
+        @Override int state() { return !open() ? KeepAdb.CLOSED : laptop ? KeepAdb.CONNECTED : KeepAdb.IDLE; }
+        @Override String off() { offs++; if (!sticks) open = false; return null; }
+        @Override long now() { return now; }
         @Override void sleep(long ms) { }
     }
     private Car adb(FakePort f, String... on) throws Exception {
@@ -296,6 +300,90 @@ public class ExtrasTest {
         for (int i = 0; i < 40; i++) KeepAdb.tick(c);
         pump(300);
         assertEquals("once each start", "[usb 2, usb 0]", set.toString());
+    }
+
+    @Test public void adbButtonTurnsItOnAndOff() throws Exception {
+        FakePort f = new FakePort();
+        Car c = adb(f); draw(c);
+        f.plugged = true; press(get(page(), "adbBtn")); pump(300);
+        assertEquals("phone in the port", "[]", set.toString());
+        assertEquals("Unplug what's in the USB port first.", KeepAdb.line(c.prefs));
+        f.plugged = false; press(get(page(), "adbBtn"));
+        waitFor(() -> KeepAdb.isOn() && KeepAdb.line(c.prefs).equals("On. Turns off in 10 min if no laptop connects."));
+        assertEquals("[usb 2, usb 0]", set.toString());
+        assertFalse("just this once", KeepAdb.on(c.prefs));
+        press(get(page(), "adbBtn"));
+        waitFor(() -> !KeepAdb.isOn() && KeepAdb.line(c.prefs).startsWith("Off."));
+        assertEquals(1, f.offs);
+        assertEquals("switching off leaves the port alone", "[usb 2, usb 0]", set.toString());
+        // it doesn't go off: says so
+        f.sticks = true; press(get(page(), "adbBtn")); waitFor(() -> KeepAdb.line(c.prefs).startsWith("On. Turns off in"));
+        press(get(page(), "adbBtn")); waitFor(() -> KeepAdb.line(c.prefs).startsWith("Didn't switch off"));
+        assertTrue(KeepAdb.isOn());
+    }
+
+    @Test public void adbGoesOffWhenNoLaptopIsConnected() throws Exception {
+        FakePort f = new FakePort();
+        Car c = adb(f); draw(c);
+        press(get(page(), "adbBtn"));
+        waitFor(() -> KeepAdb.line(c.prefs).startsWith("On. Turns off in 10"));
+        f.now += KeepAdb.IDLE_MS - 1000; pump(2500);
+        assertEquals("On. Turns off in 1 min if no laptop connects.", KeepAdb.line(c.prefs));
+        f.laptop = true; waitFor(() -> KeepAdb.line(c.prefs).equals("On: in use."));
+        f.now += 3 * KeepAdb.IDLE_MS; pump(2500);
+        assertEquals("a laptop is connected", 0, f.offs);
+        f.laptop = false; waitFor(() -> KeepAdb.line(c.prefs).startsWith("On. Turns off in 10"));   // counts from here
+        // the app restarts, as after an update: still counts
+        KeepAdb.forget(); waitFor(() -> KeepAdb.line(c.prefs).startsWith("On. Turns off in 10"));
+        // "keep on" holds it
+        KeepAdb.set(c.prefs, true); f.now += 2 * KeepAdb.IDLE_MS; pump(2500);
+        assertEquals("kept on", 0, f.offs);
+        KeepAdb.set(c.prefs, false); waitFor(() -> KeepAdb.line(c.prefs).startsWith("On. Turns off in 10"));
+        f.now += KeepAdb.IDLE_MS; waitFor(() -> !KeepAdb.isOn());
+        assertEquals(1, f.offs);
+        // switched on in Engineer Mode: left alone
+        f.open = true; waitFor(() -> KeepAdb.isOn()); f.now += 2 * KeepAdb.IDLE_MS; pump(2500);
+        assertEquals(1, f.offs);
+    }
+
+    @Test public void adbPortState() throws Exception {
+        String head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid\n",
+                listen = "   0: 00000000:15B3 00000000:0000 0A 00000000:00000000 00:00000000 00000000  2000\n",
+                laptop = "   1: 0A02A8C0:15B3 0902A8C0:C350 01 00000000:00000000 00:00000000 00000000  2000\n",
+                closing = "   2: 0100007F:15B3 0100007F:C351 06 00000000:00000000 00:00000000 00000000     0\n",
+                other = "   3: 0A02A8C0:C352 0902A8C0:15B3 01 00000000:00000000 00:00000000 00000000  1000\n";
+        assertEquals(KeepAdb.CLOSED, portState(head));
+        assertEquals("someone else's adb, or a closing connection", KeepAdb.CLOSED, portState(head + closing + other));
+        assertEquals(KeepAdb.IDLE, portState(head + other + listen + closing));
+        assertEquals(KeepAdb.CONNECTED, portState(head + listen + laptop));
+    }
+    private static int portState(String s) throws Exception { return KeepAdb.portState(new java.io.BufferedReader(new java.io.StringReader(s))); }
+
+    /** The real client against a stand-in adbd: it asks for "usb:", and the connection being cut afterwards is fine. */
+    @Test public void adbOffAsksForUsb() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> asked = new java.util.concurrent.atomic.AtomicReference<>("");
+        try (java.net.ServerSocket ss = new java.net.ServerSocket(LocalAdb.PORT, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            Thread t = new Thread(() -> {
+                try (java.net.Socket s = ss.accept()) {
+                    java.io.DataInputStream in = new java.io.DataInputStream(s.getInputStream());
+                    packet(in); s.getOutputStream().write(header(0x4e584e43, 0x01000000, 4096));
+                    asked.set(packet(in)); s.getOutputStream().write(header(0x59414b4f, 7, 1));
+                } catch (Exception e) { asked.set("" + e); }
+            });
+            t.start();
+            assertNull(LocalAdb.off());
+            t.join(3000);
+        }
+        assertEquals("usb:\0", asked.get());
+        assertEquals("no answer", LocalAdb.off());
+    }
+    private static String packet(java.io.DataInputStream in) throws Exception {
+        byte[] h = new byte[24]; in.readFully(h);
+        byte[] d = new byte[java.nio.ByteBuffer.wrap(h).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(12)]; in.readFully(d);
+        return new String(d, "UTF-8");
+    }
+    private static byte[] header(int cmd, int a, int b) {
+        return java.nio.ByteBuffer.allocate(24).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(cmd).putInt(a).putInt(b).putInt(0).putInt(0).putInt(~cmd).array();
     }
 
     @Test public void adbLeavesAPluggedInPhoneAlone() throws Exception {

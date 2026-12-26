@@ -13,7 +13,7 @@ final class ExtrasPage extends Page {
     private final Car car;
     private final Launcher launcher;
     private final RectF[] usb = SettingsPage.rects(Controls.USB_MODES.length), srcR = SettingsPage.rects(ClusterSong.SRC.length), screenR = SettingsPage.rects(2);
-    private final RectF wifiBtn = new RectF(), pwBtn = new RectF(), pwNew = new RectF(), adbSw = new RectF(), songSw = new RectF(), songTest = new RectF(),
+    private final RectF wifiBtn = new RectF(), pwBtn = new RectF(), pwNew = new RectF(), adbSw = new RectF(), adbBtn = new RectF(), songSw = new RectF(), songTest = new RectF(),
             winSw = new RectF(), winM = new RectF(), winP = new RectF(), screenStop = new RectF();
     private volatile String address = "";
     private volatile Integer usbNow;
@@ -27,6 +27,7 @@ final class ExtrasPage extends Page {
         android.content.SharedPreferences p = car.prefs;
         for (int i = 0; i < usb.length; i++) if (usb[i].contains(x, y)) { k.usbMode(i); readAt = 0; return true; }
         if (adbSw.contains(x, y)) { KeepAdb.set(p, !KeepAdb.on(p)); return true; }
+        if (adbBtn.contains(x, y)) { KeepAdb.press(car); return true; }
         if (wifiBtn.contains(x, y)) { if (launcher != null) launcher.openWifi(); return true; }
         if (pwBtn.contains(x, y)) { if (launcher != null) launcher.openEngineer(); return true; }
         if (pwNew.contains(x, y)) { if (launcher != null) launcher.askPassword(); return true; }
@@ -66,8 +67,8 @@ final class ExtrasPage extends Page {
 
     @Override void draw(Canvas c, Draw d, Car car) {
         read();
-        usb(c, d, 32, 80, 608, 256);
-        links(c, d, 32, 356, 608, 256);
+        usb(c, d, 32, 80, 608, 312);
+        links(c, d, 32, 412, 608, 200);
         song(c, d, 656, 80, 608, 532);
         windows(c, d, 1280, 80, 608, 256);
         screens(c, d, 1280, 356, 608, 256);
@@ -89,10 +90,11 @@ final class ExtrasPage extends Page {
         String n = note("USB");
         line(c, d, x + 24, y + 160, w - 48, n != null ? n : "Host: Android Auto. Peripheral: laptop cable. TCP/IP: laptop over Wi-Fi.", n != null);
         boolean on = KeepAdb.on(car.prefs);
-        d.text(c, x + 24, y + 200, "Keep wireless adb on", 22, Pal.TEXT, Draw.MED, Draw.L);
-        SettingsPage.toggle(c, d, x + w - 24, y + 200, on, adbSw);
-        String s = KeepAdb.status;
-        line(c, d, x + 24, y + 230, w - 48 - 100, !on ? "No password: anyone on the same Wi-Fi can get in." : s.isEmpty() ? "Turned on by itself after each start." : s, on && !s.isEmpty());
+        boolean live = KeepAdb.isOn();
+        TrailPage.flatButton(c, d, x + 24, y + 184, 272, 64, live ? "Turn wireless adb off" : "Turn wireless adb on", live, adbBtn);
+        d.text(c, x + w - 24 - 96, y + 224, "Keep it on", 22, Pal.TEXT, Draw.MED, Draw.R);
+        SettingsPage.toggle(c, d, x + w - 24, y + 216, on, adbSw);
+        line(c, d, x + 24, y + 284, w - 48, KeepAdb.line(car.prefs), live);
     }
 
     private void links(Canvas c, Draw d, float x, float y, float w, float h) {
@@ -102,8 +104,7 @@ final class ExtrasPage extends Page {
         TrailPage.flatButton(c, d, x + 36 + wifiW, y + 60, bw, 64, "Software password", false, pwBtn);
         TrailPage.flatButton(c, d, x + 48 + wifiW + bw, y + 60, bw, 64, "Change password", false, pwNew);
         line(c, d, x + 24, y + 160, w - 48, address.isEmpty() ? "Wi-Fi isn't connected." : "This screen's Wi-Fi address: " + address, false);
-        line(c, d, x + 24, y + 190, w - 48, "Software password fills in your password by itself.", false);
-        line(c, d, x + 24, y + 220, w - 48, "It asks for it the first time, then the Others tab opens up.", false);
+        line(c, d, x + 24, y + 190, w - 48, "Software password asks once, then fills it in by itself.", false);
     }
 
     private void song(Canvas c, Draw d, float x, float y, float w, float h) {

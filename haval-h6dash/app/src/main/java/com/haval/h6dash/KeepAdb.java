@@ -4,8 +4,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 
@@ -14,11 +19,20 @@ import java.net.Socket;
  * Off until switched on in Vehicle › Extras. The car's TCP/IP mode starts wireless adb, then the port goes straight back to
  * Host, which Android Auto needs; adb was seen to stay on in Host on this car (2026-12-26, after "adb tcpip").
  * Only in P, standing still, with nothing in the USB port for QUIET ticks, and tried once each time the screen starts.
+ *
+ * The button beside it (owner's ask, 2026-12-26) does the same once, or switches adb off. Unless "keep on" is on, adb that
+ * H6 Dash switched on goes off by itself after IDLE_MS with no laptop connected. A connected laptop counts as in use even
+ * when it sends nothing, so a quiet recording isn't cut. Adb switched on elsewhere (Engineer Mode) is left alone.
  */
 final class KeepAdb {
     private KeepAdb() {}
     /** K_HOST: the port was moved off Host and isn't back yet. K_TRIED: the screen start this was last tried in. */
     static final String K_ON = "adb.keep", K_HOST = "adb.keep.host", K_TRIED = "adb.keep.tried";
+    /** H6 Dash switched adb on, so it may switch it off. Kept, because installing an update restarts the app. */
+    static final String K_OURS = "adb.ours";
+    static final long IDLE_MS = 10 * 60 * 1000L, NOTE_MS = 15000;
+    /** What port 5555 is doing. OPEN: on, but the connections couldn't be read. */
+    static final int CLOSED = 0, IDLE = 1, CONNECTED = 2, OPEN = 3;
     static final int QUIET = 10, HOST = 0, TCPIP = 2;
     /** What sits behind the port when nothing is plugged in, from the car's own USB list (car-log, 2026-12-26). */
     private static final int[] OWN = {0x0424, 0x04FC, 0x0483};
@@ -36,12 +50,44 @@ final class KeepAdb {
                 return false;
             } catch (Throwable t) { return true; }
         }
+        /** CLOSED, IDLE, CONNECTED or OPEN, from Linux's own list, so that looking doesn't itself connect. */
+        int state() {
+            int s = CLOSED;
+            boolean read = false;
+            for (String f : new String[]{"/proc/net/tcp", "/proc/net/tcp6"}) {
+                if (!new File(f).exists()) continue;
+                try (BufferedReader r = new BufferedReader(new FileReader(f))) { s = Math.max(s, portState(r)); read = true; }
+                catch (IOException e) { read = false; break; }
+            }
+            return read ? s : open() ? OPEN : CLOSED;
+        }
+        /** Switches adb off; null when asked, else why not. */
+        String off() { return LocalAdb.off(); }
+        long now() { return SystemClock.elapsedRealtime(); }
         void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignore) {} }
     }
     static volatile Probe probe = new Probe();
     static boolean own(int vendor) { for (int v : OWN) if (v == vendor) return true; return false; }
 
+    /** The state of the port in /proc/net/tcp's lines: "sl local_address rem_address st ...", ports in hex, st 01 connected, 0A listening. */
+    static int portState(BufferedReader r) throws IOException {
+        String port = String.format(":%04X", LocalAdb.PORT);
+        int s = CLOSED;
+        for (String l; (l = r.readLine()) != null; ) {
+            String[] w = l.trim().split("\\s+");
+            if (w.length < 4 || !w[1].endsWith(port)) continue;
+            if (w[3].equals("01")) return CONNECTED;
+            if (w[3].equals("0A")) s = IDLE;
+        }
+        return s;
+    }
+
+    static final String IS_ON = "Wireless adb is on.", NOT_OFF = "Didn't switch off";
     static volatile String status = "";
+    /** What the port was doing at the last look. */
+    static volatile int state = CLOSED;
+    private static volatile String note = "";
+    private static volatile long noteAt, idleSince = -1;
     private static volatile boolean busy, tried;
     private static int quiet;
 
@@ -50,13 +96,59 @@ final class KeepAdb {
         p.edit().putBoolean(K_ON, on).remove(K_TRIED).apply();
         forget();
     }
-    static synchronized void forget() { tried = false; quiet = 0; status = ""; }
+    static synchronized void forget() { tried = false; quiet = 0; status = ""; note = ""; idleSince = -1; }
+
+    static boolean isOn() { return state != CLOSED; }
+
+    /** The button: on, or off when it's on. Says why when it can't. */
+    static synchronized void press(Car c) {
+        if (busy) return;
+        note = "";
+        if (c.demo) { say("Demo mode: nothing sent."); return; }
+        if (isOn()) {
+            if (Updater.busy) { say("An update is using it. Try again after."); return; }
+            run(c, OFF); return;
+        }
+        if (!c.controls.enabled()) { say("Controls are off."); return; }
+        if (!still(c)) { say("Only while standing in P."); return; }
+        if (probe.plugged(c.context())) { say("Unplug what's in the USB port first."); return; }
+        run(c, ON);
+    }
+    private static void say(String s) { note = s; noteAt = probe.now(); }
+
+    /** The line under the button. */
+    static String line(SharedPreferences p) {
+        if (busy && !status.isEmpty()) return status;
+        if (!note.isEmpty() && probe.now() - noteAt < NOTE_MS) return note;
+        if (!isOn()) return !status.isEmpty() && !status.equals(IS_ON) ? status
+                : on(p) ? "Turned on by itself after each start." : "Off. Turns off by itself after 10 min with no laptop.";
+        if (status.startsWith(NOT_OFF)) return status;
+        if (state == CONNECTED) return "On: in use.";
+        long since = idleSince;
+        if (since < 0 || on(p)) return "On. No password: anyone on the same Wi-Fi can get in.";
+        long min = Math.max(1, (IDLE_MS - (probe.now() - since) + 59999) / 60000);
+        return "On. Turns off in " + min + " min if no laptop connects.";
+    }
+
+    /** Looks at the port, and starts switching adb off when it has been idle long enough. */
+    private static void watch(Car c) {
+        state = probe.state();
+        SharedPreferences p = c.prefs;
+        if (!p.getBoolean(K_OURS, false)) { idleSince = -1; return; }
+        if (state == CLOSED) { p.edit().putBoolean(K_OURS, false).apply(); idleSince = -1; return; }
+        if (state != IDLE || on(p) || Updater.busy) { idleSince = -1; return; }   // OPEN: can't tell, so it stays on
+        long now = probe.now();
+        if (idleSince < 0) idleSince = now;
+        else if (now - idleSince >= IDLE_MS) { L.i("adb: idle, switching off"); run(c, OFF); }
+    }
 
     /** From the car loop, about once a second. */
     static synchronized void tick(final Car c) {
         if (busy || c.demo) return;
         final SharedPreferences p = c.prefs;
-        if (p.getBoolean(K_HOST, false)) { run(c, true); return; }   // H6 Dash stopped halfway: Host first, whatever else
+        if (p.getBoolean(K_HOST, false)) { run(c, BACK); return; }   // H6 Dash stopped halfway: Host first, whatever else
+        watch(c);
+        if (busy) return;
         if (!on(p) || tried) { quiet = 0; return; }
         int boot = boot(c);
         if (boot > 0 && p.getInt(K_TRIED, 0) == boot) { tried = true; return; }
@@ -65,27 +157,29 @@ final class KeepAdb {
         if (probe.plugged(c.context())) { quiet = 0; status = "Waiting until the USB port is empty."; return; }
         if (++quiet < QUIET) { status = "Turning on in a few seconds."; return; }
         quiet = 0;
-        run(c, false);
+        run(c, ON);
     }
     private static boolean still(Car c) { return c.controls.parked() && "P".equals(c.gearLabel()); }
     private static int boot(Car c) { return Settings.Global.getInt(c.context().getContentResolver(), Settings.Global.BOOT_COUNT, 0); }
 
-    private static void run(final Car c, final boolean hostOnly) {
+    private static final int ON = 0, OFF = 1, BACK = 2;
+    private static void run(final Car c, final int what) {
         busy = true;
+        if (what != BACK) status = what == ON ? "Turning on." : "Turning off.";
         new Thread(new Runnable() { public void run() {
-            try { if (hostOnly) backToHost(c); else turnOn(c); }
+            try { if (what == BACK) backToHost(c); else if (what == OFF) turnOff(c); else turnOn(c); }
             catch (Throwable t) { L.w("keep adb: " + t); }
-            finally { busy = false; }
+            finally { state = probe.state(); idleSince = -1; busy = false; }
         }}, "h6dash-adb").start();
     }
 
     private static void turnOn(Car c) {
         tried = true;
         c.prefs.edit().putInt(K_TRIED, boot(c)).commit();
-        if (probe.open()) { status = "Wireless adb is on."; return; }
+        if (probe.open()) { status = IS_ON; return; }
         Integer was = c.aptiv.usbMode(c.context());
         if (was == null || was != HOST) { status = "Left alone: the USB port isn't on Host."; return; }
-        c.prefs.edit().putBoolean(K_HOST, true).commit();   // before the port moves, so a crash can't leave it there
+        c.prefs.edit().putBoolean(K_HOST, true).putBoolean(K_OURS, true).commit();   // before the port moves, so a crash can't leave it there
         String e;
         try {
             e = c.controls.usbForAdb(TCPIP);
@@ -93,8 +187,20 @@ final class KeepAdb {
         } finally { backToHost(c); }
         if (c.prefs.getBoolean(K_HOST, false)) return;   // backToHost said why, and is tried again
         probe.sleep(3000);
-        status = e != null ? "Didn't turn on (" + e + ")." : probe.open() ? "Wireless adb is on." : "Didn't stay on. The USB port is back on Host.";
+        status = e != null ? "Didn't turn on (" + e + ")." : probe.open() ? IS_ON : "Didn't stay on. The USB port is back on Host.";
         L.i("keep adb: " + status);
+    }
+
+    /** Adb back to its USB-only mode. The USB port itself isn't touched, so this is fine while driving or with a phone plugged in. */
+    private static void turnOff(Car c) {
+        tried = true;   // switched off by hand: "keep on" waits for the next start
+        c.prefs.edit().putInt(K_TRIED, boot(c)).putBoolean(K_OURS, false).commit();   // asked once, not every second
+        String e = probe.off();
+        for (int i = 0; e == null && i < 16 && probe.open(); i++) probe.sleep(500);
+        if (e == null) probe.sleep(3000);   // adb restarts: look again once it's back
+        if (e == null && !probe.open()) status = "";
+        else status = NOT_OFF + (e == null ? "" : " (" + e + ")") + ". Restarting the screen does it.";
+        L.i("adb: " + (status.isEmpty() ? "switched off" : status));
     }
 
     private static void backToHost(Car c) {

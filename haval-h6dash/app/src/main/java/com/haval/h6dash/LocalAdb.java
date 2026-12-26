@@ -78,6 +78,36 @@ final class LocalAdb {
         }
     }
 
+    /**
+     * What "adb usb" sends: adbd stops listening on Wi-Fi and restarts for the cable. Null when it took the request;
+     * the caller looks whether the port really closed.
+     */
+    static String off() {
+        boolean asked = false;
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress("127.0.0.1", PORT), 3000);
+            s.setSoTimeout(5000);
+            OutputStream out = s.getOutputStream();
+            DataInputStream in = new DataInputStream(s.getInputStream());
+            send(out, A_CNXN, VERSION, MAX_DATA, "host::\0".getBytes("UTF-8"));
+            Msg m = read(in);
+            if (m.cmd == A_AUTH) return "it wants a key";
+            if (m.cmd != A_CNXN) return "unexpected answer";
+            send(out, A_OPEN, 1, 0, "usb:\0".getBytes("UTF-8"));
+            m = read(in);
+            if (m.cmd != A_OKAY) return "refused";
+            asked = true;
+            int remote = m.arg0;
+            while ((m = read(in)).cmd != A_CLSE) if (m.cmd == A_WRTE) {
+                L.i("adb: " + new String(m.data, "UTF-8").trim());
+                send(out, A_OKAY, 1, remote, null);
+            }
+            return null;
+        } catch (IOException e) {
+            return asked ? null : "no answer";   // once asked, adbd restarting cuts the connection
+        }
+    }
+
     private static final class Msg { int cmd, arg0, arg1; byte[] data; }
 
     private static void send(OutputStream out, int cmd, int a0, int a1, byte[] data) throws IOException {
