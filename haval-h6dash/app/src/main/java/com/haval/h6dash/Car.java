@@ -962,6 +962,10 @@ final class Car {
         if (slow && Auto.owns(this)) { try { WindowAuto.tick(this); } catch (Throwable t) { L.w("window auto: " + t); } }
         long nowT = System.currentTimeMillis();
         if (slow && Auto.owns(this)) { try { clusterSong.step(this, nowT); } catch (Throwable t) { L.w("cluster song: " + t); } }
+        if (slow && Auto.owns(this)) {
+            try { SpeedLimits.get(ctx).tick(this, nowT); } catch (Throwable t) { L.w("limits: " + t); }
+            try { MapUpdater.tick(this, nowT); } catch (Throwable t) { L.w("map update: " + t); }
+        }
         gStep(nowT, speedKmh);
         tiltAlarmStep();
         RoadWatch road = RoadWatch.get(ctx);

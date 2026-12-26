@@ -43,6 +43,7 @@ final class MapPane implements MapHost {
     private final Activity a;
     private final MapView view;
     private final File file;
+    private static boolean opened;
     private MapLibreMap map;
     private Style style;
     private boolean night, styleNight, loading;
@@ -55,6 +56,8 @@ final class MapPane implements MapHost {
         MapLibre.getInstance(a);
         File dir = a.getExternalFilesDir("maps");
         file = new File(dir == null ? new File("/sdcard/Android/data/com.haval.h6dash/files/maps") : dir, FILE);
+        if (!opened) MapUpdater.applyNext(file.getParentFile());   // only before the engine has read the old one
+        opened = true;
         MapLibreMapOptions o = MapLibreMapOptions.createFromAttributes(a)
                 .textureMode(false).attributionEnabled(false).logoEnabled(false).compassEnabled(false);
         view = new MapView(a, o);

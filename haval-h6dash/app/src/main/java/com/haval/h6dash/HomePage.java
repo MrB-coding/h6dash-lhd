@@ -147,6 +147,7 @@ final class HomePage extends Page {
         float nw = d.text(c, x + 24, y + 170, Draw.f0(s), 120, Double.isNaN(s) ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.L);
         d.snap = false;
         d.text(c, x + 32 + nw, y + 170, "km/h", 22, Pal.SILVER, Draw.MED, Draw.L);
+        SpeedLimits.sign(c, d, x + w / 2 + 70, y + 126, 44, SpeedLimits.get(car.context()).limit(car));
         String gear = car.gearLabel();
         d.text(c, x + w - 24, y + 120, gear == null ? Draw.DASH : gear, 64, Pal.AMB, Draw.COND, Draw.R);
         double r = car.rpm;
@@ -354,7 +355,10 @@ final class HomePage extends Page {
         d.text(c, sx + (bw - nw - uw - 6) / 2, my + 78, st, 64, Pal.TEXT, Draw.COND, Draw.L);
         d.snap = false;
         d.text(c, sx + (bw + nw - uw + 6) / 2, my + 78, "km/h", 18, Pal.SILVER, Draw.MED, Draw.L);
-        if (!follow) TrailPage.flatButton(c, d, mx + mw - 12 - 180, my + 108, 180, 60, "Re-centre", false, recB);
+        // the speed limit, under the speed (LHD build, 2026-12-26)
+        int lim = SpeedLimits.get(car.context()).limit(car);
+        SpeedLimits.sign(c, d, mx + mw - 12 - 44, my + 108 + 44, 44, lim);
+        if (!follow) TrailPage.flatButton(c, d, mx + mw - 12 - 180, my + (lim > 0 ? 208 : 108), 180, 60, "Re-centre", false, recB);
         if (ah != null && !Double.isNaN(ahM)) potholeChip(c, d, warnX1, my + 12, sx - 12 - warnX1, ah, ahM);
         // bottom: the road and heading, and directions through the phone
         float barY = my + mH - 84, cw = Math.min(260, mw * 0.45f);

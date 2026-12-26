@@ -1,0 +1,47 @@
+# Every Saturday: a fresh UAE map and speed limits from OpenStreetMap, where the car looks for them (MapUpdater.java).
+name: UAE map and speed limits
+on:
+  schedule:
+    - cron: '20 2 * * 6'
+  workflow_dispatch:
+permissions: {}
+concurrency: map
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write     # the release with the files
+      actions: write      # keeping this schedule on
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Get the tools
+        run: |
+          pip install osmium==4.4.0
+          curl -sfL -o pm.tgz https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz
+          echo "3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f  pm.tgz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/bin" && tar -xzf pm.tgz -C "$RUNNER_TEMP/bin" pmtiles
+      - name: Make the files
+        run: PMTILES="$RUNNER_TEMP/bin/pmtiles" PYTHON=python bash haval-h6dash/tools/map-build/build.sh "$RUNNER_TEMP/map" "https://github.com/$GITHUB_REPOSITORY/releases/download/map"
+      - name: Put them online
+        working-directory: ${{ runner.temp }}/map/out
+        run: |
+          gh release view map >/dev/null 2>&1 || gh release create map --latest=false --title "UAE map and speed limits" \
+            --notes "Made every week for H6 Dash. Map data © OpenStreetMap contributors (openstreetmap.org/copyright), under the ODbL. Map tiles by Protomaps, road data by Geofabrik."
+          gh release upload map uae-*.pmtiles limits-*.bin --clobber
+          gh release upload map map.json --clobber    # last, so it never names a file that isn't there yet
+          # the last two of each stay, for a car that is halfway through the older one
+          for kind in uae- limits-; do
+            gh release view map --json assets --jq '.assets[].name' | grep "^$kind" | sort -r | tail -n +3 | while read -r old; do gh release delete-asset map "$old" --yes; done
+          done
+      - name: Keep the schedule on
+        if: always()        # GitHub switches schedules off after 60 days without changes to the code
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/map.yml/enable"

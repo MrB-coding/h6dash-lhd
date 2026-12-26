@@ -270,6 +270,7 @@ final class DrivePage extends Page {
         double spd = car.speedOrGps();
         float frac = Double.isNaN(spd) ? 0 : (float) Math.max(0, Math.min(1, spd / 200.0));
         if (frac > 0.003f) d.arc(c, gx, gy, gr, -135, -135 + 270 * frac, Pal.AMB, 14);
+        SpeedLimits.sign(c, d, x + w - 24 - 40, y + 60 + 40, 40, SpeedLimits.get(car.context()).limit(car));
         d.snap = true;   // speed and rpm as read, no glide
         d.textFit(c, gx, gy + 40, Draw.f0(spd), 120, 220, Double.isNaN(spd) ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.C);
         d.snap = false;

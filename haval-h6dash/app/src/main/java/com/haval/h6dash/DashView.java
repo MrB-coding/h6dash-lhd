@@ -40,7 +40,7 @@ final class DashView extends View {
             {"Off-road", "Trail", "Off-road", "Run", "Guide"},
             {"Comfort", "Climate", "Cabin", "Auto climate", "Sound"},
             {"Trips", "Trip", "Fuel", "Log"},
-            {"Vehicle", "Settings", "Extras", "Health", "Service", "Vehicle", "All data", "Test"},   // Data moved in here (2026-12-19)
+            {"Vehicle", "Settings", "Extras", "Map", "Health", "Service", "Vehicle", "All data", "Test"},   // Data moved in here (2026-12-19)
     };
     /** A section whose button flashes for attention (a fill-up to confirm), -1 none. */
     int flashSection = -1;

@@ -104,6 +104,7 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new SoundPage(car));                 // 19: equaliser and loudness
         pages.add(new GuidePage(this, car));           // 20: follow a track, way out, saved places; arrows on the cluster and HUD
         pages.add(new ExtrasPage(car, launcher));      // 21: USB port, Wi-Fi, software password, song on the driver's screen, windows (LHD build)
+        pages.add(new MapPage(car, launcher));         // 22: map and speed limit updates over Wi-Fi (LHD build)
         SoundFx.apply(car.prefs);
 
         root = new FrameLayout(this);
