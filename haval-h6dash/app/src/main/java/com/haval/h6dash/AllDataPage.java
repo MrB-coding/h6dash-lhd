@@ -153,7 +153,7 @@ final class AllDataPage extends Page {
         sideBox.addView(ui.gap(1, 14));
 
         LinearLayout sl = ui.card("GAUGES YOU CAN ASSIGN");
-        TextView how = ui.text("Tap any signal on the left to use it for one of these. The H6 hasn't revealed these ids yet, so they start unmapped.", 14, Pal.FAINT, Draw.MED);
+        TextView how = ui.text("Tap any signal on the right to use it for one of these. The H6 hasn't revealed these ids yet, so they start unmapped.", 14, Pal.FAINT, Draw.MED);
         how.setPadding(0, ui.px(10), 0, ui.px(6));
         sl.addView(how);
         slotsBox = ui.col();

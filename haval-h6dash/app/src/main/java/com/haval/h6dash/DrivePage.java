@@ -100,7 +100,7 @@ final class DrivePage extends Page {
         if (armed) d.text(c, ex, y0 + 350, "Tap All off again to switch ESP fully off", 17, Pal.WARN2, Draw.MED, Draw.L);
         else if (car.espMode != null && car.espMode == 2) d.text(c, ex, y0 + 350, "ESP is fully off", 17, Pal.RED, Draw.MED, Draw.L);
         d.button(c, ex, y0 + 382, 300, 56, "Expert mode in car", false, expertBtn);
-        String line = !k.enabled() ? "Controls are switched off on Data > Test bench"
+        String line = !k.enabled() ? "Controls are switched off on Vehicle › Test"
                 : System.currentTimeMillis() - k.lastAt < 15000 ? k.last : "Tap to change. The car confirms within a few seconds.";
         int col = !k.enabled() ? Pal.DIM : System.currentTimeMillis() - k.lastAt >= 15000 ? Pal.DIM : k.lastOk > 0 ? Pal.GREEN : k.lastOk == 0 ? Pal.AMB2 : Pal.RED;
         d.text(c, x0 + w - 30, y0 + h - 28, line, 17, col, Draw.MED, Draw.R);

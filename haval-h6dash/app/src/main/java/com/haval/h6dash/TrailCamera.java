@@ -89,7 +89,7 @@ final class TrailCamera {
     void open() {
         if (root != null) return;      // on, or still closing
         bridge.connect();
-        if (!car.controls.enabled()) { say("Controls are switched off on Data > Test bench"); return; }
+        if (!car.controls.enabled()) { say("Controls are switched off on Vehicle › Test"); return; }
         if (!bridge.connected) { say("360 camera not connected yet, try again"); return; }
         if (car.gearSel == 2) { say("In reverse: the car's camera is showing"); return; }
         try { build(); } catch (Throwable t) { say("couldn't open: " + t); root = null; return; }

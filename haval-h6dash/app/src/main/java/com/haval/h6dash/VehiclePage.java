@@ -239,7 +239,7 @@ final class VehiclePage extends Page {
         ui.lit(aaBtn, aa != null && aa == 1);
         Controls c = car.controls;
         String last = System.currentTimeMillis() - c.lastAt < 20000 && (c.last.startsWith("Wireless CarPlay") || c.last.startsWith("Android Auto")) ? c.last : null;
-        projNote.setText(last != null ? last : !c.enabled() ? "Turn controls on (Climate or Cabin tab) to change these. Wired CarPlay is always on."
+        projNote.setText(last != null ? last : !c.enabled() ? "Turn controls on (Vehicle › Test) to change these. Wired CarPlay is always on."
                 : "Takes effect after the head unit restarts (car off, then on).");
     }
 

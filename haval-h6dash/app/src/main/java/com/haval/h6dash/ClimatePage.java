@@ -290,7 +290,7 @@ final class ClimatePage extends Page {
         // no "sending / car confirmed" line (removed by request, 2026-12-17): the numbers show what the car has
         float cw = 220;
         ctlBtn.setEmpty();   // no Controls on/off button any more
-        if (!ctl) d.wrap(c, ix, by + 16, iw, "Controls are switched off on Data > Test bench: taps don't change the car.", 15, Pal.DIM, Draw.MED, 20);
+        if (!ctl) d.wrap(c, ix, by + 16, iw, "Controls are switched off on Vehicle › Test: taps don't change the car.", 15, Pal.DIM, Draw.MED, 20);
     }
 
     /**

@@ -101,7 +101,7 @@ final class HealthPage extends Page {
         d.card(c, x, y, w, h, "ENGINE HEALTH CHECK", null, 0);
         codesBtn.setEmpty();
         if (!live) {
-            d.textWrap(c, x + 24, y + 110, w - 48, "Connect the OBD dongle (Data › All data) with the ignition on. The check reads the engine computer's fuel trims, timing, catalyst and turbo temperatures, misfires, knock, cam timing and the check-engine light, and says what each means.", 20, Pal.SILVER, Draw.MED);
+            d.textWrap(c, x + 24, y + 110, w - 48, "Connect the OBD dongle (Vehicle › Data) with the ignition on. The check reads the engine computer's fuel trims, timing, catalyst and turbo temperatures, misfires, knock, cam timing and the check-engine light, and says what each means.", 20, Pal.SILVER, Draw.MED);
             return;
         }
         double mon = o.value(Elm.PID_MONITOR);

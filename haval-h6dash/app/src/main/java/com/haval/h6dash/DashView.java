@@ -454,7 +454,7 @@ final class DashView extends View {
         boolean vm = qvMinus.contains(x, y), vp = qvPlus.contains(x, y);
         if (!tm && !tp && !fm && !fp && !vm && !vp) return false;
         if (!car.controls.enabled()) {
-            H6Dialog.toast(getContext(), "Controls are switched off on Data > Test bench", false);
+            H6Dialog.toast(getContext(), "Controls are switched off on Vehicle › Test", false);
             return true;
         }
         if (tm || tp) car.quick.stepTemp(tp); else if (vm || vp) car.quick.stepVolume(vp); else car.quick.stepFan(fp);

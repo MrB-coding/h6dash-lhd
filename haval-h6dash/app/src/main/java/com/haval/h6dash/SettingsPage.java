@@ -159,7 +159,7 @@ final class SettingsPage extends Page {
         Controls k = car.controls;
         String nt = note(k, "Theme");
         String msg = nt != null ? nt : n == 0 ? (car.demo ? "Themes need the car." : car.themes.status())
-                : !k.enabled() ? "Controls are switched off on Data > Test bench."
+                : !k.enabled() ? "Controls are switched off on Vehicle › Test."
                 : "For the cluster and the centre screen. Some screens only follow after the head unit restarts.";
         d.wrap(c, x + 24, y + (n == 0 ? 76 : 140), w - 48, msg, 15, nt != null ? Pal.AMB2 : Pal.SILVER, Draw.MED, 20);
     }
