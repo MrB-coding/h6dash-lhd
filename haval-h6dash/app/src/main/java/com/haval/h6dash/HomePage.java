@@ -315,7 +315,7 @@ final class HomePage extends Page {
         }
 
         // a tapped pothole: ringed, with Remove and Keep above the bar (driver, 2026-12-26)
-        if (picked != null && (System.currentTimeMillis() - pickedAt > 10000 || !rw.potholes.contains(picked))) picked = null;
+        if (picked != null && (!potholesOn() || System.currentTimeMillis() - pickedAt > 10000 || !rw.potholes.contains(picked))) picked = null;
         if (picked != null) {
             float[] v = mh.toView(picked.lat, picked.lon);
             if (v != null) {
@@ -484,15 +484,18 @@ final class HomePage extends Page {
 
     /** Road watch's potholes to the map, when they or the one ahead change (and every 10 s, for a new map style). */
     private int holesSent = -1; private RoadWatch.Pothole aheadSent; private long holesAt;
+    private boolean holesOn;
+    private boolean potholesOn() { return Features.on(car.prefs, Features.K_POTHOLES); }
     private void sendPotholes(MapHost mh, RoadWatch rw) {
+        boolean on = potholesOn();
         RoadWatch.Pothole ah = rw.ahead;
         long now = System.currentTimeMillis();
-        if (rw.changes == holesSent && ah == aheadSent && now - holesAt < 10000) return;
-        holesSent = rw.changes; aheadSent = ah; holesAt = now;
+        if (on == holesOn && rw.changes == holesSent && ah == aheadSent && now - holesAt < 10000) return;
+        holesOn = on; holesSent = rw.changes; aheadSent = ah; holesAt = now;
         double[] pts; int[] hits; int n = 0, ahead = -1;
         synchronized (rw.potholes) {
             pts = new double[rw.potholes.size() * 2]; hits = new int[rw.potholes.size()];
-            for (RoadWatch.Pothole q : rw.potholes) {
+            if (on) for (RoadWatch.Pothole q : rw.potholes) {
                 if (q == ah) ahead = n;
                 pts[n * 2] = q.lon; pts[n * 2 + 1] = q.lat; hits[n] = Math.max(1, q.hits); n++;
             }
@@ -640,7 +643,7 @@ final class HomePage extends Page {
         if (stopNavB.contains(x, y)) { MapNav.stop(); return true; }
         if (navBtn.contains(x, y)) { go.to(TO_PHONE_MAPS); return true; }
         if (!hole.contains(x, y)) return false;
-        picked = potholeAt(mh, x, y); pickedAt = System.currentTimeMillis();   // the rest of the map: nothing (a drag pans it)
+        picked = potholesOn() ? potholeAt(mh, x, y) : null; pickedAt = System.currentTimeMillis();   // the rest of the map: nothing (a drag pans it)
         return true;
     }
 
@@ -669,14 +672,14 @@ final class HomePage extends Page {
         if (cantAdd != null) { if (now - cantAt < 5000) l.add(0, new Alerts.Item(Alerts.WARN, "Can't add one here", cantAdd)); else cantAdd = null; }
         alertsR.set(x, y, x + w, y + h);
         asked = car.demo ? null : RoadWatch.get(car.context()).asking(now);
-        boolean ask = asked != null || (car.demo && !demoAnswered);
+        boolean ask = asked != null || (car.demo && potholesOn() && !demoAnswered);
         int fit = ask ? 1 : 3, more = l.size() - fit;
         alertsOn = ask || !l.isEmpty();
         d.card(c, x, y, w, h, "ALERTS", null, 0);
         if (more > 0) DrivePage.caps(c, d, x + w - 24, y + 38, "+" + more + " MORE", Pal.DIM);
         if (!alertsOn) {
             d.text(c, x + 24, y + 116, "All quiet", 34, Pal.FAINT, Draw.COND, Draw.L);
-            d.textWrap(c, x + 24, y + 156, w - 48, "Tap to add a pothole or speed bump you just passed.", 19, Pal.SILVER, Draw.MED);
+            if (potholesOn()) d.textWrap(c, x + 24, y + 156, w - 48, "Tap to add a pothole or speed bump you just passed.", 19, Pal.SILVER, Draw.MED);
             if (!Auto.last.isEmpty()) d.textFit(c, x + 24, y + h - 22, "Last: " + Auto.last, 18, w - 48, Pal.DIM, Draw.MED, Draw.L);
             return;
         }
@@ -716,6 +719,7 @@ final class HomePage extends Page {
         for (int i = 0; i < alertR.size(); i++) if (alertR.get(i).contains(x, y)) { alertGo.get(i).run(); return true; }
         if (!alertsR.contains(x, y)) return false;
         // the rest of the card: add one by hand; tapped again, never mind
+        if (!potholesOn()) return true;
         if (car.demo) demoAnswered = !demoAnswered;
         else if (asked == null) { cantAdd = RoadWatch.get(car.context()).addHere(car, System.currentTimeMillis()); cantAt = System.currentTimeMillis(); }
         else if (asked.own) RoadWatch.get(car.context()).dismiss(asked);

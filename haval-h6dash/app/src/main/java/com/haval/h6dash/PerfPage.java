@@ -181,7 +181,7 @@ final class PerfPage extends Page {
         }
         String foot;
         if (car.demo) foot = "Made-up numbers while demo data is on.";
-        else if (!dongle) foot = "Choose a Bluetooth OBD dongle on All data to fill these.";
+        else if (!dongle) foot = "Choose the OBD plug in Car › Connections to fill these.";
         else if (Double.isNaN(per100) && !Double.isNaN(car.fuelLh)) foot = "Economy shows above 5 km/h.";
         else if (gwm) foot = "Engine ECU values (GWM), read over the dongle.";
         else foot = car.fuelFromAir ? "≈ fuel worked out from airflow." : "Fuel from the engine's own fuel rate.";

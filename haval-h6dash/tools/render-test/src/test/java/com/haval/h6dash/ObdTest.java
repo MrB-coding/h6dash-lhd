@@ -403,15 +403,17 @@ public class ObdTest {
         CarScreen.draw(root, bm);
         new File(OUT).mkdirs();
         try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-obd-perf.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
-        // Vehicle › Health: the button on the engine card reads the codes and the card's foot names them
+        // Car › Health, Engine check: the button on the engine card reads the codes and the card's foot names them
         a.onTab(Car.TAB_HEALTH);
         pump(600);
-        CarScreen.draw(root, bm);   // lays the button out
         HealthPage hp = null;
         java.lang.reflect.Field pf = MainActivity.class.getDeclaredField("pages");
         pf.setAccessible(true);
         for (Object pg : (java.util.List<?>) pf.get(a)) if (pg instanceof HealthPage) hp = (HealthPage) pg;
         assertNotNull(hp);
+        assertEquals("Engine check", hp.headerButton());   // the plug is there
+        hp.headerTap();
+        CarScreen.draw(root, bm);   // lays the button out
         java.lang.reflect.Field bf = HealthPage.class.getDeclaredField("codesBtn");
         bf.setAccessible(true);
         final android.graphics.RectF btn = (android.graphics.RectF) bf.get(hp);

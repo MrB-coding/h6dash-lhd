@@ -21,6 +21,8 @@ final class SoundPage extends Page {
     static final String[] VIEWS = {"Equaliser", "Surround", "Position", "App effects"};
     static final int V_EQ = 0, V_SURROUND = 1, V_POSITION = 2, V_APP = 3;
     int view;
+    /** Extra features › Second equaliser: opens on that view. */
+    static boolean openAppEffects;
 
     /** What can be tapped now, as last drawn. */
     private static final class Hit { final RectF r; final Runnable go; Hit(RectF r, Runnable go) { this.r = r; this.go = go; } }
@@ -31,7 +33,7 @@ final class SoundPage extends Page {
 
     private static RectF[] rects(int n) { RectF[] r = new RectF[n]; for (int i = 0; i < n; i++) r[i] = new RectF(); return r; }
 
-    @Override void onShow() { CarSound.pageShown = true; SoundFx.apply(car.prefs); }
+    @Override void onShow() { if (view == V_APP && !Features.on(car.prefs, Features.K_APP_EQ)) view = V_EQ; if (openAppEffects) { view = V_APP; openAppEffects = false; } CarSound.pageShown = true; SoundFx.apply(car.prefs); }
     @Override void onHide() { CarSound.pageShown = false; }
 
     // ---------------------------------------------------------------- changes
@@ -147,7 +149,7 @@ final class SoundPage extends Page {
 
     /** The views, and the switch for the tuning with what it did last. */
     private void bar(Canvas c, Draw d) {
-        for (int i = 0; i < VIEWS.length; i++) {
+        for (int i = 0; i < (Features.on(car.prefs, Features.K_APP_EQ) ? VIEWS.length : V_APP); i++) {
             final int n = i;
             TrailPage.flatButton(c, d, 32 + i * 196, 84, 184, 56, VIEWS[i], view == i, hit(new Runnable() { public void run() { view = n; } }));
         }

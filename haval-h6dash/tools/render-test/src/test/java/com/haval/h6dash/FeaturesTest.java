@@ -35,7 +35,7 @@ import static org.junit.Assert.*;
 public class FeaturesTest {
     static final String OUT = System.getProperty("out.dir", "/tmp/work/renders");
     static final long DAY = 24 * 3600 * 1000L;
-    static final int PERF = 6, OFFROAD = 8, LOG = 9;
+    static final int PERF = 6, OFFROAD = 8, LOG = 1;
 
     // ------------------------------------------------------------------ pure logic
     @Test public void punctureWatchFindsOneTyreLosingAir() throws Exception {
@@ -113,7 +113,7 @@ public class FeaturesTest {
             p.edit().putFloat("air.t2", (float) (psi / Car.PSI_PER_BAR)).commit();
             assertEquals(psi, OffRoadPage.targetPsi(p, 2), 0);
         }
-        assertEquals("AED 2.60", LogPage.money(2.6));
+        assertEquals("AED 2.60", Logbook.money(2.6));
         assertEquals("16", Car.boostText(1.12));
         assertEquals("vacuum", "-7", Car.boostText(-0.5));
         assertEquals("no minus zero", "0", Car.boostText(-0.01));
@@ -247,8 +247,6 @@ public class FeaturesTest {
             o.start = System.currentTimeMillis() - 2 * DAY; o.end = o.start + 40 * 60000; o.km = 32; o.litres = 3.1; o.price = 23.5; o.business = true;
             lb.drives.add(0, o);
         }
-        LogPage lp = (LogPage) pagesOf(a).get(LOG);
-        a.runOnUiThread(lp::refresh);
         pump(300);
         render(a, "live-log.png");
         File csv = lb.export();
@@ -269,7 +267,7 @@ public class FeaturesTest {
         startCard(a).dismiss();
         render(a, "live-offroad.png");
         // tilt alarm: level known, 32 degrees nose up, limit 30
-        car.prefs.edit().putFloat("zero.x", 0f).putFloat("zero.y", 0f).putFloat("zero.z", 1f).commit();
+        car.prefs.edit().putBoolean(Car.K_TILT_ALARM, true).putFloat("zero.x", 0f).putFloat("zero.y", 0f).putFloat("zero.z", 1f).commit();
         car.tiltSensor = true;
         car.pitch = 27; car.roll = 3;
         waitFor(() -> car.tiltAlarm == 1, 3000);
@@ -334,7 +332,7 @@ public class FeaturesTest {
         // and the flashing stops when it's put in by hand meanwhile
         DashView dash = (DashView) get(a, "dash");
         Field f = MainActivity.class.getDeclaredField("pendingRefuel"); f.setAccessible(true);
-        f.set(a, b.seen); dash.flashSection = DashView.sectionIndex("Trips");
+        f.set(a, b.seen); dash.flashSection = DashView.sectionIndex("Drive");
         b.addRefuel(b.seen.at, 18, 23.5);
         java.lang.reflect.Method m = MainActivity.class.getDeclaredMethod("checkNewRefuel"); m.setAccessible(true);
         car.speedKmh = 0; m.invoke(a);
@@ -345,6 +343,7 @@ public class FeaturesTest {
         java.lang.reflect.Field one = RoadWatch.class.getDeclaredField("instance"); one.setAccessible(true); one.set(null, null);   // not an earlier test's, whose folder is gone
         MainActivity a = start(Car.TAB_HOME);
         Car car = carOf(a);
+        car.prefs.edit().putBoolean(Features.K_POTHOLES, true).commit();
         car.stop(); pump(13000);   // the start card closes by itself
         car.prefs.edit().putBoolean(HomePage.K_MAP_ON, false).commit();
         RoadWatch rw = RoadWatch.get(a);
@@ -392,6 +391,7 @@ public class FeaturesTest {
         java.lang.reflect.Field one = RoadWatch.class.getDeclaredField("instance"); one.setAccessible(true); one.set(null, null);
         MainActivity a = start(Car.TAB_HOME);
         Car car = carOf(a);
+        car.prefs.edit().putBoolean(Features.K_POTHOLES, true).commit();
         car.stop(); pump(13000);
         car.prefs.edit().putBoolean(HomePage.K_MAP_ON, false).commit();
         RoadWatch rw = RoadWatch.get(a);
@@ -435,6 +435,7 @@ public class FeaturesTest {
         java.lang.reflect.Field one = RoadWatch.class.getDeclaredField("instance"); one.setAccessible(true); one.set(null, null);
         MainActivity a = start(Car.TAB_HOME);
         Car car = carOf(a);
+        car.prefs.edit().putBoolean(Features.K_POTHOLES, true).commit();
         car.stop(); pump(500);
         RoadWatch rw = RoadWatch.get(a);
         rw.clearPotholes();
@@ -469,6 +470,7 @@ public class FeaturesTest {
         java.lang.reflect.Field one = RoadWatch.class.getDeclaredField("instance"); one.setAccessible(true); one.set(null, null);
         MainActivity a = start(15);
         Car car = carOf(a);
+        car.prefs.edit().putBoolean(Features.K_POTHOLES, true).commit();
         car.stop(); pump(13000);
         RoadWatch rw = RoadWatch.get(a);
         rw.clearPotholes();

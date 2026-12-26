@@ -11,7 +11,7 @@ import java.net.Socket;
 
 /**
  * Wireless adb back on after the screen restarts (owner's ask, 2026-12-26: "as long as it doesn't break Android Auto").
- * Off until switched on in Vehicle › Extras ("On after a restart"); the "Wireless adb" switch there does the same once, now().
+ * Off until switched on in Car › Connections ("On after a restart"); the "Wireless adb" switch there does the same once, now().
  * AdbTimer turns it off again when nothing uses it, and it then stays off until the next start or the switch.
  * The car's TCP/IP mode starts wireless adb, then the port goes straight back to
  * Host, which Android Auto needs; adb was seen to stay on in Host on this car (2026-12-26, after "adb tcpip").

@@ -34,7 +34,7 @@ public class RenderTest {
         i.putExtra("tab", 0);
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
         MainActivity a = ac.get();
-        for (int tab = 0; tab < 22; tab++) {   // 12 Health, 13 Fuel, 14 Trail log, 15 Road watch, 16 Service, 17 Auto climate, 18 Home
+        for (int tab = 0; tab < 24; tab++) {   // 9 Automations, 12 Health, 13 Fuel, 14 Trail log, 15 Road watch, 16 Connections, 22 Map, 23 Extra features, 17 Auto climate, 18 Home
             a.onTab(tab);
             for (int k = 0; k < 12; k++) { Thread.sleep(120); ShadowLooper.idleMainLooper(120, java.util.concurrent.TimeUnit.MILLISECONDS); }
             View root = a.getWindow().getDecorView();

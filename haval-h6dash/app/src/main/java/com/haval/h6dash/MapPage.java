@@ -9,7 +9,7 @@ import android.widget.EditText;
 
 import java.io.File;
 
-/** Vehicle › "Map" (LHD build, 2026-12-26): map updates, speed limits, phone GPS, and optional Google Maps API key. */
+/** Car › Connections › "Map" (LHD build, 2026-12-26): map updates, speed limits, phone GPS, and optional Google Maps API key. */
 final class MapPage extends Page {
     private final Context ctx;
     private final Car car;
@@ -117,13 +117,13 @@ final class MapPage extends Page {
         d.card(c, x, y, w, h, "SPEED LIMITS", null, 0);
         d.text(c, x + 24, y + 84, "Show next to your speed", 21, Pal.TEXT, Draw.MED, Draw.L);
         SettingsPage.toggle(c, d, x + w - 24, y + 76, SpeedLimits.on(car.prefs), showSw);
-        line(c, d, x + 24, y + 120, w - 48, "On Home and Drive. From the map, not road signs.");
+        line(c, d, x + 24, y + 120, w - 48, "On Home and Drive › Overview. From the map, not road signs.");
         int l = SpeedLimits.get(car.context()).limit(car);
         if (l > 0) SpeedLimits.sign(c, d, x + w / 2, y + 158, 30, l);
         else d.text(c, x + w / 2, y + 168, !SpeedLimits.on(car.prefs) ? "Off" : limitsDate == 0 ? "No speed limits on the car yet" : "No limit known here", 20, Pal.DIM, Draw.MED, Draw.C);
     }
 
-    private void phoneGps(Canvas c, Draw d, float x, float y, float w, float h) {
+    void phoneGps(Canvas c, Draw d, float x, float y, float w, float h) {
         boolean on = PhoneGps.on(car.prefs);
         d.card(c, x, y, w, h, "PHONE GPS", "PORT " + PhoneGps.PORT, 0);
         d.text(c, x + 24, y + 80, "Use phone GPS over Wi-Fi", 21, Pal.TEXT, Draw.MED, Draw.L);

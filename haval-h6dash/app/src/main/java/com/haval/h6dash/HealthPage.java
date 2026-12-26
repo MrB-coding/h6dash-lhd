@@ -13,7 +13,10 @@ final class HealthPage extends Page {
     static final int OK = 0, LOOK = 1, BAD = 2, INFO = 3;
     private final Car car;
 
-    HealthPage(Car car) { super("Health"); this.car = car; }
+    HealthPage(Car car) { super("Health"); this.car = car; service = new ServicePage(car.context(), car); }
+    private final ServicePage service;
+    /** The second view: warm-up and the engine check, once the OBD plug is connected. */
+    private boolean engine;
     private final android.graphics.RectF codesBtn = new android.graphics.RectF();
 
     @Override boolean tap(float x, float y) {
@@ -22,16 +25,30 @@ final class HealthPage extends Page {
             car.obd.requestCodes();
             return true;
         }
-        return false;
+        return service.tap(x, y);
     }
+
+    private boolean plug() { return car.obd.state == Obd.LIVE || car.demo; }
+    @Override String headerButton() { return plug() ? "Engine check" : null; }
+    @Override boolean headerLit() { return engine; }
+    @Override void headerTap() { engine = !engine; }
 
     @Override void onShow() { car.obd.healthWanted = true; }
     @Override void onHide() { car.obd.healthWanted = false; }
 
     @Override void draw(Canvas c, Draw d, Car car) {
-        battery(c, d, 32, 80, 430, 532);
-        warmup(c, d, 478, 80, 430, 532);
-        engine(c, d, 924, 80, 964, 532);
+        codesBtn.setEmpty();
+        if (engine && plug()) {
+            service.hide();
+            warmup(c, d, 32, 80, 430, 532);
+            engine(c, d, 478, 80, 1410, 532);
+            return;
+        }
+        engine = false;   // the plug dropped out: back to the page itself
+        battery(c, d, 32, 80, 420, 532);
+        service.service(c, d, 468, 80, 440, 532);
+        service.tyres(c, d, 924, 80, 540, 532);
+        service.watch(c, d, 1480, 80, 408, 532);
     }
 
     // ------------------------------------------------------------------ battery
@@ -86,12 +103,6 @@ final class HealthPage extends Page {
                 : running ? "Go easy until the oil reaches " + Math.round(Car.WARM_OIL_C) + " °C: under 3,000 rpm, no full throttle. The turbo and gearbox wear most when cold."
                 : "Engine off.";
         d.textWrap(c, x + 24, y + 356, w - 48, advice, 18, Pal.SILVER, Draw.MED);
-        // short trips this week (driver's ask, 2026-12-18)
-        int[] st = Logbook.get(car.context()).shortTrips(System.currentTimeMillis());
-        boolean bad = Logbook.tooManyShort(st);
-        row(c, d, x + 24, y + 452, w - 48, "Short trips, last 7 days", st[1] == 0 ? Draw.DASH : st[0] + " of " + st[1], st[1] == 0 ? INFO : bad ? LOOK : OK);
-        d.textWrap(c, x + 24, y + 486, w - 48, bad ? "No long drive this week: take one of 20 minutes or more, so the oil gets hot enough to clear moisture and the battery charges fully."
-                : "Under " + Math.round(Logbook.SHORT_KM) + " km or " + Logbook.SHORT_MIN + " min counts as short.", 15, bad ? Pal.AMB2 : Pal.DIM, Draw.MED);
     }
 
     // ------------------------------------------------------------------ engine health
@@ -101,7 +112,7 @@ final class HealthPage extends Page {
         d.card(c, x, y, w, h, "ENGINE HEALTH CHECK", null, 0);
         codesBtn.setEmpty();
         if (!live) {
-            d.textWrap(c, x + 24, y + 110, w - 48, "Connect the OBD dongle (Vehicle › Data) with the ignition on. The check reads the engine computer's fuel trims, timing, catalyst and turbo temperatures, misfires, knock, cam timing and the check-engine light, and says what each means.", 20, Pal.SILVER, Draw.MED);
+            d.textWrap(c, x + 24, y + 110, w - 48, "Connect the OBD plug (Car › Connections) with the ignition on. The check reads the engine computer's fuel trims, timing, catalyst and turbo temperatures, misfires, knock, cam timing and the check-engine light, and says what each means.", 20, Pal.SILVER, Draw.MED);
             return;
         }
         double mon = o.value(Elm.PID_MONITOR);

@@ -12,6 +12,7 @@ final class AutoClimatePage extends Page {
     private String note = "";
     private long noteAt, forgetArmedAt;
 
+    /** Only the recirculation card is a page now (Extra features); Automations borrows the other two. */
     AutoClimatePage(Car car) { super("Auto climate"); this.car = car; }
 
     @Override boolean tap(float x, float y) {
@@ -35,9 +36,7 @@ final class AutoClimatePage extends Page {
     private void say(String s) { note = s; noteAt = System.currentTimeMillis(); }
 
     @Override void draw(Canvas c, Draw d, Car car) {
-        cool(c, d, 32, 80, 520, 532);
-        recirc(c, d, 568, 80, 780, 532);
-        shade(c, d, 1364, 80, 524, 532);
+        recirc(c, d, 32, 80, 1856, 532);
     }
 
     private void head(Canvas c, Draw d, float x, float y, float w, float h, String title, String key, RectF sw) {
@@ -47,7 +46,7 @@ final class AutoClimatePage extends Page {
     }
 
     // ------------------------------------------------------------------ arrive cool
-    private void cool(Canvas c, Draw d, float x, float y, float w, float h) {
+    void cool(Canvas c, Draw d, float x, float y, float w, float h) {
         head(c, d, x, y, w, h, "ARRIVE COOL", ClimateAuto.K_COOL, coolSw);
         boolean on = ClimateAuto.on(car.prefs, ClimateAuto.K_COOL);
         // the cabin at this start, estimated from the last park (2026-12-19); the outside air before there's one
@@ -74,7 +73,7 @@ final class AutoClimatePage extends Page {
         float ry = y + 206;
         row(c, d, x, ry, w, "Tunnels", "GPS lost while driving over " + Math.round(ClimateAuto.TUNNEL_KMH) + " km/h, plus your saved spots", ClimateAuto.K_TUNNEL, tunnelSw);
         d.line(c, x + 24, ry + 40, x + w - 24, ry + 40, Pal.EDGE, 1);
-        row(c, d, x, ry + 84, w, "Dust roads", "while Road watch reads gravel; fresh air after a minute of tar", ClimateAuto.K_DUST, dustSw);
+        row(c, d, x, ry + 84, w, "Dust roads", "while the road reads as gravel; fresh air after a minute of tar", ClimateAuto.K_DUST, dustSw);
         d.line(c, x + 24, ry + 124, x + w - 24, ry + 124, Pal.EDGE, 1);
         int n = ClimateAuto.spots(car.prefs).size();
         d.text(c, x + 24, ry + 170, "Saved spots", 19, Pal.TEXT, Draw.MED, Draw.L);
@@ -94,25 +93,15 @@ final class AutoClimatePage extends Page {
     }
 
     // ------------------------------------------------------------------ sunshade
-    private void shade(Canvas c, Draw d, float x, float y, float w, float h) {
+    void shade(Canvas c, Draw d, float x, float y, float w, float h) {
         head(c, d, x, y, w, h, "SUNSHADE", ClimateAuto.K_SHADE, shadeSw);
         boolean on = ClimateAuto.on(car.prefs, ClimateAuto.K_SHADE);
         double el = ClimateAuto.sunNow(car, System.currentTimeMillis());
-        // the sun's height on a quarter arc: horizon on the left, overhead at the top
-        float cx = x + 60, cy = y + 230, R = 130;
-        d.arc(c, cx, cy, R, 0, 90, Pal.TRACK, 6);
-        d.line(c, cx, cy, cx + R + 20, cy, Pal.EDGE, 2);
-        float lim = (float) (90 - ClimateAuto.SHADE_SUN_DEG);
-        d.arc(c, cx, cy, R, 0, lim, Pal.AMB_LO, 6);
-        if (!Double.isNaN(el) && el > -5) {
-            float a = (float) (90 - Math.max(0, Math.min(90, el)));   // 0 = overhead (up), 90 = horizon (right)
-            d.circle(c, Draw.px(cx, R, a), Draw.py(cy, R, a), 14, el >= ClimateAuto.SHADE_SUN_DEG ? Pal.AMB : Pal.WARN);
-        }
-        d.text(c, x + w - 24, y + 150, Double.isNaN(el) ? Draw.DASH : Math.round(el) + "°", 64, Double.isNaN(el) ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.R);
-        d.text(c, x + w - 24, y + 180, Double.isNaN(el) ? "needs a GPS fix" : el < 0 ? "sun below the horizon" : "sun height now", 15, Pal.SILVER, Draw.MED, Draw.R);
-        d.wrap(c, x + 24, y + 290, w - 48, "Closes the sunshade once a drive when the sun is over " + Math.round(ClimateAuto.SHADE_SUN_DEG)
+        d.text(c, x + 24, y + 130, Double.isNaN(el) ? Draw.DASH : Math.round(el) + "°", 64, Double.isNaN(el) ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.L);
+        d.text(c, x + 24, y + 160, Double.isNaN(el) ? "needs a GPS fix" : el < 0 ? "sun is down" : "sun height now", 15, Pal.SILVER, Draw.MED, Draw.L);
+        d.wrap(c, x + 220, y + 92, w - 244, "Closes the sunshade once a drive when the sun is over " + Math.round(ClimateAuto.SHADE_SUN_DEG)
                 + "° and it's " + Math.round(ClimateAuto.SHADE_C) + " °C or more outside. Open it again and it stays open."
-                + (car.shadeFitted ? "" : " This car reports no sunshade."), 16, Pal.TEXT, Draw.MED, 23);
+                + (car.shadeFitted ? "" : " This car reports no sunshade."), 17, Pal.TEXT, Draw.MED, 25);
         last(c, d, x, y, w, h, on ? ClimateAuto.lastShade : "Off", "Not needed yet this drive.");
     }
 

@@ -8,7 +8,7 @@ import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.util.Collections;
 
-/** Vehicle › "Extras" (LHD build, 2026-12-26): USB port, Wi-Fi, software password, song on the driver's screen, windows. */
+/** Song on the driver's screen and the screen test (Extra features). USB, Wi-Fi and adb show on Connections, the windows on Automations. */
 final class ExtrasPage extends Page {
     private final Car car;
     private final Launcher launcher;
@@ -46,7 +46,7 @@ final class ExtrasPage extends Page {
     }
 
     /** The USB mode and the head unit's Wi-Fi address, read off the drawing thread. */
-    private void read() {
+    void read() {
         if (reading || System.currentTimeMillis() - readAt < 3000) return;
         reading = true;
         new Thread(new Runnable() { public void run() {
@@ -68,11 +68,8 @@ final class ExtrasPage extends Page {
 
     @Override void draw(Canvas c, Draw d, Car car) {
         read();
-        usb(c, d, 32, 80, 608, 320);
-        links(c, d, 32, 420, 608, 192);
-        song(c, d, 656, 80, 608, 532);
-        windows(c, d, 1280, 80, 608, 256);
-        screens(c, d, 1280, 356, 608, 256);
+        song(c, d, 32, 80, 920, 532);
+        screens(c, d, 968, 80, 920, 256);
     }
 
     private String note(String prefix) {
@@ -83,7 +80,7 @@ final class ExtrasPage extends Page {
         d.textFit(c, x, y, s, 17, w, lit ? Pal.AMB2 : Pal.SILVER, Draw.MED, Draw.L);
     }
 
-    private void usb(Canvas c, Draw d, float x, float y, float w, float h) {
+    void usb(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "USB PORT AND WIRELESS ADB", null, 0);
         float bw = (w - 48 - 24) / 3;
         for (int i = 0; i < 3; i++)
@@ -100,7 +97,7 @@ final class ExtrasPage extends Page {
         line(c, d, x + 24, y + 306, w - 48, AdbTimer.line(car.prefs, android.os.SystemClock.elapsedRealtime()), AdbTimer.on);
     }
 
-    private void links(Canvas c, Draw d, float x, float y, float w, float h) {
+    void links(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "WI-FI AND SOFTWARE PASSWORD", null, 0);
         float wifiW = 104, bw = (w - 48 - 24 - wifiW) / 2;
         TrailPage.flatButton(c, d, x + 24, y + 60, wifiW, 64, "Wi-Fi", false, wifiBtn);
@@ -126,7 +123,7 @@ final class ExtrasPage extends Page {
         line(c, d, x + 24, y + 488, w - 48, n != null ? n : "Parked, for 10 s. Nothing shows? Try another \"Shown as\".", n != null);
     }
 
-    private void windows(Canvas c, Draw d, float x, float y, float w, float h) {
+    void windows(Canvas c, Draw d, float x, float y, float w, float h) {
         android.content.SharedPreferences p = car.prefs;
         d.card(c, x, y, w, h, "CLOSE THE WINDOWS WITH SPEED", null, 0);
         d.text(c, x + 24, y + 98, "Close by themselves", 22, Pal.TEXT, Draw.MED, Draw.L);

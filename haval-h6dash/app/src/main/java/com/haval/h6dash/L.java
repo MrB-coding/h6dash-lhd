@@ -5,7 +5,7 @@ import android.util.Log;
 
 /**
  * H6 Dash's log (driver, 2026-12-19: "no logging unless requested"). Silent unless Diagnostic logging is
- * switched on (Vehicle › Test), so the head unit's log and storage stay quiet in normal use. The per-second
+ * switched on (Extra features › Test), so the head unit's log and storage stay quiet in normal use. The per-second
  * drive file follows the same switch. Real errors (Log.e) are always kept.
  */
 final class L {

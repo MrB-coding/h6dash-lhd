@@ -28,7 +28,7 @@ running natively on the car's own 1920 × 720 screen.
 - [Support the project](#support-the-project)
 - [What it is](#what-it-is)
 - [Tour](#tour)
-  - [Home](#home) · [Drive](#drive) · [Off-road](#off-road) · [Comfort](#comfort) · [Trips](#trips) · [Vehicle](#vehicle)
+  - [Home](#home) · [Drive](#drive) · [Comfort](#comfort) · [Car](#car) · [Extra features](#extra-features)
 - [Day and night](#day-and-night)
 - [Automations](#automations)
 - [Designed for the car](#designed-for-the-car)
@@ -72,7 +72,7 @@ confirmed on screen.
 
 | | |
 |---|---|
-| **Pages** | 20 pages in 6 sections, plus a header with quick climate, fan, volume and now playing |
+| **Pages** | 13 pages in 4 sections (14 with an OBD plug), an Extra features page for the rarely used things, plus a header with quick climate, fan, volume and now playing |
 | **Reads** | Android car properties, Aptiv vendor functions, GPS, the motion sensor, and an optional Bluetooth OBD dongle |
 | **Writes** | Only through one allow-list (`Controls.java`); a build test fails if a write appears anywhere else |
 | **Runs** | Opens itself at start; a background service keeps the logbook, automations and watches going |
@@ -89,65 +89,47 @@ All screenshots are rendered by the off-car tests with demo data, at the screen'
 <img src="haval-h6dash/docs/screenshots/home.png" alt="Home" width="100%">
 
 Day-to-day at a glance: speed and gear, fuel and range, windows and sunroof (with **Close all**,
-which needs a second tap within 5 seconds), now playing, an **alerts** card (potholes ahead, warnings,
+which needs a second tap within 5 seconds), now playing, an **alerts** card (warnings,
 windows closing by themselves, and each automation at work with its time left), and **quick climate**: a
 temperature slider that sets both sides at once, a fan slider, and Auto, Recirculate, and air to the
 head or to head and feet. Tap a card to open its page. The driver's side is on the left, as in the car.
 
 ### Drive
 
-| Overview | Performance |
+| Overview | Trips |
 |---|---|
-| <img src="haval-h6dash/docs/screenshots/drive.png" alt="Drive"> | <img src="haval-h6dash/docs/screenshots/perf.png" alt="Performance"> |
+| <img src="haval-h6dash/docs/screenshots/drive.png" alt="Drive"> | <img src="haval-h6dash/docs/screenshots/trips.png" alt="Trips"> |
 
 **Overview:** speed dial with gear, rpm and boost; temperatures (coolant, oil, gearbox, intake);
 fuel and range; the 12 V battery; tyres with pressure and temperature; and the driveline: which
 axle is engaged and whether a wheel is spinning. The drive-mode chip opens drive mode, steering
-and auto stop-start.
+and auto stop-start. The header says so when you drive off with a seat belt not fastened.
 
-**Performance:** pedals (brake, accelerator, torque), engine load, throttle, airflow and live
-fuel economy; a G-meter; peaks since the last reset; and **acceleration timers** for 0–60 and
-0–100 km/h from a standstill and 80–120 km/h rolling, timed from the car's own speed.
+**Trips:** three trip meters (this drive, this tank, and Trip A), and next to them every drive from
+engine on to engine off, with distance, time, economy, cost and top speed; weekly, monthly and 30-day
+totals; and **CSV export**. Drives are recorded even when H6 Dash's screen is closed.
 
-<img src="haval-h6dash/docs/screenshots/road-watch.png" alt="Road watch" width="100%">
-
-**Seat belts:** the header says so when you drive off with one not fastened.
-
-**Road watch:** a **pothole memory**. A sharp jolt on an otherwise smooth road makes Home ask
-what it was: **Speed bump** or **Pothole**. The answer saves its place and direction, and the next time you drive
-towards it H6 Dash warns you about 250 m before; speed bumps only above 30 km/h. No answer in 20 seconds and
-nothing is saved. Dodged one? Tap the
-alerts card to add it yourself. The Road watch
-page lists the saved ones, nearest first, each with its own **Remove** (and Undo); on the map, tap one to remove it. Hard brakes and big jolts are kept as snapshots: 30 seconds before and 10 after.
-
-### Off-road
-
-| Trail | Air and track |
+| Fuel | Off-road |
 |---|---|
-| <img src="haval-h6dash/docs/screenshots/trail.png" alt="Trail"> | <img src="haval-h6dash/docs/screenshots/air-down.png" alt="Air and track"> |
+| <img src="haval-h6dash/docs/screenshots/fuel.png" alt="Fuel"> | <img src="haval-h6dash/docs/screenshots/trail.png" alt="Off-road"> |
 
-**Trail:** an air-down helper with target pressures for road, gravel, sand and rocks, and how much
+**Fuel:** range left from your own consumption, the cost of a fill, fuel costs by week and month,
+and a **fill-up log**. It learns the tank's own sensors, so the litres get tenths and a jumping gauge isn't
+taken for a fill-up. When the fuel goes up while you're standing, the Drive button **flashes**;
+press it to enter the pump slip (litres and price). Readings in the first two minutes after a start
+are ignored, so a settling gauge never counts as a fill-up.
+
+**Off-road:** an air-down helper with target pressures for road, gravel, sand and rocks, and how much
 to let out of each tyre; the driveline and terrain mode; altitude, barometer, heading and steering
-angle; pitch and roll with a tilt alarm; daylight left, worked out on the car with no internet; and
-the 360 module's **side cameras** shown inside the page. **Try wider side views** (parked only)
-opens the car's own 360 screen and goes through every left and right view the car has a name for, to see
-whether one shows more.
+angle; pitch and roll, with a tilt alarm you can switch on; the 360 module's **side cameras** shown inside
+the page; and a **GPS track recorder** that writes GPX files (they open in Google Earth, Gaia or OsmAnd)
+and shows **the way back**.
 
-**Air and track:** the tilt alarm's limits; a **GPS track recorder** that writes GPX files
-(they open in Google Earth, Gaia or OsmAnd) and shows **the way back**; and the slow-puncture watch.
+**Performance** (shows once an OBD plug has been connected): pedals (brake, accelerator, torque), engine load,
+throttle, airflow and live fuel economy; a G-meter; peaks since the last reset; and **acceleration timers** for
+0–60 and 0–100 km/h from a standstill and 80–120 km/h rolling, timed from the car's own speed.
 
-<img src="haval-h6dash/docs/screenshots/trail-log.png" alt="Trail log" width="100%">
-
-**Trail log:** each off-road run with distance, climb and descent, highest and lowest point,
-steepest pitch and roll, and wheel-spin moments; daylight left; an arrow and distance **back to the
-tar**; and a surface reading. After 20 seconds of rough road, or wheels slipping in Normal, Eco or
-Sport, it suggests switching to Off-road.
-
-**Guide:** turn arrows on the instrument cluster and the head-up display, with no phone or signal needed.
-**Follow** a track you recorded, or drive it **backwards**; **Way out** leads back along the track you're
-recording now; and **saved places** (gate, camp, bump, turn-off) count down as you come up to them again.
-Leave the switch for potholes and places off while CarPlay gives directions: both use the same spot. *The
-arrows are confirmed on the 2021 H6 2.0T; following a track is new in 1.16 and not driven yet.*
+<img src="haval-h6dash/docs/screenshots/perf.png" alt="Performance" width="100%">
 
 ### Comfort
 
@@ -164,12 +146,7 @@ something.
 **sunshade**; ambient light, the phone charger, the doors, and the **power tailgate** (two taps, standing
 still in P; it learns which of the car's two commands opens it, starting from closed).
 
-| Auto climate | Sound |
-|---|---|
-| <img src="haval-h6dash/docs/screenshots/auto-climate.png" alt="Auto climate"> | <img src="haval-h6dash/docs/screenshots/sound.png" alt="Sound"> |
-
-**Auto climate:** arrive cool, recirculation in tunnels and on dusty roads, and the sunshade; see
-[Automations](#automations).
+<img src="haval-h6dash/docs/screenshots/sound.png" alt="Sound" width="100%">
 
 **Sound** tunes the car's own amplifier, so it works on every source, the radio included:
 
@@ -180,71 +157,58 @@ still in P; it learns which of the car's two commands opens it, starting from cl
 - **Position:** drag the sound around a picture of the cabin (balance and fade), and sound that follows
   the drive: quieter in reverse, louder with a window open, and the Motorway preset at speed. Each is off
   until you switch it on.
-- **App effects:** Android's own 5-band equaliser and loudness, for CarPlay, Bluetooth and USB.
+- **App effects:** Android's own 5-band equaliser and loudness, for CarPlay, Bluetooth and USB. Off until you
+  switch on Second equaliser in Extra features.
 
 The head unit forgets amplifier tuning when it restarts, so H6 Dash puts yours back at every start. Every
 value stays inside the limits of the factory's own sound screen, and switching the tuning off sends the
 factory values back.
 
-### Trips
+### Car
 
-| Trips | Fuel |
+| Health | Automations |
 |---|---|
-| <img src="haval-h6dash/docs/screenshots/trips.png" alt="Trips"> | <img src="haval-h6dash/docs/screenshots/fuel.png" alt="Fuel"> |
-
-**Trips:** three trip meters (this drive, this tank, and Trip A), each with distance, economy, fuel
-used, average speed and time.
-
-**Fuel:** range left from your own consumption, the cost of a fill, fuel costs by week and month,
-and a **fill-up log**. It learns the tank's own sensors, so the litres get tenths and a jumping gauge isn't
-taken for a fill-up. When the fuel goes up while you're standing, the Trips button **flashes**;
-press it to enter the pump slip (litres and price). Readings in the first two minutes after a start
-are ignored, so a settling gauge never counts as a fill-up.
-
-<img src="haval-h6dash/docs/screenshots/logbook.png" alt="Logbook" width="100%">
-
-**Logbook:** every drive, from engine on to engine off, with distance, time, economy, cost and top
-speed, tagged Business or Private (tap to change); weekly, monthly and 30-day totals; and **CSV
-export**. Drives are recorded even when H6 Dash's screen is closed.
-
-### Vehicle
-
-| Settings | Health |
-|---|---|
-| <img src="haval-h6dash/docs/screenshots/settings.png" alt="Settings"> | <img src="haval-h6dash/docs/screenshots/health.png" alt="Health"> |
-
-**Settings:** the head unit and cluster **theme**, all five of GWM's designs (the car's own menu offers two), put back after
-each restart; Android Auto and wireless CarPlay; the automation
-switches; drive mode, steering, auto stop-start, stability control and Expert mode; **Reset all
-trips** (which also clears the logbook, after keeping a backup); **Send logs**; **Updates**; and
-**Open H6 Dash at start**.
+| <img src="haval-h6dash/docs/screenshots/health.png" alt="Health"> | <img src="haval-h6dash/docs/screenshots/automations.png" alt="Automations"> |
 
 **Health:** the 12 V battery from the car's own battery sensor (voltage, health, charge, and lows
-with the engine off), engine warm-up from oil and coolant, short-trip count, and an **engine health
-check** from the OBD dongle that explains each reading in plain words.
+with the engine off), the car's service countdown, short-trip count, the four tyres, and the
+**slow-puncture watch**, which learns how your tyres behave and warns when one falls behind the other
+three. With an OBD plug there's also an **engine check** that explains each reading in plain words.
 
-| Service | Car settings |
+**Automations:** everything the car does by itself, on one page; see [Automations](#automations).
+
+| Settings | Connections |
 |---|---|
-| <img src="haval-h6dash/docs/screenshots/service.png" alt="Service"> | <img src="haval-h6dash/docs/screenshots/car-settings.png" alt="Car settings"> |
+| <img src="haval-h6dash/docs/screenshots/settings.png" alt="Settings"> | <img src="haval-h6dash/docs/screenshots/connections.png" alt="Connections"> |
 
-**Service:** the car's service countdown, the four tyres, and the **slow-puncture watch**, which
-learns how your tyres behave and warns when one falls behind the other three.
+**Settings:** the head unit and cluster **theme**, all five of GWM's designs (the car's own menu offers two), put
+back after each restart; the day or night look; drive mode, steering, auto stop-start, stability control and
+Expert mode; the switch that lets the buttons change the car; **Updates**; **Send logs**; and **Reset all
+trips** (which also clears the list of drives, after keeping a backup).
 
-**Car settings:** around 90 of the car's own settings read live and grouped like its settings app
-(off-road and diff locks, Expert mode, driving, lights, comfort), each with a shortcut into the car's
-own screen.
+**Connections:** the USB port and wireless adb (off by itself when unused), Wi-Fi, the software password, Android
+Auto and wireless CarPlay, GPS from your phone, the OBD plug, and map and speed limit updates.
 
-| All data | Test |
+### Extra features
+
+<img src="haval-h6dash/docs/screenshots/extra-features.png" alt="Extra features" width="100%">
+
+Things you may never need, on one page under **Car**. Those with a switch are off until you turn them on, and
+what they saved stays when you turn them off again.
+
+| Feature | What it does |
 |---|---|
-| <img src="haval-h6dash/docs/screenshots/all-data.png" alt="All data"> | <img src="haval-h6dash/docs/screenshots/test.png" alt="Test"> |
-
-**All data:** every signal the car offers (127 on this H6), searchable, with **Mark values** and
-**Changed only** to find which signal moves when you do something; gauges you can assign; the OBD
-dongle; and **Save report**.
-
-**Test:** every car function the head unit's library knows, with its value's name, plus
-**Diagnostic logging** (off by default) and **Record all signals**, which is how new signals are
-decoded.
+| **Pothole and bump warnings** | A sharp jolt on a smooth road makes Home ask what it was: **Speed bump** or **Pothole**. The answer saves its place and direction, and H6 Dash warns you about 250 m before it the next time (speed bumps only above 30 km/h). The Road watch page lists the saved ones, each with **Remove** and Undo. |
+| **Recirculate by itself** | In tunnels, on dusty roads and at spots you've saved. |
+| **Jolt and hard brake records** | Keeps 30 seconds before and 10 after. |
+| **Trail log** | Each off-road run with distance, climb and descent, steepest pitch and roll, and wheel-spin moments; daylight left; and the way **back to the tar**. |
+| **Follow an old track** | Turn arrows on the instrument cluster and the head-up display along a track you recorded, either way round, with no phone or signal needed. *The arrows are confirmed on the 2021 H6 2.0T; following a track is not driven yet.* |
+| **Business / Private tags** | Tags for each drive in Trips and in the CSV file. |
+| **Second equaliser** | Android's own, for CarPlay, Bluetooth and USB. |
+| **Song on the driver's screen**, **Driver's screen test** | Shows the song on the instrument cluster; tries its spare picture outputs. |
+| **Wider side views** | Adds a button on Off-road (parked only) that goes through every side view the car's 360 screen has a name for. |
+| **All data** | Every signal the car offers (127 on this H6), searchable, with **Mark values** and **Changed only** to find which one moves when you do something. |
+| **Car settings list**, **Test** | Around 90 of the car's own settings, read live; every car function the head unit's library knows, with **Diagnostic logging** and **Record all signals**. |
 
 ---
 
@@ -274,10 +238,11 @@ change the climate start switched off.
 | **Arrive cool** | After a hot park, A/C on, 16 °C and fan 6 for 1–5 minutes, then your own temperature (each side's, with dual zone), fan or AUTO come back. The time depends on how hot the cabin got, worked out from the outside temperature, how long you were parked, and the sun. Only after you've actually been away (doors locked, or parked 15 minutes or more), never on a quick restart. |
 | **Hot-day air dump** | Above 30 °C after a hot park, the sunroof tilts for a minute to let the heat out, then closes. |
 | **Sunshade** | Closes the sunshade once a drive when the sun is over 50° and it's 28 °C or more outside; open it again and it stays open. |
-| **Recirculate by itself** | In tunnels, on dusty gravel roads, and at spots you've saved (a smoky stretch, a dump, a factory), then fresh air again after. |
+| **Recirculate by itself** (in Extra features) | In tunnels, on dusty gravel roads, and at spots you've saved (a smoky stretch, a dump, a factory), then fresh air again after. |
 | **Drive mode at start** | Off, Normal or Eco: set once the engine has started, while standing still, and set again if the car puts its own mode back. |
 | **Automatic seat heating** | When the air outside is below a temperature you choose: starts at 3, then steps down 2, 1, off. |
 | **Close all when leaving** | Switch the engine off with a window, the sunroof or the sunshade open, and they close 3 seconds later. |
+| **Close the windows with speed** | Above a speed you choose, once each time; open one again and it stays open. |
 | **Open H6 Dash at start** | H6 Dash opens on Home a few seconds after the head unit starts. |
 
 The last park (when, how hot outside, what was set) is kept in a file on the head unit, so the
@@ -422,7 +387,7 @@ only ever controlled one car, so things will be missing or wrong until they're m
 2. Install it following the guide above (I can help with the steps).
 3. Run it in demo mode first (`--ez demo true`) to see the layout, then with the car.
 4. Send back what's missing or wrong. H6 Dash can package its own diagnostics from the car with
-   **no laptop** (Vehicle › Settings › Send logs — see [below](#updates-and-logs-without-a-laptop)); that log
+   **no laptop** (Car › Settings › Send logs — see [below](#updates-and-logs-without-a-laptop)); that log
    is usually enough to map a new unit's values. **Don't attach it to the issue** — it holds your
    trips and possibly your VIN. Say in the issue that you have one and we'll agree on a private way to send it.
 
@@ -433,7 +398,7 @@ cars, and any 2022+ firmware. If you're keen, [say hi](https://github.com/Myburg
 
 ## Updates and logs without a laptop
 
-**Send logs** (Vehicle › Settings): the head unit opens a small page on your phone's hotspot for
+**Send logs** (Car › Settings): the head unit opens a small page on your phone's hotspot for
 15 minutes. Open the address it shows on your phone, enter the 4-digit code, and download a zip
 of the logbook, tracks, settings and log. Ten wrong codes close it.
 
@@ -441,7 +406,7 @@ of the logbook, tracks, settings and log. Ten wrong codes close it.
 > That zip shows **where your car has been** (home included) and can contain your **VIN**. Never attach
 > it to a GitHub issue or post it: issues here are public.
 
-**Updates** (Vehicle › Settings): checks the left-hand-drive releases
+**Updates** (Car › Settings): checks the left-hand-drive releases
 (`MrB-coding/h6dash-lhd` on GitHub, not the author's right-hand-drive ones) for a newer
 `h6dash-<version>` build, then installs it while parked. Before installing, it checks that the
 release is a newer H6 Dash signed with the same key.

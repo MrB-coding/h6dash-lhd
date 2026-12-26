@@ -7,7 +7,7 @@ import android.os.SystemClock;
 
 /**
  * Wireless adb never stays on unused (owner's ask, 2026-12-27): it has no password. However it came on (the switch in
- * Vehicle › Extras, after a restart, the TCP/IP button, a laptop), it goes off once nothing has used it for the chosen time.
+ * Car › Connections, after a restart, the TCP/IP button, a laptop), it goes off once nothing has used it for the chosen time.
  * There is no "never". A laptop that is only connected doesn't count as use; commands, files and installs do.
  * Runs on its own thread for as long as H6 Dash's process lives, so also with the screen closed and the engine off.
  * Going off is adbd's own "adb usb" order, over the local connection: nothing is sent to the car, so it works while driving.

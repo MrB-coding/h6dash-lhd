@@ -69,7 +69,7 @@ final class QuickPanel extends View {
         boolean minus = hudMinus.contains(x, y), plus = hudPlus.contains(x, y);
         if (minus || plus) {
             Integer b = car.hudBright;
-            if (!car.controls.enabled()) H6Dialog.toast(getContext(), "Controls are switched off on Vehicle › Test", false);
+            if (!car.controls.enabled()) H6Dialog.toast(getContext(), "Controls are switched off on Car › Settings", false);
             else if (b != null) {
                 int next = Math.max(Car.HUD_BRIGHT_MIN, Math.min(Car.HUD_BRIGHT_MAX, b + (plus ? 1 : -1)));
                 if (next != b) { car.hudBright = next; car.controls.setting("HUD brightness " + next, Car.F_HUD_BRIGHT, next); }

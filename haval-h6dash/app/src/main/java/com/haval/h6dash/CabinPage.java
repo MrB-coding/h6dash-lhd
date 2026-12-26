@@ -193,7 +193,7 @@ final class CabinPage extends Page {
         for (RectF r : swatch) r.setEmpty();
         for (int i = 0; i < 4; i++) { winOpen[i].setEmpty(); winClose[i].setEmpty(); }
         allOpen.setEmpty(); allClose.setEmpty();
-        if (!ctl) d.textFit(c, x + w / 2, BOT - 14, "Controls are switched off on Vehicle › Test", 16, w - 40, Pal.DIM, Draw.MED, Draw.C);
+        if (!ctl) d.textFit(c, x + w / 2, BOT - 14, "Controls are switched off on Car › Settings", 16, w - 40, Pal.DIM, Draw.MED, Draw.C);
         ctlBtn.setEmpty();   // no Controls on/off button any more (Data > Test bench still has the switch)
     }
 

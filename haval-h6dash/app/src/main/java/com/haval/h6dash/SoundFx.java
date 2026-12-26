@@ -34,8 +34,8 @@ final class SoundFx {
     static volatile int bandCount = BANDS;
     static volatile int[] centreHz = {60, 230, 910, 3600, 14000};
 
-    static boolean eqOn(SharedPreferences p) { return p.getBoolean(K_EQ_ON, false); }
-    static boolean loudOn(SharedPreferences p) { return p.getBoolean(K_LOUD, false); }
+    static boolean eqOn(SharedPreferences p) { return Features.on(p, Features.K_APP_EQ) && p.getBoolean(K_EQ_ON, false); }
+    static boolean loudOn(SharedPreferences p) { return Features.on(p, Features.K_APP_EQ) && p.getBoolean(K_LOUD, false); }
     static int loudLevel(SharedPreferences p) { return Math.max(0, Math.min(2, p.getInt(K_LOUD_LVL, 1))); }
     static int preset(SharedPreferences p) { return p.getInt(K_PRESET, 0); }   // -1: set by hand
 

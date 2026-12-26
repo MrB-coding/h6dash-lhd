@@ -36,41 +36,34 @@ final class DashView extends View {
     /** Sections: rail label, then the page names in it (first is the default sub-tab). */
     static final String[][] SECTIONS = {
             {"Home", "Home"},                                  // day-to-day at a glance (2026-12-19), nearest the driver
-            {"Drive", "Drive", "Perf", "Road"},
-            {"Off-road", "Trail", "Off-road", "Run", "Guide"},
-            {"Comfort", "Climate", "Cabin", "Auto climate", "Sound"},
-            {"Trips", "Trip", "Fuel", "Log"},
-            {"Vehicle", "Settings", "Extras", "Map", "Health", "Service", "Vehicle", "All data", "Test"},   // Data moved in here (2026-12-19)
+            {"Drive", "Drive", "Trip", "Fuel", "Trail", "Perf"},
+            {"Comfort", "Climate", "Cabin", "Sound"},
+            {"Car", "Health", "Automations", "Settings", "Connections", "Features"},
+    };
+    /** Pages without a sub-tab of their own, and the page they open from (the new layout, 2026-12-27). */
+    static final String[][] DETAILS = {
+            {"Features", "Vehicle", "All data", "Off-road", "Test", "Run", "Road", "Auto climate", "Guide", "Extras"},
+            {"Connections", "Map"},
     };
     /** A section whose button flashes for attention (a fill-up to confirm), -1 none. */
     int flashSection = -1;
     static int sectionIndex(String label) { for (int k = 0; k < SECTIONS.length; k++) if (SECTIONS[k][0].equals(label)) return k; return -1; }
-    /** Rail icon per section: house, gauge, mountain, thermometer, route, car. */
-    static final int[] ICONS = {6, 0, 1, 2, 3, 4};
+    /** Rail icon per section: house, gauge, thermometer, car. */
+    static final int[] ICONS = {6, 0, 2, 4};
     /** Sub-tab label for a page name. */
     static String subLabel(String page) {
         switch (page) {
             case "Drive": return "Overview";
             case "Perf": return "Performance";
-            case "Off-road": return "Air & track";
-            case "Run": return "Trail log";
-            case "Road": return "Road watch";
+            case "Trail": return "Off-road";
             case "Trip": return "Trips";
-            case "Log": return "Logbook";
-            case "Settings": return "Settings";
-            case "Vehicle": return "Car";
-            case "Health": return "Health";
-            case "Fuel": return "Fuel";
-            case "Service": return "Service";
-            case "Auto climate": return "Auto climate";
-            case "Test": return "Test";
-            case "All data": return "Data";
+            case "Features": return "Extra features";
             default: return page;
         }
     }
     static final float RAIL_Y0 = 84, RAIL_STEP = 100;
 
-    private final Car car;
+    final Car car;
     private final List<Page> pages;
     private final Host host;
     private final Draw d = new Draw();
@@ -86,7 +79,10 @@ final class DashView extends View {
     /** Page indices per section, and the sub-tab last open in each. */
     private final int[][] secPages = new int[SECTIONS.length][];
     private final int[] secLast = new int[SECTIONS.length];
-    private final RectF[] subRects = SettingsPage.rects(8);   // Vehicle has seven sub-tabs since Extras
+    /** For a page opened from another one (Extra features, Connections): that page, else -1. */
+    private final int[] parent;
+    private final RectF backR = new RectF();
+    private final RectF[] subRects = SettingsPage.rects(8);
     private final int[] subPage = new int[8];
     private final Path icon = new Path();
 
@@ -104,6 +100,12 @@ final class DashView extends View {
             secPages[k] = java.util.Arrays.copyOf(ix, n);
             secLast[k] = n > 0 ? ix[0] : -1;
         }
+        parent = new int[pages.size()];
+        java.util.Arrays.fill(parent, -1);
+        for (String[] g : DETAILS) for (int m = 1; m < g.length; m++) {
+            int at = indexOf(g[m]);
+            if (at >= 0) parent[at] = indexOf(g[0]);
+        }
     }
 
     private int indexOf(String name) {
@@ -111,8 +113,16 @@ final class DashView extends View {
         return -1;
     }
 
+    /** The page a detail page opens from, or the page itself. */
+    int tabOf(int page) { return page >= 0 && page < parent.length && parent[page] >= 0 ? parent[page] : page; }
+    /** Performance has nothing to show without the OBD plug: its sub-tab comes once the plug has worked. */
+    private boolean visible(int page) {
+        return !"Perf".equals(pages.get(page).name) || page == current || car.demo || car.prefs.getBoolean(Obd.K_SEEN, false);
+    }
+
     /** The section a page is in (-1: none). */
     int sectionOf(int page) {
+        page = tabOf(page);
         for (int k = 0; k < secPages.length; k++) for (int p : secPages[k]) if (p == page) return k;
         return -1;
     }
@@ -128,18 +138,19 @@ final class DashView extends View {
     void setCurrent(int i) {
         if (i != current && current >= 0 && Draw.animate) {
             int k0 = sectionOf(current), k1 = sectionOf(i);
-            slideDir = k0 != k1 ? (k1 > k0 ? 1 : -1) : (indexIn(k1, i) > indexIn(k0, current) ? 1 : -1);
+            slideDir = tabOf(i) == tabOf(current) ? (tabOf(i) == i ? -1 : 1) : k0 != k1 ? (k1 > k0 ? 1 : -1) : (indexIn(k1, i) > indexIn(k0, current) ? 1 : -1);
             slideAt = System.currentTimeMillis();
         }
         current = i;
         int k = sectionOf(i);
-        if (k >= 0) secLast[k] = i;
+        if (k >= 0) secLast[k] = tabOf(i);
         invalidate();
     }
     float scale() { return s; }
 
     private int indexIn(int k, int page) {
         if (k < 0) return 0;
+        page = tabOf(page);
         for (int m = 0; m < secPages[k].length; m++) if (secPages[k][m] == page) return m;
         return 0;
     }
@@ -287,17 +298,30 @@ final class DashView extends View {
         // no section name up here (the bottom bar shows which section is open; removed by request 2026-12-17)
         float bannerEnd = r;
         for (RectF f : subRects) f.setEmpty();
+        backR.setEmpty();
         if (k >= 0 && secPages[k].length > 1) {
             for (int m = secPages[k].length - 1; m >= 0; m--) {
                 int pi = secPages[k][m];
+                if (!visible(pi)) continue;
                 String lab = subLabel(pages.get(pi).name);
                 float w = 40 + d.width(lab, 20, Draw.MED);
                 float bx = r - w;
-                boolean on = pi == current;
+                boolean on = pi == tabOf(current);
                 if (on) { d.rect(c, bx, 12, w, 52, 26, Pal.AMB_FILL); d.rectS(c, bx, 12, w, 52, 26, 0, Pal.AMB, 1.5f); }
                 d.text(c, bx + w / 2, 45, lab, 20, on ? Pal.TEXT : Pal.DIM, Draw.MED, Draw.C);
                 subRects[m].set(bx, 0, bx + w, Pal.HEAD);   // the whole header height: a 76 px target
                 subPage[m] = pi;
+                r = bx - 6;
+            }
+            // a page opened from Extra features or Connections: the way back to it
+            if (tabOf(current) != current) {
+                float w = 66 + d.width("Back", 20, Draw.MED), bx = r - 8 - w;
+                d.rect(c, bx, 12, w, 52, 26, Pal.CARD2);
+                d.rectS(c, bx, 12, w, 52, 26, 0, Pal.EDGE, 1);
+                d.line(c, bx + 30, 30, bx + 22, 38, Pal.TEXT, 2.5f);
+                d.line(c, bx + 22, 38, bx + 30, 46, Pal.TEXT, 2.5f);
+                d.text(c, bx + 42, 45, "Back", 20, Pal.TEXT, Draw.MED, Draw.L);
+                backR.set(bx, 0, bx + w, Pal.HEAD);
                 r = bx - 6;
             }
             bannerEnd = r;
@@ -454,7 +478,7 @@ final class DashView extends View {
         boolean vm = qvMinus.contains(x, y), vp = qvPlus.contains(x, y);
         if (!tm && !tp && !fm && !fp && !vm && !vp) return false;
         if (!car.controls.enabled()) {
-            H6Dialog.toast(getContext(), "Controls are switched off on Vehicle › Test", false);
+            H6Dialog.toast(getContext(), "Controls are switched off on Car › Settings", false);
             return true;
         }
         if (tm || tp) car.quick.stepTemp(tp); else if (vm || vp) car.quick.stepVolume(vp); else car.quick.stepFan(fp);
@@ -465,7 +489,7 @@ final class DashView extends View {
     // ------------------------------------------------------------------ rail
     /** The bottom bar, LHD build: HAVAL at the left end, then the sections from Home on. */
     static final float HAVAL_W = Pal.W - Pal.HAVAL_X;
-    static final float SLOT_W = Pal.HAVAL_X / 6f;
+    static final float SLOT_W = Pal.HAVAL_X / SECTIONS.length;
     static float slotX(int section) { return HAVAL_W + section * SLOT_W; }
 
     private void rail(Canvas c) {
@@ -655,6 +679,7 @@ final class DashView extends View {
             if (quickTap(x, y)) return;
             if (songR.contains(x, y)) { host.onSong(songR.left + 10, songR.right - 10); return; }   // the song card
             if (eqR.contains(x, y) && car.music != null) { car.music.playPause(); return; }      // play / pause
+            if (backR.contains(x, y)) { host.onTab(tabOf(current)); return; }
             if (appsR.contains(x, y)) { host.onApps(appsR.centerX()); return; }                  // the apps panel
             for (int m = 0; m < subRects.length; m++) if (subRects[m].contains(x, y)) { host.onTab(subPage[m]); return; }
             if (roadBanner && x >= 300 && x <= bannerX1) { RoadWatch.get(getContext()).alertTapped(car); invalidate(); return; }   // pothole / loose-surface banner

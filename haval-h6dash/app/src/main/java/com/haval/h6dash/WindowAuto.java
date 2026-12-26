@@ -3,7 +3,7 @@ package com.haval.h6dash;
 import android.content.SharedPreferences;
 
 /**
- * Close the windows above a set speed (owner's ask, 2026-12-26). Off until switched on in Vehicle › Extras. Closing only,
+ * Close the windows above a set speed (owner's ask, 2026-12-26). Off until switched on in Car › Automations. Closing only,
  * and once each time the speed is reached: a window opened after that stays as it is until the car has slowed down again.
  */
 final class WindowAuto {

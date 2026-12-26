@@ -117,7 +117,7 @@ public class InteractionTest {
 
     @After public void clear() { ShadowLog.clear(); }
 
-    private void exercise(boolean demo) throws Exception {
+    private void exercise(boolean demo, int from, int to) throws Exception {
         Intent i = new Intent().putExtra("demo", demo).putExtra("tab", 0);
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
         MainActivity a = ac.get();
@@ -126,18 +126,25 @@ public class InteractionTest {
         View dash = ((ViewGroup) ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
 
         for (int round = 0; round < 2; round++) {
-            for (int tab = 0; tab < 12; tab++) {   // Drive, Trip, Trail, Climate, Car settings, All data, Perf, Cabin, Off-road, Log, Test, Settings
+            for (int tab = from; tab < to; tab++) {   // every page, by its number in MainActivity
                 // switch with real taps: the section on the rail, then its sub-tab in the header
                 DashView dv = (DashView) dash;
+                if (dv.car.demo != demo) dv.car.setDemo(demo);   // All data has a button for it, which this test presses
                 float[] r = DashView.railItem(dv.sectionOf(tab));
                 tap(dash, r[0], r[1]);
                 idle(4);
                 layoutAndDraw(a);
-                float[] st = dv.subTab(tab);
+                boolean detail = dv.tabOf(tab) != tab;   // opened from Extra features or Connections
+                float[] st = dv.subTab(detail ? dv.tabOf(tab) : tab);
                 if (st != null) { tap(dash, st[0], st[1]); idle(4); layoutAndDraw(a); }
+                if (detail) {
+                    assertEquals("the page " + tab + " opens from", dv.tabOf(tab), a.currentTab());
+                    a.onTab(tab); idle(4); layoutAndDraw(a);
+                } else if (tab == 6 && !demo) { if (round == 0) assertNull("Performance waits for the OBD plug", st); a.onTab(tab); idle(4); layoutAndDraw(a); }
                 assertEquals("tab " + tab + " reached through the rail", tab, a.currentTab());
                 // tap a grid over the content area (canvas pages handle it; view pages ignore it)
-                for (float y = 100; y < Pal.CY1; y += 65) for (float x = 60; x < 1880; x += 120) tap(dash, x, y);   // content only: below it is the bottom bar
+                for (float y = 100; y < Pal.CY1; y += 65) for (float x = 60; x < 1880; x += 120) { if (a.currentTab() != tab) a.onTab(tab); tap(dash, x, y); }   // content only: below it is the bottom bar
+                if (a.currentTab() != tab) { a.onTab(tab); idle(4); layoutAndDraw(a); }   // a tap opened another page
                 if (tab == 5) exerciseList(a);
                 // press every clickable view on view pages, except ones that launch other apps
                 List<View> clicks = new ArrayList<View>();
@@ -166,8 +173,13 @@ public class InteractionTest {
         assertNoErrors();
     }
 
-    @Test public void demoNoCrash() throws Exception { exercise(true); }
-    @Test public void noCarNoCrash() throws Exception { exercise(false); }
+    // in parts, so they can run side by side
+    @Test public void demoNoCrash() throws Exception { exercise(true, 0, 8); }
+    @Test public void demoNoCrash2() throws Exception { exercise(true, 8, 16); }
+    @Test public void demoNoCrash3() throws Exception { exercise(true, 16, 24); }
+    @Test public void noCarNoCrash() throws Exception { exercise(false, 0, 8); }
+    @Test public void noCarNoCrash2() throws Exception { exercise(false, 8, 16); }
+    @Test public void noCarNoCrash3() throws Exception { exercise(false, 16, 24); }
 
     @Test public void wordmarkOpensCarHome() throws Exception {
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("demo", true)).setup();

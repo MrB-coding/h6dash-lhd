@@ -297,6 +297,8 @@ final class Logbook {
         return s;
     }
 
+    static String money(double v) { return Double.isNaN(v) ? "—" : String.format(Locale.US, "AED %.2f", v); }
+
     static long startOfWeek(long now) {
         Calendar c = Calendar.getInstance(); c.setTimeInMillis(now);
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);

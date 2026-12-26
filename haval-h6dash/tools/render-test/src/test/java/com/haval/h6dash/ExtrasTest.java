@@ -25,7 +25,7 @@ import java.util.List;
 
 import static org.junit.Assert.*;
 
-/** Vehicle › Extras: USB port, Wi-Fi, software password, song on the driver's screen, windows with speed. */
+/** Car › Connections and Extra features: USB port, Wi-Fi, software password, song on the driver's screen, windows with speed. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, qualifiers = "w1820dp-h720dp-land-mdpi", manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,7 +54,7 @@ public class ExtrasTest {
         SharedPreferences.Editor e = prefs().edit().clear().putBoolean("demo", false).putBoolean("controls.on", true).putInt(Auto.K_DEFAULTS, 1);
         for (String k : on) e.putBoolean(k, true);
         e.commit();
-        ac = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("demo", false).putExtra("tab", 21)).setup();
+        ac = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("demo", false).putExtra("tab", Car.TAB_CONNECTIONS)).setup();
         Car c = (Car) get(ac.get(), "car");
         waitFor(() -> !Double.isNaN(c.speedKmh) && c.winFitted && c.winPos[0] != null);
         return c;
@@ -68,8 +68,9 @@ public class ExtrasTest {
     private static void waitFor(Ok k) throws Exception {
         for (long end = System.currentTimeMillis() + 20000; !k.ok(); ) { assertTrue("timed out", System.currentTimeMillis() < end); pump(100); }
     }
-    @SuppressWarnings("unchecked") private ExtrasPage page() throws Exception { return (ExtrasPage) ((List<Page>) get(ac.get(), "pages")).get(21); }
-    private void press(Object rect) throws Exception { RectF r = (RectF) rect; assertFalse("drawn", r.isEmpty()); assertTrue(page().tap(r.centerX(), r.centerY())); }
+    @SuppressWarnings("unchecked") private ConnectionsPage tab() throws Exception { return (ConnectionsPage) ((List<Page>) get(ac.get(), "pages")).get(Car.TAB_CONNECTIONS); }
+    private ExtrasPage page() throws Exception { return (ExtrasPage) get(tab(), "extras"); }
+    private void press(Object rect) throws Exception { RectF r = (RectF) rect; assertFalse("drawn", r.isEmpty()); assertTrue(tab().tap(r.centerX(), r.centerY())); }
     private void draw(Car c) throws Exception {
         android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(1920, 720, android.graphics.Bitmap.Config.ARGB_8888);
         android.view.View v = ac.get().getWindow().getDecorView();

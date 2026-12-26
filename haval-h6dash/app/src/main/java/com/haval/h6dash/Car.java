@@ -252,7 +252,7 @@ final class Car {
     volatile String tiltAlarmText = "";
     private int overTicks;
 
-    boolean tiltAlarmOn() { return prefs.getBoolean(K_TILT_ALARM, true); }
+    boolean tiltAlarmOn() { return prefs.getBoolean(K_TILT_ALARM, false); }
     int pitchLimit() { return prefs.getInt(K_PITCH_LIMIT, PITCH_DEF); }
     int rollLimit() { return prefs.getInt(K_ROLL_LIMIT, ROLL_DEF); }
 
@@ -299,7 +299,7 @@ final class Car {
     private long tick;
     /** The tab on screen (MainActivity sets it). Values only that tab shows are read less often elsewhere. */
     volatile int tab = 0;
-    static final int TAB_DRIVE = 0, TAB_TRAIL = 2, TAB_CLIMATE = 3, TAB_PERF = 6, TAB_CABIN = 7, TAB_HEALTH = 12, TAB_FUEL = 13, TAB_RUN = 14, TAB_ROAD = 15, TAB_SERVICE = 16, TAB_AUTOCLIM = 17, TAB_HOME = 18;
+    static final int TAB_DRIVE = 0, TAB_TRAIL = 2, TAB_CLIMATE = 3, TAB_PERF = 6, TAB_CABIN = 7, TAB_HEALTH = 12, TAB_FUEL = 13, TAB_RUN = 14, TAB_ROAD = 15, TAB_AUTO = 9, TAB_SETTINGS = 11, TAB_CONNECTIONS = 16, TAB_MAP = 22, TAB_FEATURES = 23, TAB_VEHICLE = 4, TAB_DATA = 5, TAB_OFFROAD = 8, TAB_TEST = 10, TAB_SOUND = 19, TAB_GUIDE = 20, TAB_EXTRAS = 21, TAB_AUTOCLIM = 17, TAB_HOME = 18;
     private volatile long lastData;
 
     Car(Context c) {
@@ -917,7 +917,7 @@ final class Car {
         // Values only some tabs show: once a second there, every 5 s elsewhere (trips, peaks and the
         // report still see them).
         boolean every5 = tick % (quiet ? 5 : 20) == 0;
-        boolean offRoad = every5 || tab == TAB_DRIVE || tab == TAB_TRAIL;
+        boolean offRoad = every5 || tab == TAB_DRIVE || tab == TAB_TRAIL || tab == TAB_HEALTH;
         if (offRoad) {
             diffFront = level(aptiv.live(F_DIFF_FRONT), 3); diffMid = level(aptiv.live(F_DIFF_MID), 3); diffRear = level(aptiv.live(F_DIFF_REAR), 3);
             baroKpa = sane(baroToKpa(aptiv.live(F_BARO)), 30, 110);
@@ -944,7 +944,7 @@ final class Car {
         steering = st == null || st < 0 || st > 3 ? null : st;
         Integer em = aptiv.live(F_ESP_MODE);
         espMode = em == null || em < 0 || em > 2 ? null : em;
-        if (every5 || tab == TAB_DRIVE) { try { readExpert(); } catch (Throwable t) { L.w("expert: " + t); } }
+        if (every5 || tab == TAB_DRIVE || tab == TAB_SETTINGS) { try { readExpert(); } catch (Throwable t) { L.w("expert: " + t); } }
         for (int i = 0; i < 4 && offRoad; i++) {
             Integer p = aptiv.live(F_TP[i]);
             tyreRaw[i] = p == null || p == 0xFFFF ? 0 : p;
@@ -954,6 +954,7 @@ final class Car {
         }
         if (every5 || tab == TAB_CLIMATE) readClimate();
         // Remember drive mode / automatic heating, once a drive (2026-12-17)
+        if (slow && !demo && obd.state == Obd.LIVE && !prefs.getBoolean(Obd.K_SEEN, false)) prefs.edit().putBoolean(Obd.K_SEEN, true).apply();
         if (slow) { try { Auto.tick(this); } catch (Throwable t) { L.w("auto: " + t); } }
         // Comfort › Auto climate (2026-12-18): arrive cool, recirculate in tunnels / on dust, sunshade
         if (slow && Auto.owns(this)) { try { ClimateAuto.tick(this); } catch (Throwable t) { L.w("climate auto: " + t); } }

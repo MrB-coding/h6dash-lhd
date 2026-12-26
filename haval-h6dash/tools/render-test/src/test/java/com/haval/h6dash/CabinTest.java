@@ -188,7 +188,7 @@ public class CabinTest {
         car.controls.projection("adb_enabled", true);
         assertEquals("adb_enabled on: not allowed", car.controls.last);
         assertEquals(-1, android.provider.Settings.System.getInt(a.getContentResolver(), "adb_enabled", -1));
-        a.onTab(11);   // Vehicle > Settings
+        a.onTab(11);   // Car > Settings
         pump(2500);
         render(a, "live-vehicle-projection.png");
         a.onTab(0);

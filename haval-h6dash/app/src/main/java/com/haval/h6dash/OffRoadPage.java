@@ -249,7 +249,7 @@ final class OffRoadPage extends Page {
     // ------------------------------------------------------------------ tilt alarm
     private void tilt(Canvas c, Draw d, float x, float top, float w, float h) {
         boolean on = car.tiltAlarmOn();
-        d.card(c, x, top, w, h, "TILT ALARM", !car.tiltSensor ? "no tilt sensor" : !car.levelKnown() ? "needs level (Trail)" : "below 40 km/h", car.tiltAlarm == 2 ? Pal.RED : 0);
+        d.card(c, x, top, w, h, "TILT ALARM", !car.tiltSensor ? "no tilt sensor" : !car.levelKnown() ? "set the level on Off-road" : "below 40 km/h", car.tiltAlarm == 2 ? Pal.RED : 0);
         float bw = (w - 60) / 2;
         d.button(c, x + 24, top + 60, bw, 56, on ? "Alarm on" : "Alarm off", on, alarmBtn);
         boolean snd = prefs().getBoolean(Car.K_TILT_SOUND, true);

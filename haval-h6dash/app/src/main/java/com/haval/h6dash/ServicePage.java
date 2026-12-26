@@ -7,7 +7,7 @@ import android.graphics.RectF;
 import java.util.Locale;
 
 /**
- * Vehicle › "Service" (2026-12-18, everything maintenance in one place): the service countdown and
+ * Shown on Car › Health (2026-12-18, everything maintenance in one place): the service countdown and
  * odometer (were on Settings), the four tyres and the puncture watch (were on the Off-road tabs).
  */
 final class ServicePage extends Page {
@@ -23,14 +23,11 @@ final class ServicePage extends Page {
         return false;
     }
 
-    @Override void draw(Canvas c, Draw d, Car car) {
-        service(c, d, 32, 80, 600, 532);
-        tyres(c, d, 648, 80, 740, 532);
-        watch(c, d, 1404, 80, 484, 532);
-    }
+    /** Health is on its other view: nothing here to tap. */
+    void hide() { setBtn.setEmpty(); }
 
-    private void service(Canvas c, Draw d, float x, float y, float w, float h) {
-        d.card(c, x, y, w, h, "SERVICE", "the car's own reminder", 0);
+    void service(Canvas c, Draw d, float x, float y, float w, float h) {
+        d.card(c, x, y, w, h, "SERVICE", null, 0);
         Integer s = car.serviceKm, o = car.overdueKm;
         String big = o != null ? Draw.grouped(o) : s != null ? Draw.grouped(s) : Draw.DASH;
         float bw = d.text(c, x + 24, y + 140, big, 80, o != null ? Pal.RED : s != null && s < 1000 ? Pal.WARN2 : s == null ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.L);
@@ -38,16 +35,19 @@ final class ServicePage extends Page {
         // a 15 000 km interval, as the car's own service reminder counts down
         d.bar(c, x + 24, y + 172, w - 48, 10, o != null ? 1 : s == null ? Double.NaN : 1 - Math.min(1, s / 15000.0), o != null ? Pal.RED : Pal.BLUE);
         // (no odometer: the driver doesn't want it shown, 2026-12-19)
+        d.wrap(c, x + 24, y + 226, w - 48, "The car's own reminder, counting down 15 000 km.", 16, Pal.SILVER, Draw.MED, 23);
         d.line(c, x + 24, y + 296, x + w - 24, y + 296, Pal.EDGE, 1);
-        double soh = car.battSoh;
-        d.text(c, x + 24, y + 340, "12 V battery health", 19, Pal.TEXT, Draw.MED, Draw.L);
-        d.text(c, x + w - 24, y + 342, Double.isNaN(soh) ? Draw.DASH : Math.round(soh) + " %", 30, Double.isNaN(soh) ? Pal.FAINT : soh < 60 ? Pal.WARN2 : Pal.TEXT, Draw.COND, Draw.R);
-        d.wrap(c, x + 24, y + 400, w - 48, "The countdown is the car's own service reminder (a 15 000 km interval). Battery details and the engine check are on Health.",
-                16, Pal.SILVER, Draw.MED, 23);
+        // short trips this week (driver's ask, 2026-12-18)
+        int[] st = Logbook.get(ctx).shortTrips(System.currentTimeMillis());
+        boolean bad = Logbook.tooManyShort(st);
+        d.text(c, x + 24, y + 340, "Short trips, last 7 days", 19, Pal.TEXT, Draw.MED, Draw.L);
+        d.text(c, x + w - 24, y + 342, st[1] == 0 ? Draw.DASH : st[0] + " of " + st[1], 30, st[1] == 0 ? Pal.FAINT : bad ? Pal.WARN2 : Pal.TEXT, Draw.COND, Draw.R);
+        d.wrap(c, x + 24, y + 384, w - 48, bad ? "No long drive this week: take one of 20 minutes or more, so the oil gets hot enough to clear moisture and the battery charges fully."
+                : "Under " + Math.round(Logbook.SHORT_KM) + " km or " + Logbook.SHORT_MIN + " min counts as short. A longer drive now and then is good for the oil and the battery.", 16, bad ? Pal.AMB2 : Pal.SILVER, Draw.MED, 23);
     }
 
-    private void tyres(Canvas c, Draw d, float x, float y, float w, float h) {
-        d.card(c, x, y, w, h, "TYRES", "pressure and temperature, from the car's sensors", 0);
+    void tyres(Canvas c, Draw d, float x, float y, float w, float h) {
+        d.card(c, x, y, w, h, "TYRES", null, 0);
         String[] names = {"FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"};
         float tw = (w - 48 - 16) / 2, th = (h - 112 - 16) / 2;   // room for the hint line under the tiles
         for (int i = 0; i < 4; i++) {
@@ -60,10 +60,10 @@ final class ServicePage extends Page {
             d.text(c, tx + tw - 20, ty + th / 2 + 34, "PSI", 18, Pal.SILVER, Draw.MED, Draw.R);
             d.text(c, tx + 20, ty + th - 20, Double.isNaN(t) ? "temperature not read" : Math.round(t) + " °C", 17, Pal.SILVER, Draw.MED, Draw.L);
         }
-        d.text(c, x + 24, y + h - 18, "Air down and pump up for the trail: Off-road › Air & track.", 14, Pal.DIM, Draw.MED, Draw.L);
+        d.text(c, x + 24, y + h - 18, "Letting air out for sand and pumping up again: Drive › Off-road.", 14, Pal.DIM, Draw.MED, Draw.L);
     }
 
-    private void watch(Canvas c, Draw d, float x, float y, float w, float h) {
+    void watch(Canvas c, Draw d, float x, float y, float w, float h) {
         TyreWatch tw = TyreWatch.get(ctx);
         String worst = tw.worst();
         d.card(c, x, y, w, h, "PUNCTURE WATCH", null, worst != null ? (tw.anyFast() ? Pal.RED : Pal.WARN) : 0);

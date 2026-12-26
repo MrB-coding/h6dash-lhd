@@ -132,7 +132,7 @@ final class AllDataPage extends Page {
         sideBox.addView(ui.gap(1, 14));
 
         LinearLayout ob = ui.card("OBD DONGLE (BACKUP)");
-        TextView obHow = ui.text("A Bluetooth ELM327 dongle in the OBD port can fill coolant, oil, intake air, boost and battery volts when the car's own data doesn't have them, give the Perf tab engine load and fuel flow, and feed Vehicle › Health (engine check and fault codes). It only reads: it can't clear codes.",
+        TextView obHow = ui.text("A Bluetooth ELM327 dongle in the OBD port can fill coolant, oil, intake air, boost and battery volts when the car's own data doesn't have them, give the Performance page engine load and fuel flow, and feed Car › Health (engine check and fault codes). It only reads: it can't clear codes.",
                 14, Pal.FAINT, Draw.MED);
         obHow.setPadding(0, ui.px(10), 0, ui.px(8));
         ob.addView(obHow);

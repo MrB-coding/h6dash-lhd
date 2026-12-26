@@ -39,7 +39,7 @@ final class RoadPage extends Page {
     @Override boolean tap(float x, float y) {
         RoadWatch rw = RoadWatch.get(ctx);
         android.content.SharedPreferences p = rw.prefs();
-        if (warnSw.contains(x, y)) { p.edit().putBoolean(RoadWatch.K_WARN, !rw.warnOn()).apply(); return true; }
+        if (warnSw.contains(x, y)) { boolean on = rw.potholesOn() && rw.warnOn(); p.edit().putBoolean(RoadWatch.K_WARN, !on).putBoolean(Features.K_POTHOLES, rw.potholesOn() || !on).apply(); return true; }
         if (soundSw.contains(x, y)) { p.edit().putBoolean(RoadWatch.K_SOUND, !rw.soundOn()).apply(); return true; }
         if (clearBtn.contains(x, y)) {
             long now = System.currentTimeMillis();
@@ -84,7 +84,7 @@ final class RoadPage extends Page {
         double ah = rw.aheadM;
         if (!Double.isNaN(ah)) d.text(c, x + 24, y + 168, "One ahead: " + Math.round(ah) + " m", 22, Pal.AMB2, Draw.MED, Draw.L);
         d.text(c, x + 24, y + 216, "Warn me ahead", 22, Pal.TEXT, Draw.MED, Draw.L);
-        SettingsPage.toggle(c, d, x + w - 24, y + 208, rw.warnOn(), warnSw);
+        SettingsPage.toggle(c, d, x + w - 24, y + 208, rw.potholesOn() && rw.warnOn(), warnSw);
         d.text(c, x + 24, y + 280, "Beep", 22, Pal.TEXT, Draw.MED, Draw.L);
         SettingsPage.toggle(c, d, x + w - 24, y + 272, rw.soundOn(), soundSw);
         // one line of explanation (docs/UX.md)

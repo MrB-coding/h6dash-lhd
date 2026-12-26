@@ -65,6 +65,8 @@ final class RoadWatch {
     private final Context ctx;
     private RoadWatch(Context c) { ctx = c; load(); }
     SharedPreferences prefs() { return ctx.getSharedPreferences("h6dash", Context.MODE_PRIVATE); }
+    /** Extra features › Pothole and bump warnings: off means no questions, no warnings and none on the map. Saved ones stay. */
+    boolean potholesOn() { return Features.on(prefs(), Features.K_POTHOLES); }
     boolean warnOn() { return prefs().getBoolean(K_WARN, true); }
     boolean soundOn() { return prefs().getBoolean(K_SOUND, true); }
 
@@ -173,10 +175,10 @@ final class RoadWatch {
         if (!rough && moving && fix && rms < SMOOTH_RMS) { smoothLat = c.lat; smoothLon = c.lon; }
 
         // a pothole: one sharp jolt on a smooth road
-        if (moving && fix && p > POTHOLE && before < SMOOTH_RMS && !rough) notePothole(c, now, p);
+        if (potholesOn() && moving && fix && p > POTHOLE && before < SMOOTH_RMS && !rough) notePothole(c, now, p);
         // the snapshot: a hard brake or a big jolt
         boolean brake = !Double.isNaN(c.gLon) && c.gLon < -HARD_BRAKE_G;
-        if (!Double.isNaN(v) && v > 15 && (brake || p > BIG_JOLT) && now - lastEventAt > 30000 && capture == null) {
+        if (Features.on(prefs(), Features.K_JOLTS) && !Double.isNaN(v) && v > 15 && (brake || p > BIG_JOLT) && now - lastEventAt > 30000 && capture == null) {
             lastEventAt = now;
             beginEvent(c, now, brake ? "Hard brake" : "Big jolt", brake ? -c.gLon : p / 9.81);
         }
@@ -254,7 +256,7 @@ final class RoadWatch {
         // pothole ahead, in the direction of travel and on this side of the road
         Pothole best = null; double bestD = Double.NaN;
         double v = c.speedKmh, hd = c.headingDeg;
-        if (warnOn() && fix && !Double.isNaN(v) && v > 20 && !Double.isNaN(hd)) {
+        if (potholesOn() && warnOn() && fix && !Double.isNaN(v) && v > 20 && !Double.isNaN(hd)) {
             synchronized (potholes) {
                 for (Pothole q : potholes) {
                     if (q.bump && v <= BUMP_KMH) continue;
@@ -379,6 +381,7 @@ final class RoadWatch {
     void dismiss(Pothole q) { synchronized (potholes) { asks.remove(q); } }
     /** The newest jolt to ask about, or null. Not answered in 20 s: dropped, nothing saved (driver, 2026-12-26). */
     Pothole asking(long now) {
+        if (!potholesOn()) return null;
         synchronized (potholes) { dropOld(now); return asks.isEmpty() ? null : asks.get(asks.size() - 1); }
     }
     void answer(Pothole q, boolean bump) {

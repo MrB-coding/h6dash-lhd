@@ -23,7 +23,7 @@ import java.util.List;
 
 import static org.junit.Assert.*;
 
-/** Vehicle › Map, and the speed limit sign on Home and Drive. */
+/** Connections › Maps, and the speed limit sign on Home and Drive. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, manifest = Config.NONE, qualifiers = "w1920dp-h720dp-mdpi")
 public class MapPageTest {

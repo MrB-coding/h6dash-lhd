@@ -8,8 +8,8 @@ import android.graphics.RectF;
 import java.util.Locale;
 
 /**
- * "Trail", laid out as the concept board (2026-12-17), right to left in the LHD build: air down, the way back and daylight (was the puncture
- * watch | driveline and terrain | incline on the driver's side. With the camera on, the camera takes
+ * "Off-road" (tab Trail), laid out as the concept board (2026-12-17), right to left in the LHD build: air down, the way back
+ * | driveline and terrain | incline on the driver's side. With the camera on, the camera takes
  * the right (where the car's 360 picture shows through) and incline and terrain move left.
  */
 final class TrailPage extends Page {
@@ -77,8 +77,7 @@ final class TrailPage extends Page {
         }
         // Concept B board (2026-12-17), mirrored for the LHD build
         airDown(c, d, 1190, 80, 698, 230);
-        wayBack(c, d, 1550, 330, 338, 282);
-        daylight(c, d, 1190, 330, 340, 282);
+        wayBack(c, d, 1190, 330, 698, 282);
         driveline(c, d, 612, 80, 558, 236);
         terrain(c, d, 612, 336, 558, 276, true);
         incline(c, d, 32, 80, 560, 532, false);
@@ -142,47 +141,26 @@ final class TrailPage extends Page {
         boolean fix = Logbook.fixFresh(car, now);
         d.card(c, x, y, w, h, "WAY BACK", null, 0);
         DrivePage.caps(c, d, x + w - 24, y + 38, on ? "● REC" : "OFF", on ? Pal.AMB : Pal.FAINT);
-        float cx = x + w / 2, cy = y + 98, R = 38;
-        d.circle(c, cx, cy, R, Pal.CARD);
+        float cx = x + 110, cy = y + 126, R = 62, tx = x + 212, tw = x + w - 24 - tx;
+        d.circle(c, cx, cy, R, Pal.CARD2);
         d.ring(c, cx, cy, R, Pal.EDGE, 2);
         TrackRecorder.Pt s = tr.start();
+        String big, sub;
         if (on && s != null && fix) {
             double dist = TrackRecorder.metres(car.lat, car.lon, s.lat, s.lon);
             double brg = TrackRecorder.bearing(car.lat, car.lon, s.lat, s.lon);
             boolean moving = now - car.gpsSpeedAt < 3000 && car.gpsSpeedKmh > 3 && !Double.isNaN(car.headingDeg);
-            OffRoadPage.arrow(c, d, cx, cy, R - 12, (float) (moving ? brg - car.headingDeg : brg), dist < 30 ? Pal.GREEN : Pal.AMB);
-            String ds = dist < 30 ? "here" : dist < 1000 ? Math.round(dist) + " m" : String.format(Locale.US, "%.1f km", dist / 1000);
-            d.text(c, cx, cy + R + 36, ds, 30, Pal.TEXT, Draw.COND, Draw.C);
-            d.text(c, cx, cy + R + 58, String.format(Locale.US, "%.1f km recorded%s", tr.km, moving ? "" : " · from north"), 15, Pal.SILVER, Draw.MED, Draw.C);
+            OffRoadPage.arrow(c, d, cx, cy, R - 16, (float) (moving ? brg - car.headingDeg : brg), dist < 30 ? Pal.GREEN : Pal.AMB);
+            big = dist < 30 ? "You're back" : (dist < 1000 ? Math.round(dist) + " m" : String.format(Locale.US, "%.1f km", dist / 1000)) + " to the start";
+            sub = String.format(Locale.US, "%.1f km recorded. ", tr.km) + (moving ? "The arrow points to where you started." : "Standing still, so the arrow counts from north.");
         } else {
-            d.text(c, cx, cy + 6, on ? (fix ? "…" : "GPS") : "off", 16, Pal.FAINT, Draw.MED, Draw.C);
-            d.text(c, cx, cy + R + 34, on ? "waiting for the first point" : "record to get the way back", 15, Pal.FAINT, Draw.MED, Draw.C);
+            d.text(c, cx, cy + 6, on ? (fix ? "…" : "GPS") : "off", 18, Pal.FAINT, Draw.MED, Draw.C);
+            big = on ? "Waiting for GPS" : "Not recording";
+            sub = on ? "The track starts at the first point." : "Record when you leave the road, and an arrow shows the way back to where you started.";
         }
-        flatButton(c, d, x + 24, y + h - 60, w - 48, 44, on ? "Stop recording" : "Record track", false, recBtn);
-    }
-
-    /** Daylight left (2026-12-18, in place of the puncture watch, now on Vehicle › Service). */
-    private void daylight(Canvas c, Draw d, float x, float y, float w, float h) {
-        double lat = car.demo ? TrailLogPage.DEMO_LAT : car.lat, lon = car.demo ? TrailLogPage.DEMO_LON : car.lon;
-        d.card(c, x, y, w, h, "DAYLIGHT", null, 0);
-        if (Double.isNaN(lat)) { d.text(c, x + 24, y + 110, "needs a GPS fix", 18, Pal.FAINT, Draw.MED, Draw.L); return; }
-        long now = System.currentTimeMillis();
-        double[] sun = TrailLog.sun(now, lat, lon, -0.833), civ = TrailLog.sun(now, lat, lon, -6);
-        if (Double.isNaN(sun[0])) { d.text(c, x + 24, y + 110, "no sunset today", 18, Pal.TEXT, Draw.MED, Draw.L); return; }
-        java.text.SimpleDateFormat hm = new java.text.SimpleDateFormat("HH:mm", Locale.getDefault());
-        String big, what, line; int col = Pal.TEXT;
-        if (now < sun[0]) { big = TrailLogPage.span(sun[0] - now); what = "until sunrise"; line = "Sunrise " + hm.format(new java.util.Date((long) sun[0])); col = Pal.BLUE; }
-        else if (now < sun[1]) { big = TrailLogPage.span(sun[1] - now); what = "of sunlight left"; line = "Sunset " + hm.format(new java.util.Date((long) sun[1])) + " · dark " + hm.format(new java.util.Date((long) civ[1])); if (sun[1] - now < 3600000) col = Pal.WARN2; }
-        else if (now < civ[1]) { big = TrailLogPage.span(civ[1] - now); what = "of twilight left"; line = "Dark at " + hm.format(new java.util.Date((long) civ[1])); col = Pal.RED; }
-        else {
-            double[] next = TrailLog.sun(now + 12 * 3600000L, lat, lon, -0.833);
-            big = "Dark"; what = "sun set " + hm.format(new java.util.Date((long) sun[1])); col = Pal.BLUE;
-            line = Double.isNaN(next[0]) ? "" : "Sunrise " + hm.format(new java.util.Date((long) next[0]));
-        }
-        d.textFit(c, x + 24, y + 120, big, 48, w - 48, col, Draw.COND, Draw.L);
-        d.text(c, x + 24, y + 150, what, 17, Pal.SILVER, Draw.MED, Draw.L);
-        d.textFit(c, x + 24, y + h - 60, line, 17, w - 48, Pal.TEXT, Draw.MED, Draw.L);
-        d.text(c, x + 24, y + h - 26, "worked out on the car", 13, Pal.DIM, Draw.MED, Draw.L);
+        d.textFit(c, tx, y + 112, big, 40, tw, on ? Pal.TEXT : Pal.SILVER, Draw.COND, Draw.L);
+        d.wrap(c, tx, y + 148, tw, sub, 18, Pal.SILVER, Draw.MED, 25);
+        flatButton(c, d, x + 24, y + h - 72, w - 48, 56, on ? "Stop recording" : "Record track", on, recBtn);
     }
 
     private void driveline(Canvas c, Draw d, float x, float y, float w, float h) {
@@ -263,7 +241,7 @@ final class TrailPage extends Page {
         }
         if (grid && cam != null) {
             String note = cam.note();
-            if (!note.isEmpty()) flatButton(c, d, x + 24, y + h - 64, w - 48, 52, "Side cameras · " + note, false, camBtn);
+            if (!note.isEmpty() || !Features.on(car.prefs, Features.K_SIDES)) flatButton(c, d, x + 24, y + h - 64, w - 48, 52, note.isEmpty() ? "Side cameras" : "Side cameras · " + note, false, camBtn);
             else {
                 float bw = (w - 48 - 12) / 2;
                 flatButton(c, d, x + 24, y + h - 64, bw, 52, "Side cameras", false, camBtn);

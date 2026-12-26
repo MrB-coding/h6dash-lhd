@@ -43,7 +43,7 @@ final class TrailLogPage extends Page {
         d.card(c, x, y, w, h, live ? "THIS RUN" : "LAST RUN", live ? "on since " + hm.format(new Date(r.start))
                 : r != null ? day.format(new Date(r.start)) + ", " + hm.format(new Date(r.start)) : "starts with a track or an off-road mode", live ? Pal.AMB : 0);
         if (r == null) {
-            d.wrap(c, x + 24, y + 96, w - 48, "A run starts when you record a track (Air & track) or pick SNOW, SAND or OFFROAD, and ends five minutes after both stop.",
+            d.wrap(c, x + 24, y + 96, w - 48, !Features.on(car.prefs, Features.K_TRAIL_LOG) ? "Off. Turn on Trail log in Car › Extra features to note your off-road runs." : "A run starts when you record a track (Drive › Off-road) or pick SNOW, SAND or OFFROAD, and ends five minutes after both stop.",
                     18, Pal.SILVER, Draw.MED, 26);
             return;
         }

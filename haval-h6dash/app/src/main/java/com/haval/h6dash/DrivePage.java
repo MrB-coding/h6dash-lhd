@@ -77,7 +77,7 @@ final class DrivePage extends Page {
         for (int i = 0; i < ROAD_MODES; i++)
             choice(c, d, bx + i * (bw + gap), y0 + 122, bw, bh, Car.MODE_NAMES[i], car.driveMode == Car.MODES[i], modeR[i]);
         int cur = Car.modeIndex(car.driveMode);
-        if (cur >= ROAD_MODES) d.text(c, bx + 3 * (bw + gap) + 10, y0 + 162, Car.MODE_NAMES[cur] + " is on (Trail tab)", 17, Pal.AMB2, Draw.MED, Draw.L);
+        if (cur >= ROAD_MODES) d.text(c, bx + 3 * (bw + gap) + 10, y0 + 162, Car.MODE_NAMES[cur] + " is on (Off-road)", 17, Pal.AMB2, Draw.MED, Draw.L);
         d.text(c, lx, y0 + 238, "Steering  " + (car.steering == null ? "(not reported)" : ""), 17, Pal.DIM, Draw.MED, Draw.L);
         for (int i = 0; i < Car.STEER.length; i++)
             choice(c, d, bx + i * (bw + gap), y0 + 252, bw, bh, Car.STEER_NAMES[i], car.steering != null && car.steering == Car.STEER[i], steerR[i]);
@@ -100,7 +100,7 @@ final class DrivePage extends Page {
         if (armed) d.text(c, ex, y0 + 350, "Tap All off again to switch ESP fully off", 17, Pal.WARN2, Draw.MED, Draw.L);
         else if (car.espMode != null && car.espMode == 2) d.text(c, ex, y0 + 350, "ESP is fully off", 17, Pal.RED, Draw.MED, Draw.L);
         d.button(c, ex, y0 + 382, 300, 56, "Expert mode in car", false, expertBtn);
-        String line = !k.enabled() ? "Controls are switched off on Vehicle › Test"
+        String line = !k.enabled() ? "Controls are switched off on Car › Settings"
                 : System.currentTimeMillis() - k.lastAt < 15000 ? k.last : "Tap to change. The car confirms within a few seconds.";
         int col = !k.enabled() ? Pal.DIM : System.currentTimeMillis() - k.lastAt >= 15000 ? Pal.DIM : k.lastOk > 0 ? Pal.GREEN : k.lastOk == 0 ? Pal.AMB2 : Pal.RED;
         d.text(c, x0 + w - 30, y0 + h - 28, line, 17, col, Draw.MED, Draw.R);
@@ -151,7 +151,7 @@ final class DrivePage extends Page {
             if (car.slotObd[slotIx[i]]) d.text(c, cx + lw + 8, ly - 1, "OBD", 11, Pal.DIM, Draw.MED, Draw.L, 2);
             if (Double.isNaN(v)) {
                 boolean mapped = car.slotMapped[slotIx[i]];
-                d.text(c, cx + cw, ly + 2, mapped ? Draw.DASH : "see All data", mapped ? 30 : 15, Pal.FAINT, mapped ? Draw.COND : Draw.MED, Draw.R);
+                d.text(c, cx + cw, ly + 2, mapped ? Draw.DASH : "not found", mapped ? 30 : 15, Pal.FAINT, mapped ? Draw.COND : Draw.MED, Draw.R);
             } else {
                 d.text(c, cx + cw, ly + 4, String.valueOf(Math.round(v)), 34, hot ? Pal.RED : cold ? Pal.WARN2 : Pal.TEXT, Draw.COND, Draw.R);
             }
@@ -244,7 +244,7 @@ final class DrivePage extends Page {
         boolean lowV = !Double.isNaN(v) && v < 12.2;
         float fy = y + h - 30, fx = x + 24;
         fx += d.text(c, fx, fy, "Battery ", 19, Pal.SILVER, Draw.MED, Draw.L);
-        String bv = Double.isNaN(v) ? (car.slotMapped[5] || car.slotObd[5] ? Draw.DASH : "see All data") : Draw.f1(v) + " V";
+        String bv = Double.isNaN(v) ? (car.slotMapped[5] || car.slotObd[5] ? Draw.DASH : "not found") : Draw.f1(v) + " V";
         d.text(c, fx, fy + 1, bv, Double.isNaN(v) && !car.slotMapped[5] ? 16 : 26, lowV ? Pal.WARN2 : Double.isNaN(v) ? Pal.FAINT : Pal.TEXT, Double.isNaN(v) && !car.slotMapped[5] ? Draw.MED : Draw.COND, Draw.L);
         // (no odometer: the driver doesn't want it shown, 2026-12-19; trips and the logbook still use it)
     }
@@ -280,7 +280,7 @@ final class DrivePage extends Page {
         String[] lab = {"GEAR", "RPM", "BOOST"};
         String[] val = {car.gearLabel(), Double.isNaN(rpm) ? Draw.DASH : String.valueOf(Math.round(rpm / 10.0) * 10), Car.boostText(b)};
         // under the boost: its target (OBD), its source, or where to find it
-        String bNote = !Double.isNaN(car.boostTgtBar) ? "target " + Car.boostText(car.boostTgtBar) : car.slotObd[4] ? "OBD" : !car.slotMapped[4] ? "see All data" : null;
+        String bNote = !Double.isNaN(car.boostTgtBar) ? "target " + Car.boostText(car.boostTgtBar) : car.slotObd[4] ? "OBD" : !car.slotMapped[4] ? "not found" : null;
         if (bNote != null) d.text(c, x + 24 + (w - 48) * 5 / 6, y + h - 14, bNote, 13, Pal.DIM, Draw.MED, Draw.C);
         float colW = (w - 48) / 3;
         for (int i = 0; i < 3; i++) {

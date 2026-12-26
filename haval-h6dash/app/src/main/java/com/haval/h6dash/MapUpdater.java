@@ -27,7 +27,7 @@ import java.util.zip.GZIPInputStream;
 /**
  * Keeps the map and the speed limits fresh over any Wi-Fi, usually the phone's hotspot (LHD build, 2026-12-26). A weekly
  * job on GitHub (.github/workflows/map.yml) makes both from OpenStreetMap and lists them in map.json. By itself the car
- * takes the limits when there are newer ones (9 MB) and the map once it is four weeks behind (116 MB); Vehicle › Map
+ * takes the limits when there are newer ones (9 MB) and the map once it is four weeks behind (116 MB); Connections › Maps
  * takes both at once. A dropped connection carries on where it stopped, and nothing is replaced before the new file is
  * complete and matches its fingerprint.
  *

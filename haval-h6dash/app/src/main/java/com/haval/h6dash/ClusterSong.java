@@ -6,7 +6,7 @@ import java.util.Locale;
 
 /**
  * Song and artist on the driver's screen (LHD build, 2026-12-26; the messages as haval-h6-cluster-media found them).
- * Off until switched on in Vehicle › Extras. Only while something plays: a paused song is let go after PAUSE_MS, so the
+ * Off until switched on in Car › Extra features. Only while something plays: a paused song is let go after PAUSE_MS, so the
  * radio or the car's own player gets its place back. The text only, no album art.
  */
 final class ClusterSong {

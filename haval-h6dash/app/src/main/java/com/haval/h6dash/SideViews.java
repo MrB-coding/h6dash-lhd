@@ -50,7 +50,7 @@ final class SideViews {
     void open() {
         if (bar != null || cam.on()) return;
         cam.bridge.connect();
-        if (!car.controls.enabled()) { cam.say("Controls are switched off on Vehicle › Test"); return; }
+        if (!car.controls.enabled()) { cam.say("Controls are switched off on Car › Settings"); return; }
         if (car.gearSel == 2) { cam.say("In reverse: the car's camera is showing"); return; }
         if (!car.controls.parked()) { cam.say("Only while parked"); return; }
         if (!cam.bridge.connected) { cam.say("360 camera not connected yet, try again"); return; }

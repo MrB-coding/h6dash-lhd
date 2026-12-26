@@ -135,6 +135,7 @@ public class SideViewsTest {
     }
 
     @Test public void theButtonOnTrailOpensIt() throws Exception {
+        car.prefs.edit().putBoolean(Features.K_SIDES, true).commit();
         TrailPage t = null;
         for (Object p : (List<?>) field(ac.get(), "pages").get(ac.get())) if (p instanceof TrailPage) t = (TrailPage) p;
         Bitmap m = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888);

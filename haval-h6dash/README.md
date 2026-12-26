@@ -40,18 +40,25 @@ outside `Controls.java` writes to the car, a system setting or a shell.
 
 ## Pages
 
-| Tab | Page | Section | | Tab | Page | Section |
+| Tab | Page | Section | | Tab | Page | Opened from |
 |---|---|---|---|---|---|---|
-| 18 | Home | Home | | 7 | Cabin | Comfort |
-| 0 | Overview | Drive | | 17 | Auto climate | Comfort |
-| 6 | Performance | Drive | | 19 | Sound | Comfort |
-| 15 | Road watch | Drive | | 1 | Trips | Trips |
-| 2 | Trail | Off-road | | 13 | Fuel | Trips |
-| 8 | Air & track | Off-road | | 9 | Logbook | Trips |
-| 14 | Trail log | Off-road | | 11, 12, 16 | Settings, Health, Service | Vehicle |
-| 3 | Climate | Comfort | | 4, 5, 10 | Car, All data, Test | Vehicle |
-| 21 | Extras: USB port, wireless adb on and off (off by itself when unused), Wi-Fi, software password (filled in for you), song on the driver's screen, windows with speed, screen test | Vehicle | | | | |
-| 22 | Map: map and speed limit updates over Wi-Fi, the speed limit sign | Vehicle | | | | |
+| 18 | Home | Home | | 22 | Map and speed limit updates | Connections |
+| 0 | Overview | Drive | | 15 | Road watch | Extra features |
+| 1 | Trips, with every drive | Drive | | 17 | Auto climate (recirculation) | Extra features |
+| 13 | Fuel | Drive | | 14 | Trail log | Extra features |
+| 2 | Off-road | Drive | | 20 | Guide | Extra features |
+| 6 | Performance (once the OBD plug has worked) | Drive | | 8 | Tilt and tyre set-up | Extra features |
+| 3 | Climate | Comfort | | 21 | Song on the driver's screen, screen test | Extra features |
+| 7 | Cabin | Comfort | | 5 | All data | Extra features |
+| 19 | Sound | Comfort | | 10 | Test | Extra features |
+| 12 | Health | Car | | 4 | Car settings list | Extra features |
+| 9 | Automations | Car | | | | |
+| 11 | Settings | Car | | | | |
+| 16 | Connections | Car | | | | |
+| 23 | Extra features | Car | | | | |
+
+The sections are `SECTIONS` in `DashView`, the pages opened from another page are `DETAILS`. A feature that's off until
+switched on in Extra features has its key in `Features`.
 
 ## Code map
 

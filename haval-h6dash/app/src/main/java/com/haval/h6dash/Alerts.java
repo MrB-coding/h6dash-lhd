@@ -34,7 +34,7 @@ final class Alerts {
     static List<Item> now(final Car c, long now) {
         List<Item> l = new ArrayList<Item>();
         if (c.demo) {
-            Item p = new Item(WARN, "Pothole ahead", "Hit 3 times"); p.right = "120 m"; l.add(p);
+            if (Features.on(c.prefs, Features.K_POTHOLES)) { Item p = new Item(WARN, "Pothole ahead", "Hit 3 times"); p.right = "120 m"; l.add(p); }
             l.add(new Item(INFO, "Arrive cool: 16 °C, fan 6", "Then your own settings come back").timer(now + 72000 - now % 30000, 120000));
             return l;
         }
@@ -78,5 +78,5 @@ final class Alerts {
         return l;
     }
 
-    private static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
+    static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
 }

@@ -36,6 +36,8 @@ final class Obd {
     static final int OFF = 0, CONNECTING = 1, NO_CAR = 2, LIVE = 3, CANT_REACH = 4;
 
     volatile int state = OFF;
+    /** The plug has read this car at least once: Drive › Performance shows from then on. */
+    static final String K_SEEN = "obd.seen";
     volatile String protocol = "";
     volatile String error = "";
 

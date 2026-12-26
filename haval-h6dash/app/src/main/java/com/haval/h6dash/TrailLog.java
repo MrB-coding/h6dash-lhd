@@ -71,7 +71,7 @@ final class TrailLog {
     synchronized void step(Car c, long now) {
         if (c.demo) return;
         boolean engine = Auto.running(c);
-        boolean active = engine && (TrackRecorder.get(ctx).on() || offRoadMode(c.driveMode));
+        boolean active = engine && Features.on(c.prefs, Features.K_TRAIL_LOG) && (TrackRecorder.get(ctx).on() || offRoadMode(c.driveMode));
         if (active) lastActive = now;
         if (run == null) {
             if (!active) return;

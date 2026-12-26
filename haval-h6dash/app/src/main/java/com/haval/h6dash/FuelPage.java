@@ -54,13 +54,13 @@ final class FuelPage extends Page {
     // ------------------------------------------------------------------ fuel costs (moved from Trips, 2026-12-18)
     private void costs(Canvas c, Draw d, float x, float y, float w, float h) {
         Logbook b = book();
-        d.card(c, x, y, w, h, "FUEL COSTS", b.price() > 0 ? "at " + LogPage.money(b.price()) + " per litre" : "set the fuel price on Range", 0);
+        d.card(c, x, y, w, h, "FUEL COSTS", b.price() > 0 ? "at " + Logbook.money(b.price()) + " per litre" : "set the fuel price on Range", 0);
         long now = System.currentTimeMillis();
         Logbook.Sum wk = b.since(Logbook.startOfWeek(now)), mo = b.since(Logbook.startOfMonth(now)), m30 = b.since(now - 30L * 24 * 3600 * 1000);
         String[][] tiles = {
-                {"WEEK", wk.costKnown && wk.cost > 0 ? LogPage.money(wk.cost) : Draw.DASH, Math.round(wk.km) + " km"},
-                {"MONTH", mo.costKnown && mo.cost > 0 ? LogPage.money(mo.cost) : Draw.DASH, Math.round(mo.km) + " km"},
-                {"PER KM", m30.costKnown && m30.cost > 0 && m30.km > 1 ? LogPage.money(m30.cost / m30.km) : Draw.DASH, "30 days"}};
+                {"WEEK", wk.costKnown && wk.cost > 0 ? Logbook.money(wk.cost) : Draw.DASH, Math.round(wk.km) + " km"},
+                {"MONTH", mo.costKnown && mo.cost > 0 ? Logbook.money(mo.cost) : Draw.DASH, Math.round(mo.km) + " km"},
+                {"PER KM", m30.costKnown && m30.cost > 0 && m30.km > 1 ? Logbook.money(m30.cost / m30.km) : Draw.DASH, "30 days"}};
         float tw = (w - 48 - 20) / 3, ty = y + 62, th = 96;
         for (int i = 0; i < 3; i++) {
             float tx = x + 24 + i * (tw + 10);

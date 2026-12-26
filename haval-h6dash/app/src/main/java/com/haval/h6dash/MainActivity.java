@@ -70,6 +70,7 @@ public class MainActivity extends Activity implements DashView.Host {
         applyIntent(getIntent());
         Pal.apply(car.wantNight(System.currentTimeMillis()));   // before any page is built
         final Launcher launcher = new Launcher(this);
+        HomePage.Go open = new HomePage.Go() { public void to(int p) { onTab(p); } };
         pages.add(new DrivePage(car, launcher));
         TripPage trip = new TripPage(car, new Runnable() { public void run() { askResetTripA(); } });
         pages.add(trip);
@@ -82,9 +83,9 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new PerfPage(car, new Runnable() { public void run() { askResetBest(); } }));
         // Windows, roof, comfort switches and warning lights (2026-12-17); last, so the other tabs keep their places.
         pages.add(new CabinPage(car));
-        // Air-down helper, track, tilt alarm, puncture watch; then the logbook and fuel costs (2026-12-17).
+        // Air-down helper, track, tilt alarm set-up (Extra features).
         pages.add(new OffRoadPage(this, car));
-        pages.add(new LogPage(this, car));
+        pages.add(new AutomationsPage(car, launcher));   // 9: everything the car does by itself
         // Every car function with live values and decoded buttons (2026-12-17); last.
         pages.add(new TestPage(this, car));
         SettingsPage settings = new SettingsPage(car, launcher);
@@ -100,7 +101,7 @@ public class MainActivity extends Activity implements DashView.Host {
         }));
         pages.add(new TrailLogPage(this, car));        // 14: off-road runs, daylight, way back to tar, surface
         pages.add(new RoadPage(this, car));            // 15: pothole memory, hard-brake / jolt snapshots
-        pages.add(new ServicePage(this, car));         // 16: service countdown, tyres, puncture watch
+        pages.add(new ConnectionsPage(this, car, launcher, open));   // 16: USB, wireless adb, Wi-Fi, phone, OBD plug, maps
         pages.add(new AutoClimatePage(car));           // 17: arrive cool, recirculate in tunnels / on dust, sunshade
         pages.add(new HomePage(car, new HomePage.Go() { public void to(int p) {
             if (p == HomePage.TO_PHONE_MAPS) launcher.openDirections(car);
@@ -111,6 +112,7 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new GuidePage(this, car));           // 20: follow a track, way out, saved places; arrows on the cluster and HUD
         pages.add(new ExtrasPage(car, launcher));      // 21: USB port, Wi-Fi, software password, song on the driver's screen, windows (LHD build)
         pages.add(new MapPage(this, car, launcher));   // 22: map and speed limit updates over Wi-Fi (LHD build)
+        pages.add(new FeaturesPage(car, open));        // 23: the rarely used ones, off until switched on
         SoundFx.apply(car.prefs);
 
         root = new FrameLayout(this);
@@ -458,7 +460,7 @@ public class MainActivity extends Activity implements DashView.Host {
         } catch (Throwable t) { L.w("ui: delete refuel dialog: " + t); }
     }
 
-    /** The flashing Trips button was pressed: did they put in fuel? Yes: how much. */
+    /** The flashing Drive button was pressed: did they put in fuel? Yes: how much. */
     private void askDidRefuel(final Logbook.Refuel r) {
         if (car.moving()) { parkedOnly(); return; }
         try {
@@ -481,7 +483,7 @@ public class MainActivity extends Activity implements DashView.Host {
         try { return Double.parseDouble(e.getText().toString().trim().replace(',', '.')); } catch (NumberFormatException x) { return 0; }
     }
 
-    /** After the gauge sees a fill-up: flash Trips once it has settled, parked (never added by itself). */
+    /** After the gauge sees a fill-up: flash Drive once it has settled, parked (never added by itself). */
     private void checkNewRefuel() {
         if (pendingRefuel != null && Logbook.get(this).loggedAround(pendingRefuel.at)) {   // added by hand meanwhile: stop flashing
             pendingRefuel = null;
@@ -497,9 +499,9 @@ public class MainActivity extends Activity implements DashView.Host {
         if (System.currentTimeMillis() - last.grewAt < 90000) return;   // the gauge is still climbing: ask once it's settled
         car.prefs.edit().putLong("refuel.asked", last.at).apply();
         if (System.currentTimeMillis() - last.at > 30 * 60000L) return;   // an old one: don't ask about it
-        // No popup by itself (driver, 2026-12-19): the Trips button flashes; pressing it opens Fuel and asks there.
+        // No popup by itself (driver, 2026-12-19): the Drive button flashes; pressing it opens Fuel and asks there.
         pendingRefuel = last;
-        dash.flashSection = DashView.sectionIndex("Trips");
+        dash.flashSection = DashView.sectionIndex("Drive");
         dash.invalidate();
     }
     private Logbook.Refuel pendingRefuel;
@@ -518,7 +520,7 @@ public class MainActivity extends Activity implements DashView.Host {
         } catch (Throwable t) { L.w("ui: trip reset dialog: " + t); }
     }
 
-    /** Vehicle › Settings: every trip (this drive, this tank, Trip A) from zero. Asks first, parked only. */
+    /** Car › Settings: every trip (this drive, this tank, Trip A) from zero. Asks first, parked only. */
     void askResetAllTrips() {
         if (car.demo || isFinishing()) return;
         if (car.moving()) { parkedOnly(); return; }
@@ -679,8 +681,8 @@ public class MainActivity extends Activity implements DashView.Host {
     }
 
     private void select(int i) {
-        if (pendingRefuel != null && dash != null && dash.sectionOf(i) == DashView.sectionIndex("Trips")) {
-            // the flashing Trips button was pressed: the Fuel page, then the fill-up popup
+        if (pendingRefuel != null && dash != null && dash.sectionOf(i) == DashView.sectionIndex("Drive")) {
+            // the flashing Drive button was pressed: the Fuel page, then the fill-up popup
             Logbook.Refuel r = pendingRefuel;
             pendingRefuel = null;
             dash.flashSection = -1;
