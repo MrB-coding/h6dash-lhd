@@ -44,6 +44,7 @@ public class AutoService extends Service {
             registered = true;
         }
         SoundFx.apply(getSharedPreferences("h6dash", MODE_PRIVATE));   // the equaliser and loudness from boot too
+        AdbTimer.start(this);   // wireless adb goes off when unused, whatever else runs
         window(i != null && i.getBooleanExtra("boot", false) ? "boot" : "start");
         return START_STICKY;
     }

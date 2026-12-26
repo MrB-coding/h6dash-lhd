@@ -28,8 +28,43 @@ final class LocalAdb {
             A_CLSE = 0x45534c43, A_WRTE = 0x45545257, A_AUTH = 0x48545541;
     private static final int VERSION = 0x01000000, MAX_DATA = 256 * 1024;
 
+    /** An install is going through: AdbTimer leaves the connection on. */
+    static volatile boolean busy;
+
+    /**
+     * Wireless adb off, as "adb usb" does it from a laptop: adbd drops its Wi-Fi port and restarts. Null when the order was
+     * taken; the caller checks that the port has closed.
+     */
+    static String off(int port) {
+        boolean sent = false;
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress("127.0.0.1", port), 3000);
+            s.setSoTimeout(5000);
+            OutputStream out = s.getOutputStream();
+            DataInputStream in = new DataInputStream(s.getInputStream());
+            send(out, A_CNXN, VERSION, MAX_DATA, "host::\0".getBytes("UTF-8"));
+            Msg m = read(in);
+            if (m.cmd == A_AUTH) return "the head unit's debug connection wants a key";
+            if (m.cmd != A_CNXN) return "unexpected answer from the debug connection";
+            send(out, A_OPEN, 1, 0, "usb:\0".getBytes("UTF-8"));
+            m = read(in);
+            if (m.cmd != A_OKAY) return "the debug connection refused";
+            sent = true;
+            int remote = m.arg0;
+            while (true) {   // adbd restarts once its answer is read and closed
+                m = read(in);
+                if (m.cmd == A_WRTE) send(out, A_OKAY, 1, remote, null);
+                else if (m.cmd == A_CLSE) return null;
+            }
+        } catch (IOException e) { return sent ? null : "no answer: " + e.getMessage(); }
+    }
+
     /** Installs f; returns null on success, otherwise why not. */
     static String install(File f) {
+        busy = true;
+        try { return send(f); } finally { busy = false; }
+    }
+    private static String send(File f) {
         try (Socket s = new Socket()) {
             s.connect(new InetSocketAddress("127.0.0.1", PORT), 3000);
             s.setSoTimeout(120000);

@@ -48,7 +48,7 @@ public class ExtrasTest {
     @After public void carOff() throws Exception {
         if (ac != null) { ac.pause().stop().destroy(); ac = null; }
         pump(300);
-        AptivCarSettingFunction.GEAR = null; android.car.Car.available = false; Auto.reset(); WindowAuto.forget(); ScreenTest.stop(""); KeepAdb.forget(); KeepAdb.probe = new KeepAdb.Probe();
+        AptivCarSettingFunction.GEAR = null; android.car.Car.available = false; Auto.reset(); WindowAuto.forget(); ScreenTest.stop(""); KeepAdb.forget(); KeepAdb.probe = new KeepAdb.Probe(); AdbTimer.forget(); AdbTimer.port = new AdbTimer.Port();
     }
     private Car start(String... on) throws Exception {
         SharedPreferences.Editor e = prefs().edit().clear().putBoolean("demo", false).putBoolean("controls.on", true).putInt(Auto.K_DEFAULTS, 1);
@@ -289,13 +289,128 @@ public class ExtrasTest {
         assertEquals("off until switched on", "[]", set.toString());
         assertEquals("the test car stands in P", "P", c.gearLabel());
         press(get(page(), "adbSw"));
-        assertTrue(KeepAdb.on(c.prefs));
+        assertFalse("only this once", KeepAdb.on(c.prefs));
         waitFor(() -> KeepAdb.status.equals("Wireless adb is on."));
         assertEquals("[usb 2, usb 0]", set.toString());
         assertFalse(c.prefs.getBoolean(KeepAdb.K_HOST, true));
         for (int i = 0; i < 40; i++) KeepAdb.tick(c);
         pump(300);
         assertEquals("once each start", "[usb 2, usb 0]", set.toString());
+        assertTrue(AdbTimer.on);
+
+        // the switch again: off, and "After a restart" doesn't bring it back this time round
+        FakeOff o = new FakeOff(f); AdbTimer.port = o; set.clear();
+        press(get(page(), "keepSw")); assertTrue(KeepAdb.on(c.prefs));
+        press(get(page(), "adbSw"));
+        AdbTimer.step(c.context(), 1000);
+        assertFalse(AdbTimer.on || f.open); assertEquals(1, o.offs);
+        for (int i = 0; i < 40; i++) KeepAdb.tick(c);
+        pump(300);
+        assertEquals("nothing sent to the car", "[]", set.toString());
+    }
+
+    @Test public void switchSaysWhyNot() throws Exception {
+        FakePort f = new FakePort(); f.plugged = true;
+        Car c = adb(f); draw(c);
+        press(get(page(), "adbSw"));
+        assertEquals("Not turned on: unplug the USB port first.", KeepAdb.status);
+        f.plugged = false; CarPropertyManager.put(Car.P_SPEED, 0, 1000f); waitFor(() -> c.speedKmh > 1);
+        press(get(page(), "adbSw"));
+        assertEquals("Not turned on: only in P, standing still.", KeepAdb.status);
+        pump(300); assertEquals("[]", set.toString());
+    }
+
+    /** adbd's side of going off: closes the port, unless told it's stuck. */
+    private static final class FakeOff extends AdbTimer.Port {
+        final FakePort p; int offs; boolean stuck; long[] t = {0, 0, 0, 0};
+        FakeOff(FakePort p) { this.p = p; }
+        @Override boolean open() { return p.open; }
+        @Override String off() { offs++; if (!stuck) p.open = false; return null; }
+        @Override long[] traffic() { return t.clone(); }
+        @Override void sleep(long ms) { }
+        void idle(int packets) { t[0] += 41 * packets; t[1] += packets; t[2] += 52 * packets; t[3] += packets; }   // a Windows laptop, only connected
+    }
+
+    @Test public void adbGoesOffWhenUnused() {
+        android.content.Context a = RuntimeEnvironment.getApplication();
+        prefs().edit().clear().putInt(AdbTimer.K_MIN, 5).commit();
+        FakePort f = new FakePort(); FakeOff o = new FakeOff(f); KeepAdb.probe = f; AdbTimer.forget(); AdbTimer.port = o;
+        long s = 1000, now = 0;
+        AdbTimer.step(a, now); assertFalse(AdbTimer.on);
+        f.open = true;                                                     // however it came on
+        for (int i = 0; i < 200; i++) { now += s; o.idle(1); AdbTimer.step(a, now); }
+        assertTrue(AdbTimer.on);
+        o.t[2] += 52 + 400; o.t[3]++; now += s; AdbTimer.step(a, now);     // one command's answer: the time starts again
+        for (int i = 0; i < 299; i++) { now += s; o.idle(1); AdbTimer.step(a, now); }
+        assertEquals("not yet", 0, o.offs);
+        assertTrue(AdbTimer.line(prefs(), now), AdbTimer.line(prefs(), now).contains("Off in 1 min"));
+        now += s; o.idle(1); AdbTimer.step(a, now);
+        assertEquals("a laptop that is only connected doesn't keep it on", 1, o.offs);
+        assertFalse(AdbTimer.on); assertEquals("Turned off: not used for 5 min.", AdbTimer.line(prefs(), now));
+
+        // an install going through keeps it on; the car asleep for an hour counts as unused
+        f.open = true; now += s; AdbTimer.step(a, now);
+        LocalAdb.busy = true; now += 400 * s; AdbTimer.step(a, now); LocalAdb.busy = false;
+        assertEquals(1, o.offs);
+        now += 3600 * s; AdbTimer.step(a, now); assertEquals(2, o.offs);
+
+        // it doesn't close: tried again every 30 s, also with traffic; Android not counting traffic doesn't keep it on
+        f.open = true; o.stuck = true; o.t = new long[]{-1, -1, -1, -1};
+        now += s; AdbTimer.step(a, now); now += 300 * s; AdbTimer.step(a, now); assertEquals(3, o.offs);
+        assertTrue(AdbTimer.on); assertTrue(AdbTimer.line(prefs(), now).startsWith("Didn't turn off"));
+        now += 10 * s; AdbTimer.step(a, now); assertEquals(3, o.offs);
+        o.stuck = false; now += 20 * s; AdbTimer.step(a, now); assertEquals(4, o.offs); assertFalse(AdbTimer.on);
+    }
+
+    /** As AutoService starts it: finds adb on by itself, and the switch turns it off at once. */
+    @Test public void adbTimerRunsByItself() throws Exception {
+        FakePort f = new FakePort(); f.open = true; FakeOff o = new FakeOff(f); KeepAdb.probe = f; AdbTimer.forget(); AdbTimer.port = o;
+        Robolectric.buildService(AutoService.class).create().get().onStartCommand(null, 0, 1);
+        waitFor(() -> AdbTimer.on);
+        AdbTimer.off();
+        waitFor(() -> !AdbTimer.on && !AdbTimer.turningOff);
+        assertFalse(f.open); assertEquals(1, o.offs);
+    }
+
+    @Test public void adbTimeHasNoNever() {
+        SharedPreferences p = prefs(); p.edit().clear().commit();
+        assertEquals(10, AdbTimer.minutes(p));
+        for (int i = 0; i < 9; i++) AdbTimer.change(p, 1);
+        assertEquals(60, AdbTimer.minutes(p));
+        for (int i = 0; i < 9; i++) AdbTimer.change(p, -1);
+        assertEquals(5, AdbTimer.minutes(p));
+        p.edit().putInt(AdbTimer.K_MIN, 0).commit(); assertEquals(10, AdbTimer.minutes(p));
+    }
+
+    /** What goes over the wire is what "adb usb" sends, and the answer is read to the end (adbd restarts after that). */
+    @Test public void offIsAdbUsb() throws Exception {
+        try (java.net.ServerSocket srv = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            StringBuffer got = new StringBuffer();
+            Thread t = new Thread(() -> {
+                try (java.net.Socket s = srv.accept()) {
+                    java.io.DataInputStream in = new java.io.DataInputStream(s.getInputStream());
+                    got.append(msg(in)).append(' '); say(s, "CNXN", 0x01000000, 4096, "device::");
+                    got.append(msg(in)).append(' '); say(s, "OKAY", 7, 1, ""); say(s, "WRTE", 7, 1, "restarting in USB mode\n");
+                    got.append(msg(in)); say(s, "CLSE", 7, 1, "");
+                } catch (Exception e) { got.append(e); }
+            });
+            t.start();
+            assertNull(LocalAdb.off(srv.getLocalPort()));
+            t.join(5000);
+            assertEquals("CNXN:host:: OPEN:usb: OKAY:", got.toString());
+        }
+        assertNotNull("nobody there", LocalAdb.off(1));
+    }
+    private static String msg(java.io.DataInputStream in) throws Exception {
+        byte[] h = new byte[24]; in.readFully(h);
+        byte[] d = new byte[java.nio.ByteBuffer.wrap(h).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(12)]; in.readFully(d);
+        return new String(h, 0, 4, "UTF-8") + ":" + new String(d, "UTF-8").replace("\0", "");
+    }
+    private static void say(java.net.Socket s, String cmd, int a, int b, String text) throws Exception {
+        byte[] d = text.getBytes("UTF-8"), c = cmd.getBytes("UTF-8");
+        java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(24 + d.length).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        o.put(c).putInt(a).putInt(b).putInt(d.length).putInt(0).putInt(java.nio.ByteBuffer.wrap(c).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt() ^ -1).put(d);
+        s.getOutputStream().write(o.array()); s.getOutputStream().flush();
     }
 
     @Test public void adbLeavesAPluggedInPhoneAlone() throws Exception {

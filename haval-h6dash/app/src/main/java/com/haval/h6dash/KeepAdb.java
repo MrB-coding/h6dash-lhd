@@ -11,7 +11,9 @@ import java.net.Socket;
 
 /**
  * Wireless adb back on after the screen restarts (owner's ask, 2026-12-26: "as long as it doesn't break Android Auto").
- * Off until switched on in Vehicle › Extras. The car's TCP/IP mode starts wireless adb, then the port goes straight back to
+ * Off until switched on in Vehicle › Extras ("On after a restart"); the "Wireless adb" switch there does the same once, now().
+ * AdbTimer turns it off again when nothing uses it, and it then stays off until the next start or the switch.
+ * The car's TCP/IP mode starts wireless adb, then the port goes straight back to
  * Host, which Android Auto needs; adb was seen to stay on in Host on this car (2026-12-26, after "adb tcpip").
  * Only in P, standing still, with nothing in the USB port for QUIET ticks, and tried once each time the screen starts.
  */
@@ -52,13 +54,29 @@ final class KeepAdb {
     }
     static synchronized void forget() { tried = false; quiet = 0; status = ""; }
 
+    static boolean busy() { return busy; }
+    /** Turned off for this start of the screen: don't bring it back by itself. */
+    static synchronized void enough(Context c) {
+        tried = true; quiet = 0; status = "";
+        c.getSharedPreferences("h6dash", Context.MODE_PRIVATE).edit().putInt(K_TRIED, boot(c)).apply();
+    }
+    /** The switch: on now, or why not. */
+    static synchronized void now(Car c) {
+        if (busy) return;
+        if (c.demo) status = "Demo mode, nothing sent.";
+        else if (!c.controls.enabled()) status = "Not turned on: Controls are off.";
+        else if (!still(c)) status = "Not turned on: only in P, standing still.";
+        else if (probe.plugged(c.context())) status = "Not turned on: unplug the USB port first.";
+        else { status = ""; run(c, false); }
+    }
+
     /** From the car loop, about once a second. */
     static synchronized void tick(final Car c) {
         if (busy || c.demo) return;
         final SharedPreferences p = c.prefs;
         if (p.getBoolean(K_HOST, false)) { run(c, true); return; }   // H6 Dash stopped halfway: Host first, whatever else
         if (!on(p) || tried) { quiet = 0; return; }
-        int boot = boot(c);
+        int boot = boot(c.context());
         if (boot > 0 && p.getInt(K_TRIED, 0) == boot) { tried = true; return; }
         if (!c.controls.enabled()) { quiet = 0; status = "Waiting: Controls are off."; return; }
         if (!still(c)) { quiet = 0; status = "Waiting until you're in P."; return; }
@@ -68,7 +86,7 @@ final class KeepAdb {
         run(c, false);
     }
     private static boolean still(Car c) { return c.controls.parked() && "P".equals(c.gearLabel()); }
-    private static int boot(Car c) { return Settings.Global.getInt(c.context().getContentResolver(), Settings.Global.BOOT_COUNT, 0); }
+    private static int boot(Context c) { return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0); }
 
     private static void run(final Car c, final boolean hostOnly) {
         busy = true;
@@ -81,10 +99,10 @@ final class KeepAdb {
 
     private static void turnOn(Car c) {
         tried = true;
-        c.prefs.edit().putInt(K_TRIED, boot(c)).commit();
-        if (probe.open()) { status = "Wireless adb is on."; return; }
+        c.prefs.edit().putInt(K_TRIED, boot(c.context())).commit();
+        if (probe.open()) { status = "Wireless adb is on."; AdbTimer.cameOn(); return; }
         Integer was = c.aptiv.usbMode(c.context());
-        if (was == null || was != HOST) { status = "Left alone: the USB port isn't on Host."; return; }
+        if (was == null || was != HOST) { status = "Left alone: the USB port isn't on Host. Tap Host first."; return; }
         c.prefs.edit().putBoolean(K_HOST, true).commit();   // before the port moves, so a crash can't leave it there
         String e;
         try {
@@ -93,7 +111,9 @@ final class KeepAdb {
         } finally { backToHost(c); }
         if (c.prefs.getBoolean(K_HOST, false)) return;   // backToHost said why, and is tried again
         probe.sleep(3000);
-        status = e != null ? "Didn't turn on (" + e + ")." : probe.open() ? "Wireless adb is on." : "Didn't stay on. The USB port is back on Host.";
+        boolean open = probe.open();
+        if (open) AdbTimer.cameOn();
+        status = e != null ? "Didn't turn on (" + e + ")." : open ? "Wireless adb is on." : "Didn't stay on. The USB port is back on Host.";
         L.i("keep adb: " + status);
     }
 
