@@ -48,7 +48,7 @@ public class ExtrasTest {
     @After public void carOff() throws Exception {
         if (ac != null) { ac.pause().stop().destroy(); ac = null; }
         pump(300);
-        AptivCarSettingFunction.GEAR = null; android.car.Car.available = false; Auto.reset(); WindowAuto.forget(); ScreenTest.stop("");
+        AptivCarSettingFunction.GEAR = null; android.car.Car.available = false; Auto.reset(); WindowAuto.forget(); ScreenTest.stop(""); KeepAdb.forget(); KeepAdb.probe = new KeepAdb.Probe();
     }
     private Car start(String... on) throws Exception {
         SharedPreferences.Editor e = prefs().edit().clear().putBoolean("demo", false).putBoolean("controls.on", true).putInt(Auto.K_DEFAULTS, 1);
@@ -267,6 +267,70 @@ public class ExtrasTest {
     }
 
     /** The map card: with Android Auto on, its button opens Android Auto; with it off, CarPlay. No map file: it says what to run. */
+    /** A stand-in for the port: adb opens in TCP/IP, and stays open in Host unless told otherwise. */
+    private static class FakePort extends KeepAdb.Probe {
+        volatile boolean open, plugged, starts = true, stays = true;
+        @Override boolean open() { if (AptivCarSetting.usb == 2) open = starts; else if (!stays) open = false; return open; }
+        @Override boolean plugged(android.content.Context c) { return plugged; }
+        @Override void sleep(long ms) { }
+    }
+    private Car adb(FakePort f, String... on) throws Exception {
+        KeepAdb.forget(); KeepAdb.probe = f;
+        AptivCarSettingFunction.GEAR = 0;
+        Car c = start(on);
+        return c;
+    }
+
+    @Test public void adbComesOnAndPortGoesBackToHost() throws Exception {
+        FakePort f = new FakePort();
+        Car c = adb(f); draw(c);
+        for (int i = 0; i < 40; i++) KeepAdb.tick(c);
+        pump(300);
+        assertEquals("off until switched on", "[]", set.toString());
+        assertEquals("the test car stands in P", "P", c.gearLabel());
+        press(get(page(), "adbSw"));
+        assertTrue(KeepAdb.on(c.prefs));
+        waitFor(() -> KeepAdb.status.equals("Wireless adb is on."));
+        assertEquals("[usb 2, usb 0]", set.toString());
+        assertFalse(c.prefs.getBoolean(KeepAdb.K_HOST, true));
+        for (int i = 0; i < 40; i++) KeepAdb.tick(c);
+        pump(300);
+        assertEquals("once each start", "[usb 2, usb 0]", set.toString());
+    }
+
+    @Test public void adbLeavesAPluggedInPhoneAlone() throws Exception {
+        FakePort f = new FakePort(); f.plugged = true;
+        Car c = adb(f, KeepAdb.K_ON);
+        for (int i = 0; i < 40; i++) KeepAdb.tick(c);
+        pump(500);
+        assertEquals("phone in the port", "[]", set.toString());
+        assertEquals("Waiting until the USB port is empty.", KeepAdb.status);
+        CarPropertyManager.put(Car.P_SPEED, 0, 1000f); waitFor(() -> c.speedKmh > 1);
+        f.plugged = false;
+        for (int i = 0; i < 40; i++) KeepAdb.tick(c);
+        pump(500);
+        assertEquals("moving", "[]", set.toString());
+        // the car's own hub isn't a phone; an accessory-mode phone, a OnePlus and an iPhone are
+        assertTrue(KeepAdb.own(1060) && KeepAdb.own(1276) && KeepAdb.own(1155));
+        assertFalse(KeepAdb.own(6353) || KeepAdb.own(8921) || KeepAdb.own(0x05AC));
+    }
+
+    @Test public void adbAlwaysEndsOnHost() throws Exception {
+        FakePort f = new FakePort(); f.starts = false;
+        Car c = adb(f, KeepAdb.K_ON);
+        waitFor(() -> KeepAdb.status.startsWith("Didn't stay on"));
+        assertEquals("[usb 2, usb 0]", set.toString());
+        // stopped halfway last time: Host again, even switched off and with a phone in the port
+        KeepAdb.set(c.prefs, false); f.plugged = true; set.clear(); AptivCarSetting.usb = 2;
+        c.prefs.edit().putBoolean(KeepAdb.K_HOST, true).commit();
+        waitFor(() -> !c.prefs.getBoolean(KeepAdb.K_HOST, true));
+        assertEquals("[usb 0]", set.toString());
+        // the owner put the port on something else: left alone
+        KeepAdb.set(c.prefs, true); f.plugged = false; set.clear(); AptivCarSetting.usb = 1;
+        waitFor(() -> KeepAdb.status.startsWith("Left alone"));
+        assertEquals("[]", set.toString());
+    }
+
     @Test public void mapCard() throws Exception {
         Car c = start(HomePage.K_MAP_ON);
         HomePage home = (HomePage) ((List<?>) get(ac.get(), "pages")).get(Car.TAB_HOME);

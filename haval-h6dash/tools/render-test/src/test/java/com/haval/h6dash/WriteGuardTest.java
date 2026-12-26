@@ -26,7 +26,7 @@ public class WriteGuardTest {
         // the amplifier's sound, driver's ask 2026-12-23 (only through Controls, checked by CarSound's allow-list)
         "setTuningCommand", "setSpeakerDelay", "setAudioBalance", "setAudioFade", "setSpeedCompensationLevel",
         "setAudioBestPosition", "setAudioEQ", "enableDTSForInternalAMP",
-        "setFactoryUSBMode"));   // the USB port's mode, owner's ask 2026-12-26 (only through Controls.usbMode, parked)
+        "setFactoryUSBMode"));   // the USB port's mode, owner's ask 2026-12-26 (only through Controls.usbMode and usbForAdb, parked)
 
     static File src() {
         File dir = new File(System.getProperty("src.dir", "src/main-java/com/haval/h6dash"));

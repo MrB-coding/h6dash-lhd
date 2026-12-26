@@ -488,6 +488,12 @@ final class Controls {
         }});
     }
 
+    /** For KeepAdb only, which checks P, standing still and an empty port first: TCP/IP for a moment, or back to Host. Null when sent. */
+    String usbForAdb(int mode) {
+        if (car.demo || mode != KeepAdb.HOST && mode != KeepAdb.TCPIP) return "not allowed";
+        return car.aptiv.sendUsbMode(car.context(), mode);
+    }
+
     private String clusterErr = "";
     private void note(String what, String err) {
         String e = err == null ? "" : what + ": " + err;
