@@ -1,13 +1,19 @@
 package com.haval.h6dash;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
@@ -16,12 +22,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Online location search (OpenStreetMap Photon with Nominatim fallback) and turn-by-turn routing
- * (OSRM) over Wi-Fi / phone hotspot (LHD build, 2026-12-26). Draws the route on Home's map, tracks
- * progress and ETA, auto-reroutes when off the route, and feeds turn arrows to ClusterGuide (HUD).
+ * Online location search and turn-by-turn routing over Wi-Fi / phone hotspot (LHD build, 2026-12-26).
+ * When a private Google Maps API key is set on the car (SharedPreferences or maps/google-key.txt),
+ * uses Google Places API (New) for search and Google Routes API (TRAFFIC_AWARE) for live-traffic
+ * routing; otherwise falls back automatically to ArcGIS + Nominatim and OSRM.
  */
 final class MapNav {
-    static final String K_RECENTS = "nav.recents";
+    static final String K_RECENTS = "nav.recents", K_GOOGLE_KEY = "nav.gkey", KEY_FILE = "google-key.txt";
     static final double OFF_ROUTE_M = 65, ARRIVE_M = 35;
     static final long FIX_MS = 5000, DONE_MS = 8000, REROUTE_COOLDOWN_MS = 12000;
     private static final double M_PER_DEG = Math.toRadians(1) * 6371000;
@@ -29,10 +36,42 @@ final class MapNav {
     private static final String UA = "H6Dash-LHD/1.35 (Android; Haval H6)";
 
     /** Endpoints (package-private so unit tests can point at a local server). */
+    static String googlePlacesUrl = "https://places.googleapis.com/v1/places:searchText";
+    static String googleRoutesUrl = "https://routes.googleapis.com/directions/v2:computeRoutes";
     static String arcgisUrl = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates";
     static String nominatimUrl = "https://nominatim.openstreetmap.org/search";
     /** HTTP: router.project-osrm.org requires TLS 1.3 which Android 9 (API 28) does not support. */
     static String osrmUrl = "http://router.project-osrm.org";
+
+    /** Reads the private Google Maps API key from prefs or maps/google-key.txt. Never logged. */
+    static String googleKey(Context ctx, SharedPreferences prefs) {
+        if (prefs != null) {
+            String k = prefs.getString(K_GOOGLE_KEY, "");
+            if (k != null && !k.trim().isEmpty()) return k.trim();
+        }
+        if (ctx != null) {
+            File f = new File(MapUpdater.dir(ctx), KEY_FILE);
+            if (f.isFile() && f.length() > 0 && f.length() < 512) {
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
+                    for (String line; (line = r.readLine()) != null; ) {
+                        String t = line.trim();
+                        if (!t.isEmpty() && !t.startsWith("#")) return t;
+                    }
+                } catch (Throwable ignore) {}
+            }
+        }
+        return "";
+    }
+
+    static String googleKey(Car car) {
+        return car == null ? "" : googleKey(car.context(), car.prefs);
+    }
+
+    static String maskedKey(String key) {
+        if (key == null || key.isEmpty()) return "Not set";
+        if (key.length() <= 8) return "••••" + key.substring(Math.max(0, key.length() - 2));
+        return key.substring(0, 4) + "••••" + key.substring(key.length() - 4);
+    }
 
     static final class Place {
         final String name, sub;
@@ -175,8 +214,9 @@ final class MapNav {
         }
         if (car != null && car.prefs != null) saveRecent(car.prefs, p);
         final double[] from = origin(car);
+        final String gKey = googleKey(car);
         new Thread(new Runnable() { public void run() {
-            fetchAsync(my, from[0], from[1], p, false);
+            fetchAsync(my, gKey, from[0], from[1], p, false);
         }}, "h6dash-route").start();
     }
 
@@ -188,9 +228,19 @@ final class MapNav {
         return new double[]{25.2048, 55.2708};
     }
 
-    private static void fetchAsync(int my, double fromLat, double fromLon, Place p, boolean reroute) {
+    private static void fetchAsync(int my, String gKey, double fromLat, double fromLon, Place p, boolean reroute) {
         try {
-            NavRoute r = fetchRoute(fromLat, fromLon, p.lat, p.lon);
+            NavRoute r = null;
+            String via = "osrm";
+            if (gKey != null && !gKey.isEmpty()) {
+                try {
+                    r = fetchGoogleRoute(gKey, fromLat, fromLon, p.lat, p.lon);
+                    via = "google";
+                } catch (Throwable t) {
+                    L.w("nav: google route failed, falling back to OSRM: " + t.getMessage());
+                }
+            }
+            if (r == null) r = fetchRoute(fromLat, fromLon, p.lat, p.lon);
             synchronized (MapNav.class) {
                 if (my != seq) return;
                 route = r;
@@ -204,7 +254,7 @@ final class MapNav {
                     progress = new Progress(ClusterBridge.ARRIVE, r.totalDist, "Arrive", p.name, r.totalDist, r.totalDur, false, false);
                 }
                 version++;
-                L.i("nav: " + (reroute ? "rerouted " : "route ") + Math.round(r.totalDist) + " m, " + r.steps.size() + " steps");
+                L.i("nav: " + (reroute ? "rerouted " : "route ") + via + " " + Math.round(r.totalDist) + " m, " + r.steps.size() + " steps");
             }
         } catch (Throwable t) {
             synchronized (MapNav.class) {
@@ -257,8 +307,9 @@ final class MapNav {
                 final int my = seq;
                 final double fLat = c.lat, fLon = c.lon;
                 final Place target = d;
+                final String gKey = googleKey(c);
                 new Thread(new Runnable() { public void run() {
-                    fetchAsync(my, fLat, fLon, target, true);
+                    fetchAsync(my, gKey, fLat, fLon, target, true);
                 }}, "h6dash-reroute").start();
             }
         } else {
@@ -275,13 +326,29 @@ final class MapNav {
         return new Route.Cue(next.arrow, toTurn, next.hud(), false);
     }
 
-    // ------------------------------------------------------------------ search (ArcGIS primary + Nominatim supplement)
+    // ------------------------------------------------------------------ search (Google Places primary if key set, else ArcGIS + Nominatim)
     static List<Place> search(String query, double nearLat, double nearLon) throws IOException {
+        return search((String) null, query, nearLat, nearLon);
+    }
+
+    static List<Place> search(Car car, String query, double nearLat, double nearLon) throws IOException {
+        return search(googleKey(car), query, nearLat, nearLon);
+    }
+
+    static List<Place> search(String gKey, String query, double nearLat, double nearLon) throws IOException {
         String q = query == null ? "" : query.trim();
         if (q.isEmpty()) return new ArrayList<Place>();
-        List<Place> out = new ArrayList<Place>();
         boolean inUae = !Double.isNaN(nearLat) && !Double.isNaN(nearLon)
                 && nearLat >= 22.4 && nearLat <= 26.6 && nearLon >= 51.2 && nearLon <= 56.8;
+        if (gKey != null && !gKey.isEmpty()) {
+            try {
+                List<Place> gp = searchGoogle(gKey, q, nearLat, nearLon, inUae);
+                if (!gp.isEmpty()) return gp;
+            } catch (Throwable t) {
+                L.w("nav: google search failed, falling back: " + t.getMessage());
+            }
+        }
+        List<Place> out = new ArrayList<Place>();
         IOException lastErr = null;
         int strongArcgis = 0;
         try {
@@ -422,7 +489,192 @@ final class MapNav {
         return out;
     }
 
-    // ------------------------------------------------------------------ routing (OSRM)
+    static List<Place> searchGoogle(String apiKey, String q, double nearLat, double nearLon, boolean inUae) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("textQuery", q);
+        body.put("languageCode", "en");
+        body.put("maxResultCount", 8);
+        if (inUae) body.put("regionCode", "AE");
+        if (!Double.isNaN(nearLat) && !Double.isNaN(nearLon)) {
+            JSONObject center = new JSONObject().put("latitude", nearLat).put("longitude", nearLon);
+            JSONObject circle = new JSONObject().put("center", center).put("radius", 30000.0);
+            body.put("locationBias", new JSONObject().put("circle", circle));
+        }
+        String resp = httpPostJson(googlePlacesUrl, body.toString(), apiKey,
+                "places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.primaryTypeDisplayName");
+        return parseGooglePlaces(resp, nearLat, nearLon);
+    }
+
+    static List<Place> parseGooglePlaces(String jsonStr, double nearLat, double nearLon) {
+        List<Place> out = new ArrayList<Place>();
+        try {
+            JSONObject root = new JSONObject(jsonStr);
+            JSONArray ps = root.optJSONArray("places");
+            if (ps == null) return out;
+            for (int i = 0; i < ps.length(); i++) {
+                JSONObject o = ps.optJSONObject(i);
+                if (o == null) continue;
+                JSONObject loc = o.optJSONObject("location");
+                if (loc == null) continue;
+                double lat = loc.optDouble("latitude", Double.NaN), lon = loc.optDouble("longitude", Double.NaN);
+                if (Double.isNaN(lat) || Double.isNaN(lon)) continue;
+                JSONObject dn = o.optJSONObject("displayName");
+                String name = dn != null ? dn.optString("text", "").trim() : "";
+                String addr = o.optString("shortFormattedAddress", "").trim();
+                if (addr.isEmpty()) addr = o.optString("formattedAddress", "").trim();
+                JSONObject pt = o.optJSONObject("primaryTypeDisplayName");
+                String type = pt != null ? pt.optString("text", "").trim() : "";
+                if (name.isEmpty()) name = addr.isEmpty() ? "Location" : addr;
+                StringBuilder sub = new StringBuilder();
+                if (!type.isEmpty() && !type.equalsIgnoreCase(name)) sub.append(type);
+                if (!addr.isEmpty() && !addr.equalsIgnoreCase(name)) {
+                    if (sub.length() > 0) sub.append(" · ");
+                    sub.append(addr);
+                }
+                double dm = !Double.isNaN(nearLat) && !Double.isNaN(nearLon) ? TrackRecorder.metres(nearLat, nearLon, lat, lon) : Double.NaN;
+                out.add(new Place(name, sub.toString(), lat, lon, dm, 100));
+            }
+        } catch (Throwable t) { L.w("nav: google places parse: " + t); }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ routing (Google Routes TRAFFIC_AWARE + OSRM fallback)
+    static NavRoute fetchGoogleRoute(String apiKey, double fromLat, double fromLon, double toLat, double toLon) throws Exception {
+        JSONObject orig = new JSONObject().put("location", new JSONObject().put("latLng",
+                new JSONObject().put("latitude", fromLat).put("longitude", fromLon)));
+        JSONObject dst = new JSONObject().put("location", new JSONObject().put("latLng",
+                new JSONObject().put("latitude", toLat).put("longitude", toLon)));
+        JSONObject body = new JSONObject()
+                .put("origin", orig)
+                .put("destination", dst)
+                .put("travelMode", "DRIVE")
+                .put("routingPreference", "TRAFFIC_AWARE")
+                .put("languageCode", "en-US")
+                .put("units", "METRIC");
+        String resp = httpPostJson(googleRoutesUrl, body.toString(), apiKey,
+                "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,"
+                        + "routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,"
+                        + "routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation");
+        return parseGoogleRoute(resp);
+    }
+
+    static NavRoute parseGoogleRoute(String jsonStr) throws Exception {
+        JSONObject root = new JSONObject(jsonStr);
+        JSONArray routes = root.optJSONArray("routes");
+        if (routes == null || routes.length() == 0) throw new IOException("No route found");
+        JSONObject r0 = routes.getJSONObject(0);
+        double totalDist = r0.optDouble("distanceMeters", 0);
+        double totalDur = parseGoogleDuration(r0.optString("duration", "0s"));
+        JSONObject poly = r0.optJSONObject("polyline");
+        String enc = poly != null ? poly.optString("encodedPolyline", "") : "";
+        List<double[]> pts = decodePolyline(enc);
+        int n = pts.size();
+        if (n < 2) throw new IOException("Route too short");
+        double[] lat = new double[n], lon = new double[n], cum = new double[n];
+        for (int i = 0; i < n; i++) {
+            lat[i] = pts.get(i)[0];
+            lon[i] = pts.get(i)[1];
+            if (i > 0) cum[i] = cum[i - 1] + TrackRecorder.metres(lat[i - 1], lon[i - 1], lat[i], lon[i]);
+        }
+        double polyTotal = cum[n - 1];
+        if (totalDist <= 0) totalDist = polyTotal;
+
+        List<Step> steps = new ArrayList<Step>();
+        JSONArray legs = r0.optJSONArray("legs");
+        if (legs != null && legs.length() > 0) {
+            JSONArray js = legs.getJSONObject(0).optJSONArray("steps");
+            if (js != null) {
+                int searchFrom = 0;
+                for (int i = 0; i < js.length(); i++) {
+                    JSONObject st = js.getJSONObject(i);
+                    JSONObject ni = st.optJSONObject("navigationInstruction");
+                    String man = ni != null ? ni.optString("maneuver", "") : "";
+                    String instrRaw = ni != null ? ni.optString("instructions", "").trim() : "";
+                    if ("DEPART".equals(man) || (i == 0 && instrRaw.startsWith("Head "))) continue;
+                    JSONObject sl = st.optJSONObject("startLocation");
+                    JSONObject ll = sl != null ? sl.optJSONObject("latLng") : null;
+                    double mLat = ll != null ? ll.optDouble("latitude", lat[0]) : lat[0];
+                    double mLon = ll != null ? ll.optDouble("longitude", lon[0]) : lon[0];
+
+                    int bestIdx = searchFrom;
+                    double bestD = Double.MAX_VALUE;
+                    for (int k = searchFrom; k < n; k++) {
+                        double d = TrackRecorder.metres(lat[k], lon[k], mLat, mLon);
+                        if (d < bestD) { bestD = d; bestIdx = k; }
+                        else if (bestD < 30 && d > 120) break;
+                    }
+                    searchFrom = bestIdx;
+                    double at = cum[bestIdx];
+                    int arrow = googleArrow(man);
+                    // Clean first line of instruction (Google sometimes includes "\nDestination will be on the right")
+                    int nl = instrRaw.indexOf('\n');
+                    String clean = nl > 0 ? instrRaw.substring(0, nl).trim() : instrRaw;
+                    String instr = clean, road = "";
+                    int onto = clean.indexOf(" onto ");
+                    if (onto > 0) {
+                        instr = clean.substring(0, onto).trim();
+                        road = clean.substring(onto + 6).trim();
+                    } else if (instr.isEmpty()) {
+                        instr = googleText(man);
+                    }
+                    double sd = st.optDouble("distanceMeters", 0);
+                    double stDur = parseGoogleDuration(st.optString("staticDuration", "0s"));
+                    steps.add(new Step(at, arrow, instr, road, sd, stDur, mLat, mLon));
+                }
+            }
+        }
+        steps.add(new Step(polyTotal, ClusterBridge.ARRIVE, "Arrive", "", 0, 0, lat[n - 1], lon[n - 1]));
+        return new NavRoute(lat, lon, cum, polyTotal, totalDur, steps);
+    }
+
+    static double parseGoogleDuration(String s) {
+        if (s == null || s.isEmpty()) return 0;
+        String t = s.endsWith("s") ? s.substring(0, s.length() - 1) : s;
+        try { return Double.parseDouble(t); } catch (NumberFormatException e) { return 0; }
+    }
+
+    static int googleArrow(String man) {
+        if (man == null) return ClusterBridge.STRAIGHT;
+        if (man.contains("UTURN")) return ClusterBridge.U_TURN;
+        if (man.contains("LEFT")) return ClusterBridge.LEFT;
+        if (man.contains("RIGHT")) return ClusterBridge.RIGHT;
+        return ClusterBridge.STRAIGHT;
+    }
+
+    static String googleText(String man) {
+        if (man == null || man.isEmpty()) return "Continue";
+        if (man.contains("UTURN")) return "Make a U-turn";
+        if (man.contains("ROUNDABOUT")) return "Roundabout";
+        if (man.contains("RAMP_LEFT")) return "Exit left";
+        if (man.contains("RAMP_RIGHT")) return "Exit right";
+        if (man.contains("SLIGHT_LEFT")) return "Slight left";
+        if (man.contains("SLIGHT_RIGHT")) return "Slight right";
+        if (man.contains("SHARP_LEFT")) return "Sharp left";
+        if (man.contains("SHARP_RIGHT")) return "Sharp right";
+        if (man.contains("LEFT")) return "Turn left";
+        if (man.contains("RIGHT")) return "Turn right";
+        if (man.contains("MERGE")) return "Merge";
+        return "Continue";
+    }
+
+    /** Decodes a standard Google encoded polyline (precision 1e5) into {lat, lon} pairs. */
+    static List<double[]> decodePolyline(String enc) {
+        List<double[]> pts = new ArrayList<double[]>();
+        if (enc == null || enc.isEmpty()) return pts;
+        int i = 0, len = enc.length(), lat = 0, lng = 0;
+        while (i < len) {
+            int b, shift = 0, res = 0;
+            do { b = enc.charAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < len);
+            lat += ((res & 1) != 0 ? ~(res >> 1) : (res >> 1));
+            if (i >= len) break;
+            shift = 0; res = 0;
+            do { b = enc.charAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < len);
+            lng += ((res & 1) != 0 ? ~(res >> 1) : (res >> 1));
+            pts.add(new double[]{lat / 1e5, lng / 1e5});
+        }
+        return pts;
+    }
+
     static NavRoute fetchRoute(double fromLat, double fromLon, double toLat, double toLon) throws Exception {
         String url = String.format(Locale.US, "%s/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
                 osrmUrl, fromLon, fromLat, toLon, toLat);
@@ -579,6 +831,32 @@ final class MapNav {
     }
 
     // ------------------------------------------------------------------ HTTP
+    private static String httpPostJson(String url, String jsonBody, String apiKey, String fieldMask) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("User-Agent", UA);
+        c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+        c.setRequestProperty("X-Goog-Api-Key", apiKey);
+        if (fieldMask != null && !fieldMask.isEmpty()) c.setRequestProperty("X-Goog-FieldMask", fieldMask);
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(10000);
+        try {
+            byte[] payload = jsonBody.getBytes("UTF-8");
+            try (OutputStream os = c.getOutputStream()) { os.write(payload); }
+            int code = c.getResponseCode();
+            if (code != 200) throw new IOException("HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                return b.toString("UTF-8");
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
     private static String httpGet(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestProperty("User-Agent", UA);
