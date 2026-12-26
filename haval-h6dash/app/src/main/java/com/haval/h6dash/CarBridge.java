@@ -216,6 +216,24 @@ final class CarBridge {
         return out;
     }
 
+    /** What the car says about each property: read / write / both, when it changes, and its limits. For the full scan. */
+    Map<Integer, String> limits() {
+        Map<Integer, String> out = new HashMap<Integer, String>();
+        Object p = prop;
+        if (p == null) return out;
+        try {
+            for (Object c : (List<?>) p.getClass().getMethod("getPropertyList").invoke(p)) {
+                StringBuilder b = new StringBuilder();
+                try { b.append("access=").append(c.getClass().getMethod("getAccess").invoke(c)); } catch (Throwable ignore) {}
+                try { b.append(" change=").append(c.getClass().getMethod("getChangeMode").invoke(c)); } catch (Throwable ignore) {}
+                try { Object v = c.getClass().getMethod("getMinValue").invoke(c); if (v != null) b.append(" min=").append(v); } catch (Throwable ignore) {}
+                try { Object v = c.getClass().getMethod("getMaxValue").invoke(c); if (v != null) b.append(" max=").append(v); } catch (Throwable ignore) {}
+                try { out.put((Integer) c.getClass().getMethod("getPropertyId").invoke(c), b.toString().trim()); } catch (Throwable ignore) {}
+            }
+        } catch (Throwable t) { L.w("limits: " + t); }
+        return out;
+    }
+
     static String render(Object v) {
         if (v == null) return "—";
         if (v instanceof Float || v instanceof Double) {

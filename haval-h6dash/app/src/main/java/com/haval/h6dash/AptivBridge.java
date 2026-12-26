@@ -25,6 +25,7 @@ final class AptivBridge {
     AptivBridge(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
     boolean ready() { return setting != null; }
+    Context context() { return ctx; }
     boolean hvacReady() { return hvac != null; }
     String status() { return status; }
 
