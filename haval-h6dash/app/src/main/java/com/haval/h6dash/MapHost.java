@@ -36,6 +36,8 @@ interface MapHost {
     String roadAt(float x, float y);
     /** The drive so far: lon, lat pairs. */
     void trail(double[] lonLat, int n);
+    /** Active navigation route: lon, lat pairs and destination pin (n < 2 clears it). */
+    void route(double[] lonLat, int n, double destLat, double destLon);
     /** Road watch's saved potholes: lon, lat pairs and times hit; ahead is the index of the one coming up, or -1. */
     void potholes(double[] lonLat, int[] hits, int n, int ahead);
     /** The view's height in pixels (0 while hidden). */

@@ -89,6 +89,7 @@ final class MapPane implements MapHost {
             loading = false; style = s; styleNight = n; problem = "";
             L.i("map: style " + (n ? "night" : "day") + " loaded");
             if (trailN > 1) trail(trailPts, trailN);
+            if (routeN > 1) route(routePts, routeN, routeDestLat, routeDestLon);
             if (holeN > 0) potholes(holePts, holeHits, holeN, holeAhead);
             if (night != styleNight) loadStyle();   // switched again while it loaded
         });
@@ -189,6 +190,29 @@ final class MapPane implements MapHost {
         List<Point> pts = new ArrayList<>(n);
         for (int i = 0; i < n; i++) pts.add(Point.fromLngLat(lonLat[i * 2], lonLat[i * 2 + 1]));
         s.setGeoJson(LineString.fromLngLats(pts));
+    }
+
+    private double[] routePts = new double[0];
+    private int routeN;
+    private double routeDestLat = Double.NaN, routeDestLon = Double.NaN;
+    @Override public void route(double[] lonLat, int n, double destLat, double destLon) {
+        routePts = lonLat == null ? new double[0] : lonLat;
+        routeN = n; routeDestLat = destLat; routeDestLon = destLon;
+        if (style == null) return;
+        GeoJsonSource rs = style.getSourceAs("route");
+        if (rs != null) {
+            if (n < 2) rs.setGeoJson(FeatureCollection.fromFeatures(new ArrayList<>()));
+            else {
+                List<Point> pts = new ArrayList<>(n);
+                for (int i = 0; i < n; i++) pts.add(Point.fromLngLat(lonLat[i * 2], lonLat[i * 2 + 1]));
+                rs.setGeoJson(LineString.fromLngLats(pts));
+            }
+        }
+        GeoJsonSource ds = style.getSourceAs("dest");
+        if (ds != null) {
+            if (n < 2 || Double.isNaN(destLat) || Double.isNaN(destLon)) ds.setGeoJson(FeatureCollection.fromFeatures(new ArrayList<>()));
+            else ds.setGeoJson(Point.fromLngLat(destLon, destLat));
+        }
     }
 
     private double[] holePts = new double[0];

@@ -13,8 +13,8 @@ import android.graphics.RectF;
  */
 final class HomePage extends Page {
     interface Go { void to(int page); }
-    /** Not a tab: directions on the phone's screen, Android Auto or CarPlay. */
-    static final int TO_PHONE_MAPS = -3;
+    /** Not a tab: directions on the phone's screen, Android Auto or CarPlay, or in-app map search. */
+    static final int TO_PHONE_MAPS = -3, TO_SEARCH = -4;
     static final int TO_DRIVE = 0, TO_CLIMATE = 3, TO_FUEL = 13, TO_SOUND = 19;
     /** The quick climate buttons, in the Climate page's names and actions. */
     // the driver's pick (2026-12-20): air to the head and to head and feet in place of the defrosts
@@ -96,7 +96,8 @@ final class HomePage extends Page {
     @Override boolean dragStart(float x, float y) {
         // a finger on the map (not on its buttons) pans it; Re-centre follows the car again
         if (holeOn && hole.contains(x, y) && !zinB.contains(x, y) && !zoutB.contains(x, y) && !upB.contains(x, y)
-                && !fullB.contains(x, y) && !recB.contains(x, y) && !navBtn.contains(x, y) && !dropB.contains(x, y) && !keepB.contains(x, y) && MapHost.CURRENT[0] != null) {
+                && !fullB.contains(x, y) && !recB.contains(x, y) && !navBtn.contains(x, y) && !searchB.contains(x, y)
+                && !stopNavB.contains(x, y) && !dropB.contains(x, y) && !keepB.contains(x, y) && MapHost.CURRENT[0] != null) {
             mapDrag = true; follow = false; dragX = x; dragY = y;
             return true;
         }
@@ -216,7 +217,7 @@ final class HomePage extends Page {
     private boolean holeOn, mapFull, follow = true, camDirty = true, mapDrag;
     private final RectF zinB = new RectF(), dropB = new RectF(), keepB = new RectF(), zoutB = new RectF(), upB = new RectF(), fullB = new RectF(), recB = new RectF();
     /** The Directions button: Android Auto, or CarPlay's navigation screen when Android Auto is switched off. */
-    private final RectF navBtn = new RectF();
+    private final RectF navBtn = new RectF(), searchB = new RectF(), stopNavB = new RectF();
     private long lastFixAt, roadAt;
     private double lastHead;
     private String road;
@@ -258,7 +259,7 @@ final class HomePage extends Page {
         float mx = x + 16, my = y + 58, mw = w - 32, mH = h - 74;
         hole.set(mx, my, mx + mw, my + mH);
         holeOn = mh != null;
-        zinB.setEmpty(); zoutB.setEmpty(); upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
+        zinB.setEmpty(); zoutB.setEmpty(); upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); searchB.setEmpty(); stopNavB.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
         if (mh == null || !mh.ready()) {
             d.rect(c, mx, my, mw, mH, 14, Pal.CARD2);
             String why = mh == null ? "The map isn't in this build" : mh.problem();
@@ -293,6 +294,7 @@ final class HomePage extends Page {
         }
         if (fix) addTrail(lat, lon);
         sendTrail(mh, fix && follow);
+        sendRoute(mh);
         RoadWatch rw = RoadWatch.get(car.context());
         sendPotholes(mh, rw);
 
@@ -361,15 +363,123 @@ final class HomePage extends Page {
         int lim = SpeedLimits.get(car.context()).limit(car);
         SpeedLimits.sign(c, d, mx + mw - 12 - 44, my + 108 + 44, 44, lim);
         if (!follow) TrailPage.flatButton(c, d, mx + mw - 12 - 180, my + (lim > 0 ? 208 : 108), 180, 60, "Re-centre", false, recB);
-        if (ah != null && !Double.isNaN(ahM)) potholeChip(c, d, warnX1, my + 12, sx - 12 - warnX1, ah, ahM);
-        // bottom: the road and heading, and directions through the phone
-        float barY = my + mH - 84, cw = Math.min(260, mw * 0.45f);
+        boolean navOn = MapNav.on();
+        if (navOn) navBanner(c, d, warnX1, my + 12, sx - 12 - warnX1);
+        else if (ah != null && !Double.isNaN(ahM)) potholeChip(c, d, warnX1, my + 12, sx - 12 - warnX1, ah, ahM);
+        // bottom: route summary or road/heading, plus Search and Stop / Android Auto / CarPlay
+        float barY = my + mH - 84;
         d.rect(c, mx + 12, barY, mw - 24, 72, 14, Pal.CARD);
         d.rectS(c, mx + 12, barY, mw - 24, 72, 14, 0, Pal.EDGE, 1);
-        String where = road == null ? (fix ? "Off road" : "Waiting for GPS") : road.isEmpty() ? "Unnamed road" : road;
-        String head = Double.isNaN(lastHead) || !fix ? "" : "  ·  " + compass(lastHead);
-        d.textFit(c, mx + 32, barY + 45, where + head, 24, mw - 24 - cw - 52, Pal.TEXT, Draw.MED, Draw.L);
-        TrailPage.flatButton(c, d, mx + mw - 18 - cw, barY + 6, cw, 60, car.androidAuto != null && car.androidAuto == 1 ? "Android Auto" : "Directions: CarPlay", true, navBtn);
+        if (navOn) {
+            float stopW = Math.min(126, mw * 0.22f), srchW = Math.min(126, mw * 0.22f);
+            float rightEdge = mx + mw - 18;
+            TrailPage.flatButton(c, d, rightEdge - stopW, barY + 6, stopW, 60, "Stop", true, stopNavB);
+            TrailPage.flatButton(c, d, rightEdge - stopW - 8 - srchW, barY + 6, srchW, 60, "Search", false, searchB);
+            MapNav.Place dp = MapNav.dest;
+            MapNav.Progress pr = MapNav.progress;
+            String dName = dp != null ? dp.name : "Route";
+            String meta = pr != null ? MapNav.distText(pr.remainingM) + " · " + MapNav.etaText(pr.remainingSec)
+                    : (!MapNav.status.isEmpty() ? MapNav.status : "Routing…");
+            float textMaxW = rightEdge - stopW - 8 - srchW - 14 - (mx + 32);
+            d.textFit(c, mx + 32, barY + 31, dName, 22, textMaxW, Pal.TEXT, Draw.BOLD, Draw.L);
+            d.textFit(c, mx + 32, barY + 56, meta, 18, textMaxW, Pal.AMB2, Draw.MED, Draw.L);
+        } else {
+            float srchW = Math.min(124, mw * 0.23f);
+            float cw = Math.min(230, mw * 0.30f);
+            float rightEdge = mx + mw - 18;
+            boolean aa = car.androidAuto != null && car.androidAuto == 1;
+            String phoneLbl = mw < 700 ? (aa ? "Auto" : "CarPlay") : (aa ? "Android Auto" : "Directions: CarPlay");
+            TrailPage.flatButton(c, d, rightEdge - cw, barY + 6, cw, 60, phoneLbl, false, navBtn);
+            TrailPage.flatButton(c, d, rightEdge - cw - 8 - srchW, barY + 6, srchW, 60, "Search", true, searchB);
+            String where = road == null ? (fix ? "Off road" : "Waiting for GPS") : road.isEmpty() ? "Unnamed road" : road;
+            String head = Double.isNaN(lastHead) || !fix ? "" : "  ·  " + compass(lastHead);
+            float textMaxW = rightEdge - cw - 8 - srchW - 14 - (mx + 32);
+            d.textFit(c, mx + 32, barY + 45, where + head, 23, textMaxW, Pal.TEXT, Draw.MED, Draw.L);
+        }
+    }
+
+    /** Sends the active navigation route polyline and destination pin to MapHost when it changes (and every 10 s for style reloads). */
+    private int routeVerSent = -1;
+    private long routeSentAt;
+    private void sendRoute(MapHost mh) {
+        int v = MapNav.version;
+        long now = System.currentTimeMillis();
+        if (v == routeVerSent && now - routeSentAt < 10000) return;
+        routeVerSent = v; routeSentAt = now;
+        MapNav.NavRoute r = MapNav.route;
+        MapNav.Place dp = MapNav.dest;
+        if (r == null || dp == null) mh.route(null, 0, Double.NaN, Double.NaN);
+        else mh.route(r.lonLat, r.pointCount(), dp.lat, dp.lon);
+    }
+
+    /** Top turn-by-turn banner during active navigation. */
+    private void navBanner(Canvas c, Draw d, float x, float y, float maxW) {
+        if (maxW < 150) return;
+        MapNav.Progress pr = MapNav.progress;
+        String st = MapNav.status;
+        float w = Math.min(maxW, 560);
+        int edge = (pr != null && pr.offRoute) || !st.isEmpty() ? Pal.AMB : Pal.BLUE;
+        d.rect(c, x, y, w, 84, 14, Pal.CARD);
+        d.rectS(c, x, y, w, 84, 14, 0, edge, 2);
+        if (pr == null) {
+            d.textFit(c, x + 20, y + 50, st.isEmpty() ? "Finding route…" : st, 22, w - 40, Pal.AMB2, Draw.MED, Draw.L);
+            return;
+        }
+        // Turn arrow icon on the left
+        float ix = x + 34, iy = y + 42;
+        navArrow(c, ix, iy, pr.arrow, edge);
+        String dist = pr.arrived ? "" : MapNav.distText(pr.turnM);
+        float ax = x + 64;
+        if (!dist.isEmpty()) {
+            float dw = d.width(dist, 36, Draw.COND);
+            d.text(c, ax, y + 55, dist, 36, Pal.TEXT, Draw.COND, Draw.L);
+            ax += dw + 14;
+        }
+        float lw = x + w - 16 - ax;
+        if (lw > 40) {
+            String top = !st.isEmpty() ? st : pr.instruction;
+            String bot = !pr.road.isEmpty() ? pr.road : (MapNav.dest != null ? MapNav.dest.name : "");
+            d.textFit(c, ax, y + 38, top, 20, lw, !st.isEmpty() ? Pal.AMB2 : Pal.TEXT, Draw.BOLD, Draw.L);
+            if (!bot.isEmpty()) d.textFit(c, ax, y + 64, bot, 16, lw, Pal.SILVER, Draw.MED, Draw.L);
+        }
+    }
+
+    /** Crisp vector turn arrow for the map's navigation banner. */
+    private void navArrow(Canvas c, float cx, float cy, int arrow, int col) {
+        android.graphics.Paint p = mpaint;
+        p.setStyle(android.graphics.Paint.Style.STROKE);
+        p.setStrokeWidth(4.5f);
+        p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        p.setColor(col);
+        mp.reset();
+        if (arrow == ClusterBridge.LEFT) {
+            mp.moveTo(cx + 8, cy + 16); mp.lineTo(cx + 8, cy - 2); mp.lineTo(cx - 12, cy - 2);
+            c.drawPath(mp, p);
+            c.drawLine(cx - 4, cy - 10, cx - 12, cy - 2, p);
+            c.drawLine(cx - 4, cy + 6, cx - 12, cy - 2, p);
+        } else if (arrow == ClusterBridge.RIGHT) {
+            mp.moveTo(cx - 8, cy + 16); mp.lineTo(cx - 8, cy - 2); mp.lineTo(cx + 12, cy - 2);
+            c.drawPath(mp, p);
+            c.drawLine(cx + 4, cy - 10, cx + 12, cy - 2, p);
+            c.drawLine(cx + 4, cy + 6, cx + 12, cy - 2, p);
+        } else if (arrow == ClusterBridge.U_TURN) {
+            mp.moveTo(cx + 8, cy + 16); mp.lineTo(cx + 8, cy - 6);
+            mp.quadTo(cx + 8, cy - 16, cx, cy - 16);
+            mp.quadTo(cx - 8, cy - 16, cx - 8, cy - 6);
+            mp.lineTo(cx - 8, cy + 10);
+            c.drawPath(mp, p);
+            c.drawLine(cx - 15, cy + 2, cx - 8, cy + 10, p);
+            c.drawLine(cx - 1, cy + 2, cx - 8, cy + 10, p);
+        } else if (arrow == ClusterBridge.ARRIVE) {
+            c.drawCircle(cx, cy, 13, p);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            c.drawCircle(cx, cy, 5, p);
+        } else {
+            c.drawLine(cx, cy + 16, cx, cy - 14, p);
+            c.drawLine(cx - 9, cy - 4, cx, cy - 14, p);
+            c.drawLine(cx + 9, cy - 4, cx, cy - 14, p);
+        }
     }
 
     /** Road watch's potholes to the map, when they or the one ahead change (and every 10 s, for a new map style). */
@@ -526,6 +636,8 @@ final class HomePage extends Page {
         if (upB.contains(x, y)) { car.prefs.edit().putBoolean(K_UP, !headingUp()).apply(); follow = true; camDirty = true; return true; }
         if (fullB.contains(x, y)) { mapFull = !mapFull; camDirty = true; return true; }
         if (recB.contains(x, y)) { follow = true; camDirty = true; return true; }
+        if (searchB.contains(x, y)) { go.to(TO_SEARCH); return true; }
+        if (stopNavB.contains(x, y)) { MapNav.stop(); return true; }
         if (navBtn.contains(x, y)) { go.to(TO_PHONE_MAPS); return true; }
         if (!hole.contains(x, y)) return false;
         picked = potholeAt(mh, x, y); pickedAt = System.currentTimeMillis();   // the rest of the map: nothing (a drag pans it)

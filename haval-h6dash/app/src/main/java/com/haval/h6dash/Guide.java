@@ -34,6 +34,7 @@ final class Guide {
 
     /** Follow a saved track, the way it was driven or backwards. */
     static void follow(final File f, final boolean backwards, final String name) {
+        MapNav.stop();
         stop();
         final int my = seq;
         note = "Opening the track…";
@@ -42,6 +43,7 @@ final class Guide {
 
     /** Back along what's been recorded so far. */
     static void wayOut(final TrackRecorder tr) {
+        MapNav.stop();
         stop();
         final int my = seq;
         new Thread(new Runnable() { public void run() {
@@ -62,7 +64,7 @@ final class Guide {
         }
     }
 
-    static synchronized void to(Spots.Spot s) { stop(); target = s; title = "To: " + s.name(); }
+    static synchronized void to(Spots.Spot s) { MapNav.stop(); stop(); target = s; title = "To: " + s.name(); }
 
     /** Once a second from the car's loop. */
     static synchronized Route.Cue step(Car c, long now) {

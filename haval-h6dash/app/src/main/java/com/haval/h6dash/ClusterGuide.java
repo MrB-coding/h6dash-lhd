@@ -32,9 +32,10 @@ final class ClusterGuide {
         boolean running = Auto.running(c), fix = !Double.isNaN(c.lat) && now - c.fixAt < FIX_MS;
         RoadWatch rw = RoadWatch.get(c.context());
         if (running) {
-            // what the driver asked for: a track, a place, or back to the tar
+            // what the driver asked for: a track, a place, an online route, or back to the tar
             q = Guide.step(c, now);
-            if (q == null && back && !Guide.on() && fix && !Double.isNaN(rw.tarLat)) {
+            if (q == null) q = MapNav.step(c, now);
+            if (q == null && back && !Guide.on() && !MapNav.on() && fix && !Double.isNaN(rw.tarLat)) {
                 double m = TrackRecorder.metres(c.lat, c.lon, rw.tarLat, rw.tarLon);
                 if (m < THERE_M) { back = false; q = new Route.Cue(ClusterBridge.ARRIVE, m, "Tar", true); }
                 else if (!Double.isNaN(c.headingDeg)) q = new Route.Cue(ClusterBridge.arrowFor(TrackRecorder.bearing(c.lat, c.lon, rw.tarLat, rw.tarLon) - c.headingDeg), m, "Tar", false);

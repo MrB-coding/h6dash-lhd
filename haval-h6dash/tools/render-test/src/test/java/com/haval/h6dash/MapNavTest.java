@@ -1,0 +1,203 @@
+package com.haval.h6dash;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
+
+import org.junit.After;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.Assert.*;
+
+/** Online location search, OSRM routing, turn-by-turn tracking, auto-rerouting, and recents. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, manifest = Config.NONE)
+public class MapNavTest {
+    private static final String PHOTON_SAMPLE = "{"
+            + "\"features\":["
+            + "{\"geometry\":{\"coordinates\":[55.2796,25.1972]},\"properties\":{\"name\":\"Dubai Mall\",\"street\":\"Financial Centre Rd\",\"district\":\"Downtown Dubai\",\"city\":\"Dubai\"}},"
+            + "{\"geometry\":{\"coordinates\":[55.1403,25.0760]},\"properties\":{\"street\":\"Al Marsa St\",\"city\":\"Dubai\"}}"
+            + "]}";
+
+    private static final String NOMINATIM_SAMPLE = "["
+            + "{\"lat\":\"25.1972\",\"lon\":\"55.2796\",\"name\":\"Burj Khalifa\",\"display_name\":\"Burj Khalifa, Downtown Dubai, Dubai, UAE\"}"
+            + "]";
+
+    // Route: 0 -> 500 m north -> right -> 400 m east (total ~900 m, 90 s)
+    private static String sampleOsrm() {
+        double lat0 = 25.2000, lon0 = 55.2700;
+        double dLat = 500.0 / (Math.toRadians(1) * 6371000);
+        double dLon = 400.0 / (Math.toRadians(1) * 6371000 * Math.cos(Math.toRadians(lat0)));
+        double lat1 = lat0 + dLat, lon1 = lon0 + dLon;
+        return String.format(java.util.Locale.US,
+                "{\"code\":\"Ok\",\"routes\":[{\"distance\":900,\"duration\":90,"
+                        + "\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[%.6f,%.6f],[%.6f,%.6f],[%.6f,%.6f]]},"
+                        + "\"legs\":[{\"steps\":["
+                        + "{\"name\":\"Al Wasl Rd\",\"distance\":500,\"duration\":50,\"maneuver\":{\"type\":\"depart\",\"modifier\":\"straight\",\"location\":[%.6f,%.6f]}},"
+                        + "{\"name\":\"Sheikh Zayed Rd\",\"distance\":400,\"duration\":40,\"maneuver\":{\"type\":\"turn\",\"modifier\":\"right\",\"location\":[%.6f,%.6f]}},"
+                        + "{\"name\":\"\",\"distance\":0,\"duration\":0,\"maneuver\":{\"type\":\"arrive\",\"location\":[%.6f,%.6f]}}"
+                        + "]}]}]}",
+                lon0, lat0, lon0, lat1, lon1, lat1,
+                lon0, lat0, lon0, lat1, lon1, lat1);
+    }
+
+    private String origPhoton = MapNav.photonUrl, origNom = MapNav.nominatimUrl, origOsrm = MapNav.osrmUrl;
+
+    @After public void tearDown() {
+        MapNav.stop();
+        MapNav.photonUrl = origPhoton;
+        MapNav.nominatimUrl = origNom;
+        MapNav.osrmUrl = origOsrm;
+    }
+
+    @Test public void parsesPhotonAndNominatim() {
+        List<MapNav.Place> p = MapNav.parsePhoton(PHOTON_SAMPLE, 25.2048, 55.2708);
+        assertEquals(2, p.size());
+        assertEquals("Dubai Mall", p.get(0).name);
+        assertEquals("Financial Centre Rd, Downtown Dubai, Dubai", p.get(0).sub);
+        assertTrue(p.get(0).distM > 500 && p.get(0).distM < 2000);
+        assertEquals("Al Marsa St", p.get(1).name);
+
+        List<MapNav.Place> n = MapNav.parseNominatim(NOMINATIM_SAMPLE, 25.2048, 55.2708);
+        assertEquals(1, n.size());
+        assertEquals("Burj Khalifa", n.get(0).name);
+        assertTrue(n.get(0).sub.contains("Downtown Dubai"));
+    }
+
+    @Test public void parsesOsrmStepsAndArrows() throws Exception {
+        MapNav.NavRoute r = MapNav.parseOsrm(sampleOsrm());
+        assertEquals(3, r.pointCount());
+        assertEquals(900, r.totalDist, 15);
+        assertEquals(2, r.steps.size());   // depart skipped; turn right + arrive kept
+        assertEquals(ClusterBridge.RIGHT, r.steps.get(0).arrow);
+        assertEquals("Turn right", r.steps.get(0).instruction);
+        assertEquals("Sheikh Zayed Rd", r.steps.get(0).road);
+        assertEquals(500, r.steps.get(0).at, 15);
+        assertEquals(ClusterBridge.ARRIVE, r.steps.get(1).arrow);
+
+        assertEquals(ClusterBridge.LEFT, MapNav.osrmArrow("turn", "slight left"));
+        assertEquals(ClusterBridge.U_TURN, MapNav.osrmArrow("turn", "uturn"));
+        assertEquals("Roundabout · exit 2", MapNav.osrmText("roundabout", "right", 2));
+    }
+
+    @Test public void searchFallsBackToNominatim() throws Exception {
+        HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/photon", new HttpHandler() {
+            public void handle(HttpExchange ex) throws IOException {
+                ex.sendResponseHeaders(500, -1);
+                ex.close();
+            }
+        });
+        srv.createContext("/nom", new HttpHandler() {
+            public void handle(HttpExchange ex) throws IOException {
+                byte[] b = NOMINATIM_SAMPLE.getBytes("UTF-8");
+                ex.sendResponseHeaders(200, b.length);
+                try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+            }
+        });
+        srv.start();
+        try {
+            int port = srv.getAddress().getPort();
+            MapNav.photonUrl = "http://127.0.0.1:" + port + "/photon";
+            MapNav.nominatimUrl = "http://127.0.0.1:" + port + "/nom";
+            List<MapNav.Place> res = MapNav.search("Burj Khalifa", 25.2048, 55.2708);
+            assertEquals(1, res.size());
+            assertEquals("Burj Khalifa", res.get(0).name);
+        } finally {
+            srv.stop(0);
+        }
+    }
+
+    @Test public void tracksProgressAndAutoReroutes() throws Exception {
+        final AtomicInteger hits = new AtomicInteger();
+        HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/route/", new HttpHandler() {
+            public void handle(HttpExchange ex) throws IOException {
+                hits.incrementAndGet();
+                byte[] b = sampleOsrm().getBytes("UTF-8");
+                ex.sendResponseHeaders(200, b.length);
+                try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+            }
+        });
+        srv.start();
+        try {
+            int port = srv.getAddress().getPort();
+            MapNav.osrmUrl = "http://127.0.0.1:" + port;
+
+            Car car = new Car(RuntimeEnvironment.getApplication());
+            double lat0 = 25.2000, lon0 = 55.2700;
+            double dLat = 500.0 / (Math.toRadians(1) * 6371000);
+            double dLon = 400.0 / (Math.toRadians(1) * 6371000 * Math.cos(Math.toRadians(lat0)));
+
+            car.lat = lat0; car.lon = lon0; car.gpsFix = true;
+            long t = System.currentTimeMillis();
+            car.fixAt = t; car.headingDeg = 0; car.gpsSpeedKmh = 40; car.gpsSpeedAt = t;
+
+            MapNav.Place dest = new MapNav.Place("Dubai Mall", "Dubai", lat0 + dLat, lon0 + dLon, 900);
+            MapNav.navigateTo(car, dest);
+
+            // Wait for initial OSRM fetch
+            long deadline = System.currentTimeMillis() + 3000;
+            while (MapNav.route == null && System.currentTimeMillis() < deadline) Thread.sleep(20);
+            assertNotNull("route loaded", MapNav.route);
+            assertEquals(1, hits.get());
+
+            // 200 m north along route -> ~300 m to right turn onto Sheikh Zayed Rd
+            car.lat = lat0 + dLat * 0.4; car.lon = lon0;
+            t += 15000; car.fixAt = t; car.gpsSpeedAt = t;
+            Route.Cue cue = MapNav.step(car, t);
+            assertNotNull(cue);
+            assertEquals(ClusterBridge.RIGHT, cue.arrow);
+            assertEquals(300, cue.metres, 25);
+            assertEquals("Sheikh Zayed Rd", cue.text);
+            assertFalse(MapNav.progress.offRoute);
+
+            // Move 150 m west of the route for 4 consecutive ticks -> triggers auto-reroute
+            car.lon = lon0 - dLon * 0.4;
+            for (int i = 0; i < 4; i++) {
+                t += 1000; car.fixAt = t; car.gpsSpeedAt = t;
+                MapNav.step(car, t);
+            }
+            deadline = System.currentTimeMillis() + 3000;
+            while (hits.get() < 2 && System.currentTimeMillis() < deadline) Thread.sleep(20);
+            assertEquals("auto-reroute fetched new route", 2, hits.get());
+
+            // Arrive at destination
+            car.lat = lat0 + dLat; car.lon = lon0 + dLon;
+            t += 1000; car.fixAt = t; car.gpsSpeedAt = t;
+            cue = MapNav.step(car, t);
+            assertNotNull(cue);
+            assertTrue(cue.done);
+            assertEquals(ClusterBridge.ARRIVE, cue.arrow);
+        } finally {
+            srv.stop(0);
+        }
+    }
+
+    @Test public void recentsDeduplicateAndCap() {
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("nav-test", 0);
+        prefs.edit().clear().apply();
+        for (int i = 0; i < 10; i++) {
+            MapNav.saveRecent(prefs, new MapNav.Place("Place " + i, "Dubai", 25.1 + i * 0.01, 55.2, Double.NaN));
+        }
+        List<MapNav.Place> rec = MapNav.recents(prefs, 25.2, 55.2);
+        assertEquals(8, rec.size());
+        assertEquals("Place 9", rec.get(0).name);
+
+        // Re-adding an existing place moves it to the top without duplicating
+        MapNav.saveRecent(prefs, new MapNav.Place("Place 5", "Dubai", 25.15, 55.2, Double.NaN));
+        rec = MapNav.recents(prefs, 25.2, 55.2);
+        assertEquals(8, rec.size());
+        assertEquals("Place 5", rec.get(0).name);
+    }
+}

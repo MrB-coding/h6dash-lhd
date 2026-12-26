@@ -100,7 +100,11 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new RoadPage(this, car));            // 15: pothole memory, hard-brake / jolt snapshots
         pages.add(new ServicePage(this, car));         // 16: service countdown, tyres, puncture watch
         pages.add(new AutoClimatePage(car));           // 17: arrive cool, recirculate in tunnels / on dust, sunshade
-        pages.add(new HomePage(car, new HomePage.Go() { public void to(int p) { if (p == HomePage.TO_PHONE_MAPS) launcher.openDirections(car); else onTab(p); } }));   // 18: Home, day-to-day at a glance
+        pages.add(new HomePage(car, new HomePage.Go() { public void to(int p) {
+            if (p == HomePage.TO_PHONE_MAPS) launcher.openDirections(car);
+            else if (p == HomePage.TO_SEARCH) MapSearchDialog.show(MainActivity.this, car, new Runnable() { public void run() { if (dash != null) dash.invalidate(); } });
+            else onTab(p);
+        }}));   // 18: Home, day-to-day at a glance
         pages.add(new SoundPage(car));                 // 19: equaliser and loudness
         pages.add(new GuidePage(this, car));           // 20: follow a track, way out, saved places; arrows on the cluster and HUD
         pages.add(new ExtrasPage(car, launcher));      // 21: USB port, Wi-Fi, software password, song on the driver's screen, windows (LHD build)
