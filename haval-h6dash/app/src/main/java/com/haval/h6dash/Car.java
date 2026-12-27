@@ -457,7 +457,7 @@ final class Car {
         if (!Double.isNaN(headFuelL) && !prefs.getBoolean(K_FUEL_LITRES, false)) prefs.edit().putBoolean(K_FUEL_LITRES, true).apply();
         long s = le(sv, 4), d = le(od, 4);
         overdueKm = d <= 0 || d > 100000 ? null : Integer.valueOf((int) d);
-        serviceKm = serviceFrom(s, overdueKm != null, odoKm);
+        serviceKm = serviceFrom(s, overdueKm != null, !Double.isNaN(carOdoKm) ? carOdoKm : odoKm);
     }
 
     static final String K_SVC_KM = "svc.km", K_SVC_ODO = "svc.odo";
@@ -466,18 +466,20 @@ final class Car {
      * The car sends its service countdown now and then (an on-change value): until it does after a start,
      * reading it gives 0 (driver, 2026-12-20: "km to service shows 0 now"). So the last real reading is kept
      * with the odometer at the time, and a 0 without "overdue" counts down from that instead.
+     * An odometer of 0 is no reading (the standard one on this car): it stood still, so the countdown did too.
      */
     Integer serviceFrom(long s, boolean overdue, double odo) {
         if (s < 0 || s > 100000) return null;
+        if (odo <= 0) odo = Double.NaN;
         if (s > 0) {
-            if (!Double.isNaN(odo) && (prefs.getInt(K_SVC_KM, -1) != (int) s))
+            if (!Double.isNaN(odo) && (prefs.getInt(K_SVC_KM, -1) != (int) s || prefs.getFloat(K_SVC_ODO, 0) <= 0))
                 prefs.edit().putInt(K_SVC_KM, (int) s).putFloat(K_SVC_ODO, (float) odo).apply();
             return (int) s;
         }
         if (overdue) return 0;
         int km = prefs.getInt(K_SVC_KM, -1);
         float at = prefs.getFloat(K_SVC_ODO, Float.NaN);
-        if (km <= 0 || Float.isNaN(at) || Double.isNaN(odo)) return null;   // nothing known yet: "not reported"
+        if (km <= 0 || Float.isNaN(at) || at <= 0 || Double.isNaN(odo)) return null;   // nothing known yet: "not reported"
         long left = Math.round(km - Math.max(0, odo - at));
         return left > 0 ? Integer.valueOf((int) left) : 0;
     }

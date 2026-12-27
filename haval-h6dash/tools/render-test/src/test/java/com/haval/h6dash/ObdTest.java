@@ -286,7 +286,9 @@ public class ObdTest {
         until = System.currentTimeMillis() + 25000;
         while (System.currentTimeMillis() < until && !car.obd.oilText().contains("answered")) pump(200);
         assertEquals("No oil temperature: the engine answered NODATA.", car.obd.oilText());
-        pump(500);
+        until = System.currentTimeMillis() + 5000;   // the page follows a moment after the plug
+        while (System.currentTimeMillis() < until && !Double.isNaN(car.slot[1])) pump(100);
+        pump(300);
         assertTrue("no reading, not the stuck 101", Double.isNaN(car.slot[1]));
         CarScreen.draw(root, bm);
         try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-obd-connections-no-oil.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
@@ -457,5 +459,80 @@ public class ObdTest {
         assertEquals("no read while moving", before, Collections.frequency(new ArrayList<String>(fc.elm.sent), "03"));
         ac.pause().stop().destroy();
         for (String c : new ArrayList<String>(fc.elm.sent)) assertTrue(c, Elm.allowed(c));
+    }
+
+    /** This car (27 Dec 2026): standard values and the mixture come, none of the GWM ones do. */
+    @Test public void healthSaysWhatThisCarDoesntGive() throws Exception {
+        assertEquals(1.015, Elm.decode(0x34, Elm.data("413481F88000", 0x34, 2)), 0.001);
+        assertEquals(1.0, Elm.decode(0x44, Elm.data("41448000", 0x44, 2)), 1e-9);
+        assertEquals(HealthPage.OK, HealthPage.mixture(1.015, 1, 800, 90));
+        assertEquals("richer on purpose at full throttle", HealthPage.OK, HealthPage.mixture(0.85, 0.86, 4000, 90));
+        assertEquals(HealthPage.LOOK, HealthPage.mixture(1.12, 1, 800, 90));
+        for (double[] m : new double[][]{{1.99, 1, 1500, 90}, {1.12, 1, 0, 90}, {1.12, 1, 800, 20}, {1.12, Double.NaN, 800, 90}, {Double.NaN, 1, 800, 90}})
+            assertEquals(HealthPage.INFO, HealthPage.mixture(m[0], m[1], m[2], m[3]));
+        final FakeConnector fc = new FakeConnector();
+        fc.elm.pids.put(0x01, "00 07 61 00"); fc.elm.pids.put(0x06, "80"); fc.elm.pids.put(0x07, "82"); fc.elm.pids.put(0x0C, "0C 80");
+        fc.elm.pids.put(0x0E, "90"); fc.elm.pids.put(0x23, "01 F4"); fc.elm.pids.put(0x34, "81 F8 80 00"); fc.elm.pids.put(0x44, "80 00");
+        Obd o = new Obd(fc);
+        o.healthWanted = true;
+        o.start(); o.use("00:1D:A5:68:98:8B");
+        long until = System.currentTimeMillis() + 40000;
+        while (System.currentTimeMillis() < until && !(o.gwmNone(Elm.G_VVT) && o.gwmNone(Elm.G_TURBO_C) && o.gwmNone(Elm.G_AC) && !Double.isNaN(o.value(0x34)) && !Double.isNaN(o.value(0x44)))) Thread.sleep(50);
+        for (String id : new String[]{Elm.G_MISFIRES, Elm.G_KNOCK[0], Elm.G_VVT, Elm.G_TURBO_C, Elm.G_AC}) assertTrue(id, o.gwmNone(id));
+        assertEquals(1.015, o.value(0x34), 0.001);
+        assertTrue(o.pidNone(Elm.PID_CAT));
+        assertFalse(o.pidNone(Elm.PID_RAIL));
+        // the scan asks each control unit one standard question by itself
+        fc.elm.sent.clear();
+        o.requestDump("test");
+        until = System.currentTimeMillis() + 20000;
+        while (System.currentTimeMillis() < until && !fc.elm.sent.contains("22A019")) Thread.sleep(20);
+        List<String> sent = new ArrayList<String>(fc.elm.sent);
+        for (String ecu : new String[]{"7E0", "7E1", "76C", "782", "763"}) assertEquals(ecu, "0100", sent.get(sent.lastIndexOf("ATSH" + ecu) + 1));
+        for (String c : sent) assertTrue(c, Elm.allowedDump(c));
+        o.stop();
+        assertFalse("nothing is ruled out with the plug away", o.gwmNone(Elm.G_AC));
+    }
+
+    @Test public void healthPagePictureForThisCar() throws Exception {
+        final FakeConnector fc = new FakeConnector();
+        fc.elm.pids.put(0x01, "00 07 61 00"); fc.elm.pids.put(0x06, "80"); fc.elm.pids.put(0x07, "82"); fc.elm.pids.put(0x0C, "0C 80");
+        fc.elm.pids.put(0x0E, "90"); fc.elm.pids.put(0x23, "01 F4"); fc.elm.pids.put(0x3C, "11 30"); fc.elm.pids.put(0x34, "81 F8 80 00"); fc.elm.pids.put(0x44, "80 00");
+        Car.obdForTests = fc;
+        Context ctx = RuntimeEnvironment.getApplication();
+        ctx.getSharedPreferences("h6dash", Context.MODE_PRIVATE).edit().putString("obd.addr", "00:1D:A5:68:98:8B").putString("obd.name", "OBDII").commit();
+        ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("demo", false).putExtra("tab", Car.TAB_HEALTH)).setup();
+        MainActivity a = ac.get();
+        Car car = carOf(a);
+        a.onTab(Car.TAB_HEALTH);
+        java.lang.reflect.Field pf = MainActivity.class.getDeclaredField("pages");
+        pf.setAccessible(true);
+        for (Object pg : (java.util.List<?>) pf.get(a)) if (pg instanceof HealthPage) { pump(600); ((HealthPage) pg).headerTap(); }
+        long until = System.currentTimeMillis() + 60000;
+        while (System.currentTimeMillis() < until && !(car.obd.gwmNone(Elm.G_VVT) && car.obd.gwmNone(Elm.G_TURBO_C) && car.obd.gwmNone(Elm.G_AC) && !Double.isNaN(car.obd.value(0x44)))) pump(200);
+        assertTrue(car.obd.gwmNone(Elm.G_TURBO_C));
+        View root = a.getWindow().getDecorView();
+        root.measure(View.MeasureSpec.makeMeasureSpec(CarScreen.W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, CarScreen.W, 720);
+        Bitmap bm = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888);
+        CarScreen.draw(root, bm);
+        new File(OUT).mkdirs();
+        try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-obd-health-mine.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
+        ac.pause().stop().destroy();
+    }
+
+    /** The standard odometer reads 0 on this car: the service countdown stood still on it. */
+    @Test public void serviceCountsDownOnTheCarsOwnOdometer() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences p = ctx.getSharedPreferences("h6dash", Context.MODE_PRIVATE);
+        p.edit().putInt("svc.km", 5000).putFloat("svc.odo", 0f).commit();   // what build 65 left behind
+        Car car = new Car(ctx);
+        assertNull("an old 0 isn't a starting point: not 'service due'", car.serviceFrom(0, false, 42755));
+        assertEquals(Integer.valueOf(5000), car.serviceFrom(5000, false, 0));
+        assertNull(car.serviceFrom(0, false, 42755));
+        assertEquals(Integer.valueOf(5000), car.serviceFrom(5000, false, 42755));   // the same number again puts it right
+        assertEquals(Integer.valueOf(4880), car.serviceFrom(0, false, 42875));
+        assertNull(car.serviceFrom(0, false, 0));
+        assertEquals(Integer.valueOf(0), car.serviceFrom(0, true, 42875));
     }
 }
