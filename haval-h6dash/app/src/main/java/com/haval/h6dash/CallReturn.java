@@ -53,6 +53,11 @@ final class CallReturn {
         if (back.size() >= 3) { L.w("call: the car's screen keeps coming back, leaving it"); return; }
         back.addLast(now);
         L.i("call: back to H6 Dash");
+        bring(a);
+    }};
+
+    /** H6 Dash in front again, without the slide. */
+    static void bring(Activity a) {
         android.os.Bundle still = ActivityOptions.makeCustomAnimation(a, 0, 0).toBundle();
         try {
             ((ActivityManager) a.getSystemService(Context.ACTIVITY_SERVICE)).moveTaskToFront(a.getTaskId(), ActivityManager.MOVE_TASK_NO_USER_ACTION, still);
@@ -61,7 +66,7 @@ final class CallReturn {
             try { a.startActivity(new Intent(a, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION), still); }
             catch (Throwable t2) { L.w("call: return: " + t2); }
         }
-    }};
+    }
 
     /** The car's call screen is in front of H6 Dash (tasks come front first). */
     @SuppressWarnings("deprecation")

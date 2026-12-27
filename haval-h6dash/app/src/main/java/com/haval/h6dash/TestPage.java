@@ -137,6 +137,7 @@ final class TestPage extends Page {
         });
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
         sp.topMargin = ui.px(4);
+        Keys.onPage(ctx, search);
         box.addView(search, sp);
         tControls = button(box, new View.OnClickListener() { public void onClick(View v) {
             car.controls.setEnabled(!car.controls.enabled()); sync();

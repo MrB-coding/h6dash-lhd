@@ -12,7 +12,7 @@ final class ConnectionsPage extends Page {
     private final ExtrasPage extras;
     private final SettingsPage settings;
     private final MapPage map;
-    private final RectF plugBtn = new RectF(), mapsBtn = new RectF(), musicSw = new RectF(), callsOn = new RectF(), callsTry = new RectF();
+    private final RectF plugBtn = new RectF(), mapsBtn = new RectF(), musicSw = new RectF(), callsOn = new RectF(), callsTry = new RectF(), callsPage = new RectF();
 
     ConnectionsPage(Context ctx, Car car, Launcher launcher, HomePage.Go go) {
         super("Connections");
@@ -26,6 +26,7 @@ final class ConnectionsPage extends Page {
         if (plugBtn.contains(x, y)) { new ObdChooser(ctx, car, new Runnable() { public void run() {} }).show(); return true; }
         if (musicSw.contains(x, y)) { MusicAuto.forget(); car.prefs.edit().putBoolean(MusicAuto.K_ON, !MusicAuto.on(car.prefs)).apply(); return true; }
         if (callsOn.contains(x, y)) { car.prefs.edit().putBoolean(Calls.K_ON, !Calls.on(car.prefs)).apply(); Calls.changed(); return true; }
+        if (callsPage.contains(x, y)) { go.to(Car.TAB_PHONE); return true; }
         if (callsTry.contains(x, y)) { Calls.example(); return true; }
         if (mapsBtn.contains(x, y)) { go.to(Car.TAB_MAP); return true; }
         return extras.tap(x, y) || settings.tap(x, y) || map.tap(x, y);
@@ -62,9 +63,9 @@ final class ConnectionsPage extends Page {
     /** Phone calls shown in H6 Dash instead of the car's phone app (owner's ask 2026-12-27). */
     private void calls(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "PHONE CALLS", null, 0);
-        d.text(c, x + 24, y + 74, "Answer calls in H6 Dash", 22, Pal.TEXT, Draw.MED, Draw.L);
+        d.text(c, x + 24, y + 74, "Calls and the wheel's call button in H6 Dash", 22, Pal.TEXT, Draw.MED, Draw.L);
         SettingsPage.toggle(c, d, x + w - 24, y + 66, Calls.on(car.prefs), callsOn);
-        d.wrap(c, x + 24, y + 114, w - 48 - 224, "Off: the car's phone app opens, as before.", 17, Pal.SILVER, Draw.MED, 24);
+        TrailPage.flatButton(c, d, x + 24, y + 92, 200, 56, "Phone page", false, callsPage);
         TrailPage.flatButton(c, d, x + w - 24 - 200, y + 92, 200, 56, "Show an example", false, callsTry);
     }
 
