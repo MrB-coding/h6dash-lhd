@@ -673,6 +673,7 @@ final class Car {
     private volatile int gen;
 
     void start() {
+        MapNav.restore(this);   // the app was closed on the way: carry on with the directions
         Auto.claim(this);
         if (running) return;
         if (!demo) for (Trip t : trips) t.load(prefs);   // the background car counted while this one was away
