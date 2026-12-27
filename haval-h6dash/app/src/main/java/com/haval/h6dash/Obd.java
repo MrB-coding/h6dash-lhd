@@ -275,6 +275,7 @@ final class Obd {
                 // the functional address: the H6's engine ECU answers 7F 01 11 (not supported) to 01 sent to 7E0.
                 gwmOn = protocol.equals("6") || protocol.equals("A6");
                 gwmMiss = 0;
+                oilAnswer = null;
                 L.i("obd: connected, protocol " + protocol + ", coolant " + has[0x05] + " map " + has[0x0B]
                         + " intake " + has[0x0F] + " volts " + has[0x42] + " oil " + has[0x5C]);
             }
@@ -296,7 +297,9 @@ final class Obd {
                             String id = Elm.GWM[n];
                             if (!healthWanted && Elm.healthOnly(id)) continue;   // only while the Health page is open
                             k++;
-                            double v = Elm.gwm(id, ask(l, "22" + id, 1000));
+                            String ans = ask(l, "22" + id, 1000);
+                            double v = Elm.gwm(id, ans);
+                            if (Elm.G_OIL.equals(id)) noteOil(v, ans);
                             if (!Double.isNaN(v)) { synchronized (val) { gwmVal[n] = v; gwmTime[n] = System.currentTimeMillis(); } got++; gwmMiss = 0; }
                             else if (++gwmMiss > 3 * Elm.GWM.length) gwmOn = false;   // this car doesn't answer any of them
                         }
@@ -350,15 +353,37 @@ final class Obd {
     private int slowAt, gwmAt, gwmMiss, healthAt;
     /** Set while the Health page is open: the engine health values are asked for too. */
     volatile boolean healthWanted;
-    private boolean gwmOn;
+    private volatile boolean gwmOn;
     private final double[] gwmVal = new double[Elm.GWM.length];
     private final long[] gwmTime = new long[Elm.GWM.length];
+
+    /** What the engine said when asked for the oil temperature and gave none; null when it gave one or wasn't asked. */
+    private volatile String oilAnswer;
+
+    private void noteOil(double v, String ans) {
+        String was = oilAnswer;
+        oilAnswer = !Double.isNaN(v) ? null : ans.isEmpty() ? "nothing" : ans.replace("\n", " ");
+        if (oilAnswer != null && !oilAnswer.equals(was)) L.i("obd: no oil temperature, the engine answered " + oilAnswer);
+    }
+
+    /** The oil temperature through the plug, or why there's none. Empty while the plug isn't reading the car. */
+    String oilText() {
+        if (state != LIVE) return "";
+        double v = slot(1, Double.NaN);
+        if (!Double.isNaN(v)) return "Oil temperature: " + Math.round(v) + " °C.";
+        String a = oilAnswer;
+        if (a != null) return "No oil temperature: the engine answered " + (a.length() > 24 ? a.substring(0, 24) + "…" : a) + ".";
+        return gwmOn ? "Oil temperature: waiting for the first reading." : "No oil temperature from this engine (connection type " + protocol + ").";
+    }
+
+    /** Oil changes slowly and its turn comes round every 15 to 25 s, so it may be older than the rest. */
+    static final long OIL_STALE_MS = 90000;
 
     /** A GWM engine value (Elm.G_*), or NaN when there's none or it's stale. */
     double gwm(String id) {
         for (int n = 0; n < Elm.GWM.length; n++) {
             if (!Elm.GWM[n].equals(id)) continue;
-            synchronized (val) { return gwmTime[n] == 0 || System.currentTimeMillis() - gwmTime[n] > STALE_MS * 2 ? Double.NaN : gwmVal[n]; }
+            synchronized (val) { return gwmTime[n] == 0 || System.currentTimeMillis() - gwmTime[n] > (Elm.G_OIL.equals(id) ? OIL_STALE_MS : STALE_MS * 2) ? Double.NaN : gwmVal[n]; }
         }
         return Double.NaN;
     }

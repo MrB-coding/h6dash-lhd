@@ -265,7 +265,7 @@ final class AllDataPage extends Page {
             LinearLayout r = ui.row();
             r.setPadding(0, ui.px(8), 0, ui.px(8));
             r.addView(ui.text(Slots.LABELS[i], 17, Pal.TEXT, Draw.MED), new LinearLayout.LayoutParams(ui.px(230), Ui.WRAP));
-            String d = m != null ? m.describe() : (i == 1 ? "built-in oil temperature" : i == 0 ? "built-in coolant (not reported on the test unit)" : "not assigned yet");
+            String d = m != null ? m.describe() : (i == 1 ? "from the OBD plug (the car's own number is stuck at 101)" : i == 0 ? "built-in coolant (not reported on the test unit)" : "not assigned yet");
             r.addView(ui.text(d, 16, m != null ? Pal.AMB2 : Pal.FAINT, Draw.REG), new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
             if (m != null) {
                 TextView clr = ui.button("Clear", false);

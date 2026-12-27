@@ -98,9 +98,9 @@ final class HealthPage extends Page {
                 Double.isNaN(oil) ? INFO : oil > 130 ? BAD : oil > 120 ? LOOK : oil >= Car.WARM_OIL_C ? OK : INFO);
         row(c, d, x + 24, y + 302, w - 48, "Coolant", Double.isNaN(cool) ? Draw.DASH : Math.round(cool) + " °C",
                 Double.isNaN(cool) ? INFO : cool > 112 ? BAD : cool > 106 ? LOOK : cool >= Car.WARM_COOLANT_C ? OK : INFO);
-        String advice = Double.isNaN(warm) ? "Oil and coolant temperatures come from the car or the OBD dongle."
+        String advice = Double.isNaN(warm) ? "Oil and coolant temperatures need the OBD plug: Car › Connections."
                 : warm >= 1 ? "Ready for full throttle and towing."
-                : running ? "Go easy until the oil reaches " + Math.round(Car.WARM_OIL_C) + " °C: under 3,000 rpm, no full throttle. The turbo and gearbox wear most when cold."
+                : running ? "Go easy until the " + (Double.isNaN(oil) ? "coolant" : "oil") + " reaches " + Math.round(Double.isNaN(oil) ? Car.WARM_COOLANT_C : Car.WARM_OIL_C) + " °C: under 3,000 rpm, no full throttle. The turbo and gearbox wear most when cold."
                 : "Engine off.";
         d.textWrap(c, x + 24, y + 356, w - 48, advice, 18, Pal.SILVER, Draw.MED);
     }

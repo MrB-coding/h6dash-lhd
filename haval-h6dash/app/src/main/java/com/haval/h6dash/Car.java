@@ -1352,7 +1352,7 @@ final class Car {
     private void readSlots(boolean slow) {
         for (int i = 0; i < Slots.KEYS.length; i++) {
             Slots.Map m = Slots.get(prefs, i);
-            slotMapped[i] = m != null || i == 1 || (i == 0 && coolantSeen);
+            slotMapped[i] = m != null || (i == 0 && coolantSeen);
             double v;
             if (m != null) {
                 double raw = "p".equals(m.src) ? bridge.num(m.id, m.area) : intToD(aptiv.value(m.id));
@@ -1363,12 +1363,11 @@ final class Car {
                 v = sane(bridge.num(P_COOLANT, 0), -40, 160);      // absent on the test unit, kept in case
                 if (!Double.isNaN(v)) { coolantSeen = true; slotMapped[i] = true; }
             } else if (i == 1) {
-                // ENGINE_OIL_TEMP is off on this H6 (ZA, 2026-12-16: 101 against the engine ECU's 93):
-                // the dongle's reading goes first, the car's only when there's no dongle.
+                // Only the plug's reading. The car's own ENGINE_OIL_TEMP (P_OIL) is a fixed 101, cold or hot, on the
+                // author's H6 and on this one (2026-12-27), so it's never shown: it also made a cold engine look warm.
                 v = demo ? Double.NaN : obd.slot(1, baroKpa);
                 oilObd = !Double.isNaN(v);
                 if (oilObd) slotMapped[i] = true;
-                else v = sane(bridge.num(P_OIL, 0), -40, 180);
             } else {
                 v = Double.NaN;
             }

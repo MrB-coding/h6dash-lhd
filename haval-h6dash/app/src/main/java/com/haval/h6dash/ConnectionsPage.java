@@ -76,6 +76,7 @@ final class ConnectionsPage extends Page {
         d.text(c, x + 24, y + 84, big, 40, live ? Pal.GREEN : Pal.TEXT, Draw.COND, Draw.L);
         String st = addr == null ? "Plug it in, switch the ignition on, then choose it here." : car.demo ? "Off while demo data is on." : Alerts.cap(car.obd.describe(car.obdName())) + ".";
         d.wrap(c, x + 24, y + 122, w - 48, st, 18, live ? Pal.SILVER : Pal.AMB2, Draw.MED, 24);
+        if (live && !car.demo) d.wrap(c, x + 24, y + 150, w - 48, car.obd.oilText(), 18, Pal.SILVER, Draw.MED, 24);
         if (addr == null) d.wrap(c, x + 24, y + 148, w - 48, "A small Bluetooth plug (ELM327) for the port under the dashboard. Adds Drive › Performance and the engine check. It only reads.", 17, Pal.TEXT, Draw.MED, 24);
         TrailPage.flatButton(c, d, x + w - 24 - 220, y + 36, 220, 58, addr == null ? "Choose the plug" : "Change the plug", false, plugBtn);
     }
