@@ -91,13 +91,11 @@ public class ExtrasTest {
         c.controls.usbMode(0); c.controls.songTest(); pump(500);
         assertEquals("[usb 1, usb 2]", set.toString());
         assertEquals("[]", disp.toString());
-        ScreenTest.show(ac.get(), c, 1);
+        ScreenTest.show(c, 1);
         assertEquals("Only while parked.", ScreenTest.status);
+        assertFalse(ScreenTest.showing()); pump(300);
+        assertEquals("[]", disp.toString());
         CarPropertyManager.put(Car.P_SPEED, 0, 0f); waitFor(() -> c.speedKmh < 1);
-        ScreenTest.show(ac.get(), c, 9);
-        assertEquals("The head unit has no screen 9.", ScreenTest.status);
-        ScreenTest.show(ac.get(), c, 0);
-        assertFalse("never on the main screen", ScreenTest.showing());
 
         while (shadow().getNextStartedActivity() != null) { }
         press(get(page(), "wifiBtn"));
@@ -189,14 +187,25 @@ public class ExtrasTest {
 
     @Test public void screenTestShowsAndStops() throws Exception {
         Car c = start();
-        int id = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w1920dp-h720dp-land");
-        ScreenTest.show(ac.get(), c, id);
+        ScreenTest.show(c, 0);
         assertTrue(ScreenTest.status, ScreenTest.showing());
+        waitFor(() -> ScreenTest.status.equals("JPG picture sent. Look at the driver's screen."));
+        // as Android Auto: the file first, then the song with the same number, which is the file's size
+        String file = null, track = null;
+        for (String s : disp) { if (file == null && s.startsWith("file 20,")) file = s; if (track == null && s.startsWith("18 track 20,")) track = s; }
+        assertNotNull(disp.toString(), file); assertNotNull(disp.toString(), track);
+        String[] f = file.substring("file 20,".length()).split(",");
+        assertTrue(file, Integer.parseInt(f[0]) > 0); assertEquals(f[0], f[1]);
+        assertTrue(track, track.endsWith(" art " + f[0]));
+        assertTrue("the file goes first", disp.indexOf(file) < disp.indexOf(track));
+        pump(2500);
+        assertEquals("sent once when it worked", disp.indexOf(file), disp.lastIndexOf(file));
         CarPropertyManager.put(Car.P_SPEED, 0, 1000f);
         waitFor(() -> !ScreenTest.showing());
         assertEquals("Stopped: the car is moving.", ScreenTest.status);
+        waitFor(() -> disp.contains("1 source 20,0"));   // the song's place is given back
         CarPropertyManager.put(Car.P_SPEED, 0, 0f); waitFor(() -> c.speedKmh < 1);
-        ScreenTest.show(ac.get(), c, id);
+        ScreenTest.show(c, 1);
         assertTrue(ScreenTest.showing());
         ac.pause().stop();
         assertFalse("gone with the app", ScreenTest.showing());
