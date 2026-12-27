@@ -511,6 +511,7 @@ public class ObdTest {
         long until = System.currentTimeMillis() + 60000;
         while (System.currentTimeMillis() < until && !(car.obd.gwmNone(Elm.G_VVT) && car.obd.gwmNone(Elm.G_TURBO_C) && car.obd.gwmNone(Elm.G_AC) && !Double.isNaN(car.obd.value(0x44)))) pump(200);
         assertTrue(car.obd.gwmNone(Elm.G_TURBO_C));
+        a.startCard.dismiss();   // it covers half the page
         View root = a.getWindow().getDecorView();
         root.measure(View.MeasureSpec.makeMeasureSpec(CarScreen.W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY));
         root.layout(0, 0, CarScreen.W, 720);
