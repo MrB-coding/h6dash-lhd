@@ -134,8 +134,12 @@ final class MapPane implements MapHost {
         else map.easeCamera(CameraUpdateFactory.newCameraPosition(p), ms, false);   // even speed: the next fix comes in a second
     }
 
-    @Override public void zoomTo(double zoom) {
-        if (map != null) map.easeCamera(CameraUpdateFactory.zoomTo(zoom), 250);
+    @Override public void zoomBy(double by, float x, float y) {
+        if (map == null) return;
+        LatLng under = map.getProjection().fromScreenLocation(new PointF(x, y));
+        map.moveCamera(CameraUpdateFactory.zoomTo(map.getCameraPosition().zoom + by));
+        PointF now = map.getProjection().toScreenLocation(under);
+        map.scrollBy(x - now.x, y - now.y);   // the place between the fingers stays there
     }
 
     @Override public void panBy(float dx, float dy) {

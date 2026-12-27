@@ -590,9 +590,39 @@ final class DashView extends View {
     }
 
     private boolean dragging, roadBanner;
+    /** Two fingers on a page that takes them (Home's map). After one lifts, the rest of the touch does nothing. */
+    private boolean pinching, pinched;
+    private float pinchGap;
+
+    private float pageX(MotionEvent e, int i) { return (e.getX(i) - ox) / s / Pal.PS; }
+    private float pageY(MotionEvent e, int i) { return ((e.getY(i) - oy) / s - Pal.PTY) / Pal.PS; }
+    private static float gap(MotionEvent e) { return Math.max(20, (float) Math.hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0))); }
+    private void pinchDone() { if (pinching) { pinching = false; pages.get(current).pinchEnd(); invalidate(); } }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        switch (e.getActionMasked()) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) pinched = false;
+        if (act == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2 && !pinched && !tempSwipe && !songSwipe) {
+            Page p = pages.get(current);
+            if (!p.hasView() && p.pinchStart(pageX(e, 0), pageY(e, 0), pageX(e, 1), pageY(e, 1))) {
+                pinching = pinched = true; dragging = false; pinchGap = gap(e);
+                d.pressX = d.pressY = Float.NaN;
+                invalidate();
+            }
+            return true;
+        }
+        if (pinched) {
+            if (act == MotionEvent.ACTION_MOVE) {
+                if (pinching && e.getPointerCount() >= 2) {
+                    float g = gap(e);
+                    pages.get(current).pinchMove(g / pinchGap, (pageX(e, 0) + pageX(e, 1)) / 2, (pageY(e, 0) + pageY(e, 1)) / 2);
+                    pinchGap = g;
+                    invalidate();
+                }
+            } else if (act != MotionEvent.ACTION_POINTER_DOWN && (act != MotionEvent.ACTION_POINTER_UP || e.getActionIndex() < 2)) pinchDone();   // one of the two lifted, or cancelled; a third finger does nothing
+            return true;
+        }
+        switch (act) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX(); downY = e.getY(); downT = System.currentTimeMillis();
                 ripX = (downX - ox) / s; ripY = (downY - oy) / s; ripAt = downT;

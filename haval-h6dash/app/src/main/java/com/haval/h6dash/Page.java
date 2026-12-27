@@ -14,6 +14,10 @@ abstract class Page {
     boolean dragStart(float x, float y) { return false; }
     void dragMove(float x, float y) {}
     void dragEnd(float x, float y) {}
+    /** Two fingers down (page units): true takes the gesture. Then how far apart they are against the last time, and their middle. */
+    boolean pinchStart(float x0, float y0, float x1, float y1) { return false; }
+    void pinchMove(float scale, float midX, float midY) {}
+    void pinchEnd() {}
     /** Build (or return) the overlay view for view-based pages; ui carries the screen scale. */
     View view(Ui ui) { return null; }
     /** True for pages built from views (camera, lists); false for canvas pages. */

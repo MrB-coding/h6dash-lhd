@@ -24,8 +24,8 @@ interface MapHost {
     void night(boolean night);
     /** Glide the camera to here over ms (0: jump). bearing 0 is north up; padTop moves the focus down. */
     void follow(double lat, double lon, double bearing, double zoom, float padTop, int ms);
-    /** Zoom where the map is now (after a drag), quickly. */
-    void zoomTo(double zoom);
+    /** Zoom in (by > 0) or out, keeping the place at this point of the view where it is: a pinch after a drag. */
+    void zoomBy(double by, float x, float y);
     /** A finger drag on the map, in pixels. */
     void panBy(float dx, float dy);
     /** Where a place is in the view, or null before the map is ready. */

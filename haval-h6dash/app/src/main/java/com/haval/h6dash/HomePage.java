@@ -95,10 +95,10 @@ final class HomePage extends Page {
     // ------------------------------------------------------------------ sliders
     @Override boolean dragStart(float x, float y) {
         // a finger on the map (not on its buttons) pans it; Re-centre follows the car again
-        if (holeOn && hole.contains(x, y) && !zinB.contains(x, y) && !zoutB.contains(x, y) && !upB.contains(x, y)
+        if (holeOn && hole.contains(x, y) && !upB.contains(x, y)
                 && !fullB.contains(x, y) && !recB.contains(x, y) && !navBtn.contains(x, y) && !searchB.contains(x, y)
                 && !stopNavB.contains(x, y) && !dropB.contains(x, y) && !keepB.contains(x, y) && MapHost.CURRENT[0] != null) {
-            mapDrag = true; follow = false; dragX = x; dragY = y;
+            mapDrag = true; followed = follow; dragAt = System.currentTimeMillis(); follow = false; dragX = x; dragY = y;
             return true;
         }
         dragging = !car.controls.enabled() ? -1 : tempZone.contains(x, y) ? 0 : fanZone.contains(x, y) ? 1 : -1;
@@ -110,6 +110,32 @@ final class HomePage extends Page {
     @Override void dragEnd(float x, float y) {
         if (mapDrag) { panMap(x, y); mapDrag = false; return; }
         if (dragging >= 0 && !Float.isNaN(x)) set(dragging, x); dragging = -1; }
+
+    /** Two fingers on the map: apart zooms in, together zooms out. */
+    @Override boolean pinchStart(float x0, float y0, float x1, float y1) {
+        if (!holeOn || MapHost.CURRENT[0] == null || !MapHost.CURRENT[0].ready() || !hole.contains(x0, y0) || !hole.contains(x1, y1)) return false;
+        // the first finger moved a little before the second came down: that wasn't a drag, so keep following the car
+        if (mapDrag && followed && System.currentTimeMillis() - dragAt < 400) { follow = true; camDirty = true; }
+        mapDrag = false;
+        dragX = (x0 + x1) / 2; dragY = (y0 + y1) / 2;
+        span = span();
+        return true;
+    }
+    @Override void pinchMove(float scale, float midX, float midY) {
+        MapHost mh = MapHost.CURRENT[0];
+        if (mh == null || Float.isNaN(span)) return;
+        float to = clampSpan(span / scale);
+        double by = Math.log(span / to) / Math.log(2);
+        span = to;
+        if (follow) { camDirty = true; return; }   // around the car
+        panMap(midX, midY);                        // around the fingers, and with them
+        float s = mh.heightPx() / hole.height();
+        if (by != 0) mh.zoomBy(by, (midX - hole.left) * s, (midY - hole.top) * s);
+    }
+    @Override void pinchEnd() {
+        if (!Float.isNaN(span)) car.prefs.edit().putFloat(K_SPAN, span).apply();
+        span = Float.NaN;
+    }
 
     private void panMap(float x, float y) {
         MapHost mh = MapHost.CURRENT[0];
@@ -204,9 +230,10 @@ final class HomePage extends Page {
     /**
      * The offline map: the map and where you are (directions stay with the phone). Header button Map: on, it
      * takes the left column (the speed shows on it); off, Speed and Fuel are back. The expand button on the
-     * map fills the page with it. Zoom only with + and −, in set distances (top to bottom of the map).
+     * map fills the page with it. Zoom by pinching; the distance from top to bottom of the map is kept.
      */
-    static final String K_MAP_ON = "map.on", K_ZSTEP = "map.zstep", K_UP = "map.up";
+    static final String K_MAP_ON = "map.on", K_ZSTEP = "map.zstep", K_SPAN = "map.span", K_UP = "map.up";
+    /** The set distances of the old + and − buttons: what was chosen there is the first zoom. */
     static final int[] STEPS = {200, 500, 1000, 2000, 5000, 10000, 20000, 50000};
     private static final android.graphics.Paint CLEAR = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     static { CLEAR.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)); }
@@ -214,8 +241,11 @@ final class HomePage extends Page {
     private final android.graphics.Paint mpaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     /** The map's see-through part (page units) while it shows, for DashView to put the map there. */
     private final RectF hole = new RectF();
-    private boolean holeOn, mapFull, follow = true, camDirty = true, mapDrag;
-    private final RectF zinB = new RectF(), dropB = new RectF(), keepB = new RectF(), zoutB = new RectF(), upB = new RectF(), fullB = new RectF(), recB = new RectF();
+    private boolean holeOn, mapFull, follow = true, camDirty = true, mapDrag, followed;
+    private long dragAt;
+    /** Metres from top to bottom of the map during a pinch (NaN: none, the saved one counts). */
+    private float span = Float.NaN;
+    private final RectF dropB = new RectF(), keepB = new RectF(), upB = new RectF(), fullB = new RectF(), recB = new RectF();
     /** The Directions button: Android Auto, or CarPlay's navigation screen when Android Auto is switched off. */
     private final RectF navBtn = new RectF(), searchB = new RectF(), stopNavB = new RectF();
     private long lastFixAt, roadAt;
@@ -239,16 +269,17 @@ final class HomePage extends Page {
     boolean mapOn() { return car.prefs.getBoolean(K_MAP_ON, true); }
     private boolean headingUp() { return car.prefs.getBoolean(K_UP, false); }
     private int zstep() { return Math.max(0, Math.min(STEPS.length - 1, car.prefs.getInt(K_ZSTEP, 2))); }
-    static String stepName(int m) { return m < 1000 ? m + " m" : (m / 1000) + " km"; }
+    private static float clampSpan(float m) { return Math.max(STEPS[0], Math.min(STEPS[STEPS.length - 1], m)); }
+    private float span() { return !Float.isNaN(span) ? span : clampSpan(car.prefs.getFloat(K_SPAN, STEPS[zstep()])); }
 
     @Override String headerButton() { return "Map"; }
     @Override boolean headerLit() { return mapOn(); }
     @Override void headerTap() { car.prefs.edit().putBoolean(K_MAP_ON, !mapOn()).apply(); mapFull = false; camDirty = true; }
     @Override android.graphics.RectF mapHole() { return holeOn ? hole : null; }
 
-    /** The zoom at which the map's height covers the set distance (512 px tiles, as MapLibre). */
+    /** The zoom at which the map's height covers the chosen distance (512 px tiles, as MapLibre). */
     private double zoomFor(double lat, int heightPx) {
-        return Math.log(40075016.686 * Math.cos(Math.toRadians(lat)) * Math.max(100, heightPx) / (512.0 * STEPS[zstep()])) / Math.log(2);
+        return Math.log(40075016.686 * Math.cos(Math.toRadians(lat)) * Math.max(100, heightPx) / (512.0 * span())) / Math.log(2);
     }
 
     private void map(Canvas c, Draw d, float x, float y, float w, float h) {
@@ -259,7 +290,7 @@ final class HomePage extends Page {
         float mx = x + 16, my = y + 58, mw = w - 32, mH = h - 74;
         hole.set(mx, my, mx + mw, my + mH);
         holeOn = mh != null;
-        zinB.setEmpty(); zoutB.setEmpty(); upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); searchB.setEmpty(); stopNavB.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
+        upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); searchB.setEmpty(); stopNavB.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
         if (mh == null || !mh.ready()) {
             d.rect(c, mx, my, mw, mH, 14, Pal.CARD2);
             String why = mh == null ? "The map isn't in this build" : mh.problem();
@@ -332,18 +363,13 @@ final class HomePage extends Page {
             TrailPage.flatButton(c, d, px + pw - 8 - 110, py + 7, 110, 60, "Keep", false, keepB);
         }
 
-        // left: zoom in, the set distance, zoom out, north / heading up, full map
+        // left: north / heading up, full map
         float bx = mx + 12 + 32;
-        mapBtn(c, d, bx, my + 12 + 32, zinB);
-        plus(c, d, bx, my + 44, true);
-        d.text(c, bx, my + 104, stepName(STEPS[zstep()]), 20, Pal.TEXT, Draw.COND, Draw.C);
-        mapBtn(c, d, bx, my + 114 + 32, zoutB);
-        plus(c, d, bx, my + 146, false);
-        mapBtn(c, d, bx, my + 200 + 32, upB);
-        if (up) arrowUp(c, d, bx, my + 232); else d.text(c, bx, my + 241, "N", 26, Pal.TEXT, Draw.BOLD, Draw.C);
+        mapBtn(c, d, bx, my + 44, upB);
+        if (up) arrowUp(c, d, bx, my + 44); else d.text(c, bx, my + 53, "N", 26, Pal.TEXT, Draw.BOLD, Draw.C);
         if (mH >= 420) {
-            mapBtn(c, d, bx, my + 276 + 32, fullB);
-            expandIcon(c, d, bx, my + 308, mapFull);
+            mapBtn(c, d, bx, my + 120, fullB);
+            expandIcon(c, d, bx, my + 120, mapFull);
         }
         // a pothole coming up (Road watch's warning): how far, between the buttons and the speed
         RoadWatch.Pothole ah = rw.ahead;
@@ -571,10 +597,6 @@ final class HomePage extends Page {
         d.ring(c, cx, cy, 32, Pal.EDGE, 1);
         out.set(cx - 38, cy - 38, cx + 38, cy + 38);
     }
-    private void plus(Canvas c, Draw d, float cx, float cy, boolean vertical) {
-        d.line(c, cx - 11, cy, cx + 11, cy, Pal.TEXT, 3);
-        if (vertical) d.line(c, cx, cy - 11, cx, cy + 11, Pal.TEXT, 3);
-    }
     private void arrowUp(Canvas c, Draw d, float cx, float cy) {
         d.line(c, cx, cy - 13, cx, cy + 13, Pal.TEXT, 3);
         d.line(c, cx - 9, cy - 4, cx, cy - 13, Pal.TEXT, 3);
@@ -629,13 +651,6 @@ final class HomePage extends Page {
         MapHost mh = MapHost.CURRENT[0];
         if (dropB.contains(x, y)) { if (picked != null) RoadWatch.get(car.context()).forget(picked); picked = null; return true; }
         if (keepB.contains(x, y)) { picked = null; return true; }
-        if (zinB.contains(x, y) || zoutB.contains(x, y)) {
-            int z = Math.max(0, Math.min(STEPS.length - 1, zstep() + (zinB.contains(x, y) ? -1 : 1)));
-            car.prefs.edit().putInt(K_ZSTEP, z).apply();
-            if (follow) camDirty = true;
-            else if (mh != null) mh.zoomTo(zoomFor(car.lat, mh.heightPx()));
-            return true;
-        }
         if (upB.contains(x, y)) { car.prefs.edit().putBoolean(K_UP, !headingUp()).apply(); follow = true; camDirty = true; return true; }
         if (fullB.contains(x, y)) { mapFull = !mapFull; camDirty = true; return true; }
         if (recB.contains(x, y)) { follow = true; camDirty = true; return true; }

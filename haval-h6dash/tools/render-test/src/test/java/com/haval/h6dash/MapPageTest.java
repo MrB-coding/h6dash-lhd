@@ -82,6 +82,82 @@ public class MapPageTest {
         open(Car.TAB_HOME, true, "map-home-off");
     }
 
+    /** Fingers on the whole screen: x, y pairs in page units. */
+    private void touch(int action, float... xy) throws Exception {
+        android.view.View v = (android.view.View) get(ac.get(), "dash");
+        float s = (Float) get(v, "s"), ox = (Float) get(v, "ox"), oy = (Float) get(v, "oy");
+        int n = xy.length / 2;
+        android.view.MotionEvent.PointerProperties[] pp = new android.view.MotionEvent.PointerProperties[n];
+        android.view.MotionEvent.PointerCoords[] pc = new android.view.MotionEvent.PointerCoords[n];
+        for (int i = 0; i < n; i++) {
+            pp[i] = new android.view.MotionEvent.PointerProperties(); pp[i].id = i;
+            pc[i] = new android.view.MotionEvent.PointerCoords();
+            pc[i].x = ox + xy[i * 2] * Pal.PS * s; pc[i].y = oy + (Pal.PTY + xy[i * 2 + 1] * Pal.PS) * s;
+        }
+        android.view.MotionEvent e = android.view.MotionEvent.obtain(0, 0, action, n, pp, pc, 0, 0, 1, 1, 0, 0, 0, 0);
+        v.onTouchEvent(e); e.recycle();
+    }
+    private static final int DOWN = 0, UP = 1, MOVE = 2, DOWN2 = 5 | 1 << 8, UP2 = 6 | 1 << 8;
+
+    @Test public void pinch() throws Exception {
+        prefs().edit().clear().commit();
+        open(Car.TAB_HOME, false, "map-pinch");
+        double[] zoom = {0}, by = {0}, at = {0, 0}; int[] pans = {0};
+        MapHost.CURRENT[0] = (MapHost) java.lang.reflect.Proxy.newProxyInstance(MapHost.class.getClassLoader(), new Class<?>[]{MapHost.class}, (p, m, v) -> {
+            switch (m.getName()) {
+                case "ready": return true;
+                case "heightPx": case "widthPx": return 458;
+                case "follow": zoom[0] = (Double) v[3]; return null;
+                case "zoomBy": by[0] += (Double) v[0]; at[0] = (Float) v[1]; at[1] = (Float) v[2]; return null;
+                case "panBy": pans[0]++; return null;
+                case "toView": return new float[]{100, 230};
+                case "bearing": return 0.0;
+                case "roadAt": case "problem": return "";
+                default: return null;
+            }
+        });
+        try {
+            Car car = (Car) get(ac.get(), "car");
+            car.lat = car.lon = Double.NaN; car.gpsFix = false;   // no position: where the old buttons did nothing
+            HomePage home = (HomePage) ((List<?>) get(ac.get(), "pages")).get(Car.TAB_HOME);
+            android.graphics.Canvas cv = new android.graphics.Canvas(Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888));
+            Draw d = (Draw) get(get(ac.get(), "dash"), "d");
+            home.draw(cv, d, car);
+            double z0 = zoom[0];
+            assertTrue("a real zoom without GPS", z0 > 5 && z0 < 18);
+
+            // following the car: fingers twice as far apart is one zoom level in, and it keeps following,
+            // also when the first finger slips a little before the second lands
+            touch(DOWN, 1550, 300); touch(MOVE, 1570, 300);
+            touch(DOWN2, 1550, 300, 1650, 300); touch(MOVE, 1500, 300, 1700, 300);
+            home.draw(cv, d, car);
+            assertEquals(z0 + 1, zoom[0], 0.01);
+            assertTrue((Boolean) get(home, "follow"));
+            // one finger left: no drag, no tap
+            int was = pans[0];
+            touch(UP2, 1500, 300, 1700, 300); touch(MOVE, 1400, 200); touch(UP, 1400, 200);
+            assertEquals(was, pans[0]); assertTrue((Boolean) get(home, "follow"));
+            assertEquals("kept", 500, prefs().getFloat(HomePage.K_SPAN, 0), 1);
+
+            // dragged away: zooms around the fingers, by a real amount
+            touch(DOWN, 1550, 300); touch(MOVE, 1650, 300); touch(UP, 1650, 300);
+            assertFalse((Boolean) get(home, "follow"));
+            touch(DOWN, 1500, 300); touch(DOWN2, 1500, 300, 1700, 300); touch(MOVE, 1550, 300, 1650, 300);
+            assertEquals("together: out", -1, by[0], 0.01);
+            assertEquals(1600 - 1344, at[0], 1); assertEquals(300 - 138, at[1], 1);
+            // no further out than 50 km, and back in at once
+            for (int i = 0; i < 12; i++) { touch(MOVE, 1500, 300, 1700, 300); touch(MOVE, 1580, 300, 1620, 300); touch(MOVE, 1590, 300, 1610, 300); }
+            touch(UP2, 1590, 300, 1610, 300); touch(UP, 1590, 300);
+            float end = prefs().getFloat(HomePage.K_SPAN, 0);
+            assertTrue("" + end, end >= 200 && end <= 50000);
+
+            // two fingers with one off the map: not a pinch
+            float before = end;
+            touch(DOWN, 1000, 300); touch(DOWN2, 1000, 300, 1600, 300); touch(MOVE, 900, 300, 1700, 300); touch(3, 900, 300, 1700, 300);
+            assertEquals(before, prefs().getFloat(HomePage.K_SPAN, 0), 0);
+        } finally { MapHost.CURRENT[0] = null; }
+    }
+
     @Test public void switchesAndButtons() throws Exception {
         prefs().edit().clear().commit();
         File dir = MapUpdater.dir(RuntimeEnvironment.getApplication()); dir.mkdirs();
