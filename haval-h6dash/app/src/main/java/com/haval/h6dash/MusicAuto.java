@@ -123,7 +123,7 @@ final class MusicAuto {
             if (now - downAt > GAP_MS) again();
             upAt = -1;
             status = link == NONE ? "Waiting for your phone."
-                    : "Connected for calls, not for music. Unless Android Auto is on, turn on media audio for the car in the phone's Bluetooth settings.";
+                    : "Connected for calls only. Unless Android Auto is on, turn on media audio for the car on your phone.";
             return;
         }
         downAt = -1;

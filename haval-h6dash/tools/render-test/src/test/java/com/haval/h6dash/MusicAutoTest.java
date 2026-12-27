@@ -68,7 +68,7 @@ public class MusicAutoTest {
     @Test public void connectedForCallsOnly() {
         ph.callsOnly = true; secs(30);
         assertEquals(0, ph.picks);
-        assertTrue(MusicAuto.status, MusicAuto.status.startsWith("Connected for calls, not for music."));
+        assertTrue(MusicAuto.status, MusicAuto.status.startsWith("Connected for calls only."));
         ph.linked = true; secs(10);
         assertEquals(1, ph.plays);
     }
