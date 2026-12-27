@@ -85,6 +85,51 @@ public class CallsTest {
         assertFalse(p.showing());
     }
 
+    /** The car's own popup at the top right stays hidden behind the card, whatever size the card is (owner's photo, 2026-12-27). */
+    @Test public void coversTheCarsPopup() throws Exception {
+        Fake f = new Fake("Sara", "1", Calls.RINGING);
+        Calls.add(f); covers("ringing");
+        f.answer(); covers("talking");
+        draw(null); tap(p.keypad); covers("keypad"); draw(null); tap(p.keypad);
+        draw(null); tap(p.fold); covers("small");
+        f.st = Calls.HELD; Calls.changed(); covers("on hold");
+    }
+    private void covers(String when) throws Exception {
+        android.view.WindowManager.LayoutParams lp = (android.view.WindowManager.LayoutParams) p.getLayoutParams();
+        RectF card = new RectF(lp.x, lp.y, lp.x + lp.width, lp.y + lp.height);
+        int[] at = p2();
+        float s = at[2] / 1000f; RectF c = CallPanel.CARS_POPUP;
+        assertTrue(when + " " + card, card.contains(new RectF(at[0] + c.left * s, at[1] + c.top * s, at[0] + c.right * s, at[1] + c.bottom * s)));
+    }
+    private int[] p2() throws Exception { return ((CallPanel.Host) get(p, "host")).place(); }
+
+    @Test public void goesBackOnTopOfTheCarsPopup() throws Exception {
+        Fake f = new Fake("Sara", "1", Calls.ACTIVE);
+        Calls.add(f); idle(4000);
+        assertEquals("three times after a change", 3, get(p, "raises"));
+        assertTrue(p.showing()); assertNull("the copy is gone", get(p, "still")); assertTrue(p.isAttachedToWindow());
+        idle(5000); assertEquals("and a slow one", 4, get(p, "raises"));
+        draw(null);
+        p.onTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 2, 2, 0));
+        idle(11000); assertEquals("never under a finger", 4, get(p, "raises"));
+        p.onTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 2, 2, 0));
+        idle(5500); assertEquals(5, get(p, "raises"));
+        Calls.remove(f); idle(20000);
+        assertEquals("over with the call", 5, get(p, "raises")); assertFalse(p.isAttachedToWindow()); assertNull(get(p, "still"));
+    }
+
+    @Test public void endingWhileTheCopyIsUp() throws Exception {
+        Fake f = new Fake("Sara", "1", Calls.ACTIVE);
+        Calls.add(f); idle(350); assertNotNull(get(p, "still"));
+        Calls.remove(f); assertNull(get(p, "still")); idle(3000); assertFalse(p.showing()); assertFalse(p.isAttachedToWindow());
+    }
+
+    @Test public void makesRoomInReverse() throws Exception {
+        Calls.add(new Fake("Sara", "1", Calls.ACTIVE)); assertTrue(p.showing());
+        car.gearSel = 2; p.refresh(); assertFalse(p.showing()); idle(8000); assertFalse(p.showing());
+        car.gearSel = 1; p.refresh(); assertTrue(p.showing());
+    }
+
     @Test public void declineAndOutgoingAndPrivate() throws Exception {
         Fake f = new Fake(null, null, Calls.RINGING);
         Calls.add(f); draw("call-private"); tap(p.decline);

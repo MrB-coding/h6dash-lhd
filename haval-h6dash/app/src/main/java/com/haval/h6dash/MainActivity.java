@@ -29,6 +29,7 @@ public class MainActivity extends Activity implements DashView.Host {
     private QuickPanel quickPanel;
     StartCard startCard;
     CallPanel callPanel;
+    private boolean wasBack;
     CallReturn callReturn;
     PhoneKey phoneKey;
     private Launcher launcher;
@@ -154,6 +155,7 @@ public class MainActivity extends Activity implements DashView.Host {
         callPanel = new CallPanel(this, new CallPanel.Host() {
             public int[] place() { int[] p = new int[2]; dash.getLocationOnScreen(p); return new int[]{Math.round(p[0] + ox), Math.round(p[1] + oy), Math.round(scale * 1000)}; }
             public void carScreen() { launcher.openCallScreen(); }
+            public boolean reversing() { return !car.demo && car.gearSel == 2; }
         });
         phoneKey = new PhoneKey(this, new Runnable() { public void run() { select(Car.TAB_PHONE); } });
         Calls.listen(new Runnable() { public void run() { callsChanged(); } });
@@ -179,6 +181,8 @@ public class MainActivity extends Activity implements DashView.Host {
         car.addListener(new Runnable() { public void run() {
             checkTheme();
             dash.invalidate();
+            boolean back = !car.demo && car.gearSel == 2;
+            if (back != wasBack) { wasBack = back; callPanel.refresh(); }   // the card makes room for the reversing camera
             if (current >= 0) pages.get(current).onData();
         }});
         int start = car.prefs.getInt("tab", 0);
