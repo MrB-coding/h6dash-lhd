@@ -288,4 +288,133 @@ public class MapNavTest {
             srv.stop(0);
         }
     }
+
+    // ---- directions kept while the app is closed
+    private static final double LAT0 = 25.2000, LON0 = 55.2700;
+    private static final double DLAT = 500.0 / (Math.toRadians(1) * 6371000);
+    private static final double DLON = 400.0 / (Math.toRadians(1) * 6371000 * Math.cos(Math.toRadians(LAT0)));
+
+    private static HttpServer routeServer(final AtomicInteger hits) throws IOException {
+        HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/route/", new HttpHandler() {
+            public void handle(HttpExchange ex) throws IOException {
+                hits.incrementAndGet();
+                byte[] b = sampleOsrm().getBytes("UTF-8");
+                ex.sendResponseHeaders(200, b.length);
+                try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+            }
+        });
+        srv.start();
+        MapNav.osrmUrl = "http://127.0.0.1:" + srv.getAddress().getPort();
+        return srv;
+    }
+
+    private static Car carAt(double lat, double lon, long t) {
+        Car car = new Car(RuntimeEnvironment.getApplication());
+        car.demo = false;
+        car.lat = lat; car.lon = lon; car.gpsFix = true; car.fixAt = t; car.headingDeg = 0; car.gpsSpeedKmh = 40; car.gpsSpeedAt = t;
+        return car;
+    }
+
+    private static void waitIdle() throws Exception {
+        long end = System.currentTimeMillis() + 5000;
+        while (MapNav.busy && System.currentTimeMillis() < end) Thread.sleep(20);
+        assertFalse("still busy", MapNav.busy);
+    }
+
+    /** Sets off, waits until the route is on the car too, then loses the memory as a closed app does. */
+    private static Car setOffAndClose(long t) throws Exception {
+        Car car = carAt(LAT0, LON0, t);
+        MapNav.navigateTo(car, new MapNav.Place("Dubai Mall", "Dubai", LAT0 + DLAT, LON0 + DLON, 900));
+        waitIdle();
+        long end = System.currentTimeMillis() + 5000;
+        while (NavKeep.route(car.context(), MapNav.dest) == null && System.currentTimeMillis() < end) Thread.sleep(20);
+        MapNav.forget();
+        assertFalse(MapNav.on());
+        return car;
+    }
+
+    @Test public void directionsComeBackWithoutInternet() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        HttpServer srv = routeServer(hits);
+        long t = System.currentTimeMillis();
+        try { setOffAndClose(t); } finally { srv.stop(0); }
+
+        Car car = carAt(LAT0 + DLAT * 0.4, LON0, t);
+        MapNav.restore(car);
+        assertEquals("Dubai Mall", MapNav.dest.name);
+        waitIdle();
+        assertEquals("Waiting for GPS…", MapNav.status);
+        Route.Cue cue = MapNav.step(car, t);
+        assertEquals(ClusterBridge.RIGHT, cue.arrow);
+        assertEquals(300, cue.metres, 25);
+        assertEquals("Sheikh Zayed Rd", cue.text);
+        assertEquals("", MapNav.status);
+        assertEquals("not fetched again", 1, hits.get());
+    }
+
+    @Test public void stoppedDirectionsStayGone() throws Exception {
+        HttpServer srv = routeServer(new AtomicInteger());
+        try {
+            Car car = setOffAndClose(System.currentTimeMillis());
+            MapNav.restore(car);
+            waitIdle();
+            MapNav.stop();
+            MapNav.restore(car);
+            assertFalse(MapNav.on());
+        } finally { srv.stop(0); }
+    }
+
+    @Test public void oldDirectionsStayGone() throws Exception {
+        HttpServer srv = routeServer(new AtomicInteger());
+        try {
+            Car car = setOffAndClose(System.currentTimeMillis());
+            NavKeep.touch(car.context(), System.currentTimeMillis() - NavKeep.MAX_AGE_MS - 60000);
+            MapNav.restore(car);
+            assertFalse(MapNav.on());
+            assertNull(NavKeep.dest(car.context()));
+        } finally { srv.stop(0); }
+    }
+
+    @Test public void parkedNearTheDestinationEndsIt() throws Exception {
+        HttpServer srv = routeServer(new AtomicInteger());
+        try {
+            long t = System.currentTimeMillis();
+            Car car = setOffAndClose(t);
+            car.lat = LAT0 + DLAT; car.lon = LON0 + DLON * 0.5;   // 200 m away
+            MapNav.restore(car);
+            waitIdle();
+            assertNotNull("closed for a moment only: carries on", MapNav.step(car, t));
+            MapNav.forget();
+            NavKeep.touch(car.context(), t - 30 * 60000);
+            MapNav.restore(car);
+            waitIdle();
+            assertNull(MapNav.step(car, t));
+            assertFalse(MapNav.on());
+        } finally { srv.stop(0); }
+    }
+
+    @Test public void closedBeforeTheRouteCameFetchesIt() throws Exception {
+        long t = System.currentTimeMillis();
+        MapNav.osrmUrl = "http://127.0.0.1:1";   // no internet
+        Car car = carAt(LAT0, LON0, t);
+        MapNav.navigateTo(car, new MapNav.Place("Dubai Mall", "Dubai", LAT0 + DLAT, LON0 + DLON, 900));
+        waitIdle();
+        MapNav.forget();
+        AtomicInteger hits = new AtomicInteger();
+        MapNav.restore(car);
+        waitIdle();
+        MapNav.step(car, t);
+        waitIdle();
+        assertNull("still no internet", MapNav.route);
+        HttpServer srv = routeServer(hits);
+        try {
+            t += 13000; car.fixAt = t; car.gpsSpeedAt = t;
+            MapNav.step(car, t);
+            waitIdle();
+            assertNotNull(MapNav.route);
+            assertEquals(1, hits.get());
+            assertNotNull(MapNav.step(car, t));
+        } finally { srv.stop(0); }
+    }
 }
