@@ -163,8 +163,20 @@ public class WriteGuardTest {
         assertEquals("", bad.toString());
     }
 
+    /** Drawing on the head unit's spare displays 1 and 2 restarted the whole unit, three times out of three (2026-12-27). */
+    @Test public void neverDrawsOnTheSpareDisplays() throws Exception {
+        Pattern p = Pattern.compile("\\bPresentation\\b|setLaunchDisplayId|createDisplayContext|\\.getDisplays?\\(\\s*[^)\\s]");
+        StringBuilder bad = new StringBuilder();
+        for (File f : src().listFiles()) {
+            if (!f.getName().endsWith(".java")) continue;
+            Matcher m = p.matcher(new String(Files.readAllBytes(f.toPath()), "UTF-8"));
+            while (m.find()) bad.append(f.getName()).append(": ").append(m.group()).append('\n');
+        }
+        assertEquals("", bad.toString());
+    }
+
     /** Only Controls calls the bridge's send methods, so every write passes its allow-list. */
-    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|Tilt|ClusterTheme|Tuning|Delay|Sound|UsbMode|Source|Track|PlayTime|Play)|setMediaVolume)\\(");
+    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|Tilt|ClusterTheme|Tuning|Delay|Sound|UsbMode|Source|Track|Picture|PlayTime|Play)|setMediaVolume)\\(");
 
     @Test public void onlyControlsSends() throws Exception {
         StringBuilder bad = new StringBuilder();

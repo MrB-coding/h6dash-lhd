@@ -72,7 +72,6 @@ final class Launcher {
         toast("The Wi-Fi screen isn't available on this unit");
     }
 
-    void screenTest(Car car, int id) { ScreenTest.show(a, car, id); }
 
     /** The car's own Expert Mode screen, where the three presets are edited. */
     void openExpert() {

@@ -452,6 +452,7 @@ final class Controls {
     private volatile int songNo;
     /** A made-up song for ten seconds, parked, under the chosen "Shown as". */
     void songTest() {
+        ScreenTest.stop("");
         if (!enabled()) { report("Song test: Controls are off", -1); return; }
         if (car.demo) { report("Song test: demo mode", -1); return; }
         if (!parked()) { report("Song test: only while parked", -1); return; }
@@ -467,6 +468,30 @@ final class Controls {
         quietH.postDelayed(new Runnable() { public void run() {
             ex.execute(new Runnable() { public void run() { if (songNo == my) songEnd(src); } });
         }}, TEST_MS);
+    }
+
+    /** A picture in the song's cover place, parked, until pictureTestEnd (ScreenTest). As Android Auto: its source, the file's size as its number. */
+    void pictureTest(final byte[] file, final String what) {
+        final int my = ++songNo;
+        ex.execute(new Runnable() { public void run() {
+            if (songNo != my) return;
+            if (picture(file, what) == null) { ScreenTest.sent(what, null); return; }
+            // the first send can come before the car's display service has answered: once more, and only then say it failed
+            quietH.postDelayed(new Runnable() { public void run() { ex.execute(new Runnable() { public void run() {
+                if (songNo == my) ScreenTest.sent(what, picture(file, what));
+            }}); }}, 2000);
+        }});
+    }
+    private String picture(byte[] file, String what) {
+        int src = ClusterSong.ANDROID_AUTO;
+        String e = car.cluster.sendSource(src, true);
+        if (e == null) e = car.cluster.sendPicture(src, file.length, file);
+        if (e == null) e = car.cluster.sendTrack(src, "H6 Dash test", what, "", file.length);
+        return e != null ? e : car.cluster.sendPlay(src, true);
+    }
+    void pictureTestEnd() {
+        songNo++;
+        ex.execute(new Runnable() { public void run() { note("song", songEnd(ClusterSong.ANDROID_AUTO)); } });
     }
 
     static final String[] USB_MODES = {"Host", "Peripheral", "TCP/IP"};

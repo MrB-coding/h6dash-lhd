@@ -123,7 +123,19 @@ final class ClusterBridge {
         } catch (Throwable t) { return CarBridge.why(t); }
     }
 
-    String sendTrack(int src, String title, String artist, String album) {
+    String sendTrack(int src, String title, String artist, String album) { return sendTrack(src, title, artist, album, Integer.MIN_VALUE); }   // no picture
+
+    /** The picture for the song's cover place, as Android Auto sends it (2026-12-27): the file first, then the song with the same number. */
+    String sendPicture(int src, int id, byte[] file) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            m.getClass().getMethod("transferFile", int.class, int.class, java.io.InputStream.class).invoke(m, src, id, new java.io.ByteArrayInputStream(file));
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    String sendTrack(int src, String title, String artist, String album, int picture) {
         try {
             Object m = manager();
             if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
@@ -132,7 +144,7 @@ final class ClusterBridge {
             put(t, "setSongName", String.class, title == null ? "" : title);
             put(t, "setArtistName", String.class, artist == null ? "" : artist);
             put(t, "setAlbumName", String.class, album == null ? "" : album);
-            put(t, "setAlbumFileID", int.class, Integer.MIN_VALUE);   // no picture
+            put(t, "setAlbumFileID", int.class, picture);
             send(m, MSG_TRACK, t);
             return null;
         } catch (Throwable t) { return CarBridge.why(t); }

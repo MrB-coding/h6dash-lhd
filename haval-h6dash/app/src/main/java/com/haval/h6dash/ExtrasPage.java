@@ -40,7 +40,7 @@ final class ExtrasPage extends Page {
             int v = WindowAuto.kmh(p) + (winP.contains(x, y) ? WindowAuto.STEP : -WindowAuto.STEP);
             p.edit().putInt(WindowAuto.K_KMH, Math.max(WindowAuto.MIN, Math.min(WindowAuto.MAX, v))).apply(); return true;
         }
-        for (int i = 0; i < 2; i++) if (screenR[i].contains(x, y)) { if (launcher != null) launcher.screenTest(car, i + 1); return true; }
+        for (int i = 0; i < 2; i++) if (screenR[i].contains(x, y)) { ScreenTest.show(car, i); return true; }
         if (screenStop.contains(x, y)) { ScreenTest.stop("Stopped."); return true; }
         return false;
     }
@@ -136,10 +136,10 @@ final class ExtrasPage extends Page {
     private void screens(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "DRIVER'S SCREEN TEST", null, 0);
         float bw = (w - 48 - 24) / 3;
-        for (int i = 0; i < 2; i++) TrailPage.flatButton(c, d, x + 24 + i * (bw + 12), y + 60, bw, 64, "Screen " + (i + 1), false, screenR[i]);
+        for (int i = 0; i < 2; i++) TrailPage.flatButton(c, d, x + 24 + i * (bw + 12), y + 60, bw, 64, ScreenTest.KINDS[i], false, screenR[i]);
         TrailPage.flatButton(c, d, x + 24 + 2 * (bw + 12), y + 60, bw, 64, "Stop", false, screenStop);
         String s = ScreenTest.status;
-        line(c, d, x + 24, y + 160, w - 48, s.isEmpty() ? "Puts a test picture on a spare output for 15 s." : s, !s.isEmpty());
-        line(c, d, x + 24, y + 190, w - 48, "Only while parked. It goes away if the car moves.", false);
+        line(c, d, x + 24, y + 160, w - 48, s.isEmpty() ? "Shows a test picture where the album cover goes, for 15 s." : s, !s.isEmpty());
+        line(c, d, x + 24, y + 190, w - 48, "Only while parked. Unplug Android Auto and stop the music first.", false);
     }
 }
