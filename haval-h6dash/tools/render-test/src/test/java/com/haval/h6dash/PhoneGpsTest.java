@@ -79,6 +79,24 @@ public class PhoneGpsTest {
         old.close(); now.close();
     }
 
+    /** Close and reopen H6 Dash: the background Car lets go after the screen's Car has started (driver, 2026-12-27). */
+    @Test public void reopeningTheAppKeepsPhoneGps() throws Exception {
+        startPhone();
+        Car background = freshCar(), screen = freshCar();
+        background.startSensors();
+        java.net.Socket a = phone.accept();
+        screen.startSensors();
+        java.net.Socket b = phone.accept();
+        background.stopSensors();
+        say(b, FIX);
+        for (int i = 0; i < 40 && Double.isNaN(screen.lat); i++) Thread.sleep(50);
+        assertEquals("the screen's Car gets the position", 25.2048, screen.lat, 0.0005);
+        assertTrue(PhoneGps.status, PhoneGps.status.startsWith("Phone GPS active"));
+        screen.stopSensors();
+        assertEquals("", PhoneGps.status);
+        a.close(); b.close();
+    }
+
     private static Car freshCar() {
         Car c = new Car(RuntimeEnvironment.getApplication());
         c.demo = false;

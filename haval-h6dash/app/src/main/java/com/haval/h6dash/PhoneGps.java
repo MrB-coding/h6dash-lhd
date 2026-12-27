@@ -39,6 +39,8 @@ final class PhoneGps {
     static volatile int port = PORT, beatMs = 8000;
 
     private static volatile boolean running;
+    /** The Car being fed. The screen and AutoService each have their own, and they overlap for a few seconds. */
+    private static Car owner;
     /** Goes up at each start and stop, so a loop from before can't carry on next to the new one. */
     private static volatile int gen;
     private static volatile Socket tcpSock;
@@ -56,7 +58,9 @@ final class PhoneGps {
 
     static synchronized void start(final Car car) {
         if (car == null || car.demo || !on(car.prefs)) return;
-        if (running) return;
+        if (running && owner == car) return;
+        if (running) stop();   // the other Car had it: the newest one takes over
+        owner = car;
         running = true;
         final int me = ++gen;
         status = "Starting...";
@@ -68,7 +72,11 @@ final class PhoneGps {
         udpThread.start();
     }
 
+    /** Lets go only if this Car still has it: AutoService closes its Car just after the screen has started. */
+    static synchronized void stop(Car car) { if (owner == car) stop(); }
+
     static synchronized void stop() {
+        owner = null;
         running = false;
         gen++;
         connected = false;
