@@ -95,6 +95,10 @@ final class Obd {
         }
         for (String[] ecu : Elm.GWM_22) {
             askDump(l, "ATSH" + ecu[0], 1500);
+            // A standard question to this ECU alone. Any answer, a refusal (7F) too, means the plug can reach it, so
+            // silence to the 22s below is the car's doing; silence here as well leaves it open.
+            L.i(t + ecu[0] + " 0100 = " + askDump(l, "0100", 2500).replace("\n", " | "));
+            n++;
             for (int i = 1; i < ecu.length; i++) {
                 L.i(t + ecu[0] + " 22" + ecu[i] + " = " + askDump(l, "22" + ecu[i], 2500).replace("\n", " | "));
                 n++;
@@ -275,6 +279,7 @@ final class Obd {
                 // the functional address: the H6's engine ECU answers 7F 01 11 (not supported) to 01 sent to 7E0.
                 gwmOn = protocol.equals("6") || protocol.equals("A6");
                 gwmMiss = 0;
+                java.util.Arrays.fill(gwmMissed, 0);
                 oilAnswer = null;
                 L.i("obd: connected, protocol " + protocol + ", coolant " + has[0x05] + " map " + has[0x0B]
                         + " intake " + has[0x0F] + " volts " + has[0x42] + " oil " + has[0x5C]);
@@ -300,8 +305,9 @@ final class Obd {
                             String ans = ask(l, "22" + id, 1000);
                             double v = Elm.gwm(id, ans);
                             if (Elm.G_OIL.equals(id)) noteOil(v, ans);
-                            if (!Double.isNaN(v)) { synchronized (val) { gwmVal[n] = v; gwmTime[n] = System.currentTimeMillis(); } got++; gwmMiss = 0; }
-                            else if (++gwmMiss > 3 * Elm.GWM.length) gwmOn = false;   // this car doesn't answer any of them
+                            if (!Double.isNaN(v)) { synchronized (val) { gwmVal[n] = v; gwmTime[n] = System.currentTimeMillis(); } got++; gwmMiss = 0; gwmMissed[n] = -1; }
+                            else if (gwmMissed[n] >= 0 && gwmMissed[n] < 3) gwmMissed[n]++;
+                            if (Double.isNaN(v) && ++gwmMiss > 3 * Elm.GWM.length) gwmOn = false;   // this car doesn't answer any of them
                         }
                     } finally { ask(l, Elm.HDR_ALL, 1000); }
                     break;
@@ -356,6 +362,19 @@ final class Obd {
     private volatile boolean gwmOn;
     private final double[] gwmVal = new double[Elm.GWM.length];
     private final long[] gwmTime = new long[Elm.GWM.length];
+
+    /** Times in a row each GWM value was asked for and never came; -1 once it has been answered. */
+    private final int[] gwmMissed = new int[Elm.GWM.length];
+
+    /** True when this car doesn't give the GWM value: asked three times without an answer, or given up on them all. */
+    boolean gwmNone(String id) {
+        if (state != LIVE || !hasKnown) return false;
+        for (int n = 0; n < Elm.GWM.length; n++) if (Elm.GWM[n].equals(id)) return gwmMissed[n] >= 0 && (!gwmOn || gwmMissed[n] >= 3);
+        return false;
+    }
+
+    /** True when the engine says it doesn't have this standard value. */
+    boolean pidNone(int pid) { return state == LIVE && hasKnown && !has[pid]; }
 
     /** What the engine said when asked for the oil temperature and gave none; null when it gave one or wasn't asked. */
     private volatile String oilAnswer;

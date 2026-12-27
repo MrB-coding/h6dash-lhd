@@ -106,6 +106,22 @@ final class HealthPage extends Page {
     }
 
     // ------------------------------------------------------------------ engine health
+    static final String NOT_HERE = "not available on this car";
+    /** Above this no fuel is going in (foot off, rolling): not a lean mixture. */
+    static final double MIX_CUT = 1.3;
+    static final long MIX_HOLD_MS = 10000;
+    private long mixOffAt;
+
+    /**
+     * Measured mixture against the target: within 5 % is fine. Never red, as the two are read a moment apart. Not judged
+     * with the engine off or cold, with no target, or while coasting.
+     */
+    static int mixture(double mix, double target, double rpm, double coolant) {
+        if (Double.isNaN(mix) || Double.isNaN(target) || target <= 0 || mix <= 0 || mix >= MIX_CUT || target >= MIX_CUT) return INFO;
+        if (!(rpm > 300) || !(coolant >= Car.WARM_COOLANT_C)) return INFO;
+        return Math.abs(mix / target - 1) <= 0.05 ? OK : LOOK;
+    }
+
     private void engine(Canvas c, Draw d, float x, float y, float w, float h) {
         Obd o = car.obd;
         boolean live = o.state == Obd.LIVE;
@@ -122,11 +138,18 @@ final class HealthPage extends Page {
         boolean mil = !Double.isNaN(mon) && ((int) mon >> 8 & 0x80) != 0;
         int codes = Double.isNaN(mon) ? -1 : ((int) mon >> 8) & 0x7F, incomplete = Double.isNaN(mon) ? -1 : (int) mon & 0xFF;
         double trim = Double.isNaN(stft) || Double.isNaN(ltft) ? Double.NaN : stft + ltft;
+        double mix = o.value(Elm.PID_LAMBDA), mixT = o.value(Elm.PID_LAMBDA_TGT);
+        int mixV = mixture(mix, mixT, car.rpm, car.slot[0]);
+        long now = System.currentTimeMillis();
+        if (mixV != LOOK) mixOffAt = 0;
+        else if (mixOffAt == 0 || mixOffAt > now) mixOffAt = now;
+        if (mixV == LOOK && now - mixOffAt < MIX_HOLD_MS) mixV = INFO;   // a gear change or a lifted foot, not a fault
         String[][] rows = {
                 {"Check-engine light", Double.isNaN(mon) ? Draw.DASH : mil ? "ON" : "off"},
                 {"Stored fault codes", codes < 0 ? Draw.DASH : String.valueOf(codes)},
                 {"Readiness (roadworthy) tests", incomplete < 0 ? Draw.DASH : incomplete == 0 ? "all complete" : incomplete + " not yet run"},
                 {"Fuel trim short + long", Double.isNaN(trim) ? Draw.DASH : String.format(Locale.US, "%+.0f %%  (%+.0f / %+.0f)", trim, stft, ltft)},
+                {"Fuel mixture (1.00 is exact)", Double.isNaN(mix) ? Draw.DASH : mix >= MIX_CUT ? "no fuel, coasting" : String.format(Locale.US, "%.2f%s", mix, Double.isNaN(mixT) ? "" : String.format(Locale.US, "  (target %.2f)", mixT))},
                 {"Misfires", Double.isNaN(car.misfires) ? Draw.DASH : String.valueOf(Math.round(car.misfires))},
                 {"Knock retard (worst cylinder)", Double.isNaN(car.knockMax) ? Draw.DASH : String.format(Locale.US, "%.1f°", car.knockMax)},
                 {"Intake cam timing", Double.isNaN(vvt) ? Draw.DASH : String.format(Locale.US, "%.1f° (target %s)", vvt, Double.isNaN(vvtT) ? Draw.DASH : String.format(Locale.US, "%.1f°", vvtT))},
@@ -140,12 +163,17 @@ final class HealthPage extends Page {
                 codes < 0 ? INFO : codes == 0 ? OK : LOOK,
                 incomplete < 0 ? INFO : incomplete == 0 ? OK : LOOK,
                 Double.isNaN(trim) ? INFO : Math.abs(trim) <= 10 ? OK : Math.abs(trim) <= 20 ? LOOK : BAD,
+                mixV,
                 Double.isNaN(car.misfires) ? INFO : car.misfires == 0 ? OK : car.misfires < 20 ? LOOK : BAD,
                 Double.isNaN(car.knockMax) ? INFO : car.knockMax < 3 ? OK : car.knockMax < 6 ? LOOK : BAD,
                 Double.isNaN(vvt) || Double.isNaN(vvtT) ? INFO : Math.abs(vvt - vvtT) <= 3 ? OK : Math.abs(vvt - vvtT) <= 8 ? LOOK : BAD,
                 Double.isNaN(cat) ? INFO : cat <= 900 ? OK : cat <= 1000 ? LOOK : BAD,
                 Double.isNaN(turbo) ? INFO : turbo <= 950 ? OK : turbo <= 1000 ? LOOK : BAD,
                 INFO, INFO, INFO};
+        boolean[] none = {o.pidNone(Elm.PID_MONITOR), o.pidNone(Elm.PID_MONITOR), o.pidNone(Elm.PID_MONITOR),
+                o.pidNone(Elm.PID_STFT) || o.pidNone(Elm.PID_LTFT), o.pidNone(Elm.PID_LAMBDA), o.gwmNone(Elm.G_MISFIRES), o.gwmNone(Elm.G_KNOCK[0]),
+                o.gwmNone(Elm.G_VVT), o.pidNone(Elm.PID_CAT), o.gwmNone(Elm.G_TURBO_C), o.pidNone(Elm.PID_TIMING), o.pidNone(Elm.PID_RAIL), o.gwmNone(Elm.G_AC)};
+        for (int i = 0; i < rows.length; i++) if (none[i] && Draw.DASH.equals(rows[i][1])) rows[i][1] = NOT_HERE;
         int worst = OK, n = 0;
         for (int k : v) if (k != INFO) { n++; if (k > worst) worst = k; }
         int toCheck = 0;
@@ -155,7 +183,7 @@ final class HealthPage extends Page {
         float bw = 170;
         TrailPage.flatButton(c, d, x + w - 24 - bw, y + 14, bw, 40, o.dtcState == Obd.DTC_WAITING ? "Reading…" : "Read fault codes", false, codesBtn);
         DrivePage.caps(c, d, x + w - 40 - bw, y + 38, head, n == 0 ? Pal.DIM : worst == OK ? Pal.GREEN : worst == LOOK ? Pal.WARN : Pal.RED);
-        float rh = 36, ry = y + 82;
+        float rh = 34, ry = y + 82;
         for (int i = 0; i < rows.length; i++) row(c, d, x + 24, ry + i * rh, w - 48, rows[i][0], rows[i][1], v[i]);
         String codesTxt = o.codesText();
         boolean found = o.dtcState == Obd.DTC_DONE && !(o.dtcStored.isEmpty() && o.dtcPending.isEmpty());
@@ -168,8 +196,8 @@ final class HealthPage extends Page {
         int dot = verdict == OK ? Pal.GREEN : verdict == LOOK ? Pal.WARN : verdict == BAD ? Pal.RED : Pal.FAINT;
         d.circle(c, x + 6, y - 6, 6, dot);
         d.text(c, x + 24, y, label, 18, Pal.SILVER, Draw.MED, Draw.L);
-        boolean none = Draw.DASH.equals(value);
-        d.textFit(c, x + w, y + 1, value, 22, w * 0.5f, none ? Pal.FAINT : verdict == BAD ? Pal.RED : Pal.TEXT, Draw.COND, Draw.R);
+        boolean none = Draw.DASH.equals(value) || NOT_HERE.equals(value);
+        d.textFit(c, x + w, y + 1, value, NOT_HERE.equals(value) ? 18 : 22, w * 0.5f, none ? Pal.FAINT : verdict == BAD ? Pal.RED : Pal.TEXT, Draw.COND, Draw.R);
     }
 
     private static void verdictLine(Canvas c, Draw d, float x, float y, String text, int verdict) {
