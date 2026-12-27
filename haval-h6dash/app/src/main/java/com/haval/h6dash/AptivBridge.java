@@ -136,6 +136,25 @@ final class AptivBridge {
         return null;
     }
 
+    private Object sources;
+    private long sourcesTriedAt;
+    /** The car has this sound source in use ("aa_audio", "carplay_media", ...: AptivSourceManager's names). Can't tell: no. */
+    synchronized boolean sourceInUse(String name) {
+        try {
+            if (sources == null) {
+                long now = System.currentTimeMillis();
+                if (now - sourcesTriedAt < 30000) return false;
+                sourcesTriedAt = now;
+                sources = adapt(Class.forName("aptiv.car.sourcemanager.AptivSourceManager"));
+                if (sources == null) return false;
+            }
+            Object s = sources.getClass().getMethod("getSourceInfo", String.class).invoke(sources, name);
+            if (s == null || !"enabled".equals(s.getClass().getMethod("getSourceStatus").invoke(s))) return false;
+            Object front = s.getClass().getMethod("getSourceFront").invoke(s);
+            return "foreground".equals(front) || "background".equals(front);
+        } catch (Throwable t) { return false; }
+    }
+
     /** Media volume, or null. */
     Integer mediaVolume() {
         if (!audioReady()) return null;

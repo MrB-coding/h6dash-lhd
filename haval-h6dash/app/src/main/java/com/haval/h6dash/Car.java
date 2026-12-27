@@ -961,6 +961,7 @@ final class Car {
         if (slow && Auto.owns(this)) { try { controls.holdClusterTheme(); } catch (Throwable t) { L.w("cluster theme: " + t); } }
         if (slow && Auto.owns(this)) { try { CarSound.tick(this); } catch (Throwable t) { L.w("car sound: " + t); } }
         if (slow && Auto.owns(this)) { try { WindowAuto.tick(this); } catch (Throwable t) { L.w("window auto: " + t); } }
+        if (slow && Auto.owns(this)) { try { MusicAuto.tick(this); } catch (Throwable t) { L.w("music auto: " + t); } }
         if (slow && Auto.owns(this)) { try { KeepAdb.tick(this); } catch (Throwable t) { L.w("keep adb: " + t); } }
         long nowT = System.currentTimeMillis();
         if (slow && Auto.owns(this)) { try { clusterSong.step(this, nowT); } catch (Throwable t) { L.w("cluster song: " + t); } }

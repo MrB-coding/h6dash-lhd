@@ -177,6 +177,16 @@ public class ExtrasTest {
         assertEquals(1, android.provider.Settings.Secure.getInt(app.getContentResolver(), android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 0));
     }
 
+    @Test public void phoneMusicSwitch() throws Exception {
+        Car c = start(); draw(c);
+        assertFalse(MusicAuto.on(c.prefs));
+        press(get(tab(), "musicSw"));
+        assertTrue(MusicAuto.on(c.prefs));
+        waitFor(() -> MusicAuto.status.equals("Waiting for your phone."));   // the car loop runs it
+        press(get(tab(), "musicSw"));
+        assertFalse(MusicAuto.on(c.prefs));
+    }
+
     @Test public void screenTestShowsAndStops() throws Exception {
         Car c = start();
         int id = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w1920dp-h720dp-land");
