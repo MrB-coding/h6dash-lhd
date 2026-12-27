@@ -35,6 +35,7 @@
     <!-- Comfort › Sound: the equaliser and loudness on the output mix (2026-12-19). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />   <!-- the Wi-Fi button switches it on first -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.SET_TIME" />   <!-- PhoneClock -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />   <!-- switches EngineerFill on and off -->

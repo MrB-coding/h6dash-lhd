@@ -36,8 +36,8 @@ final class ConnectionsPage extends Page {
         extras.usb(c, d, 32, 80, 608, 320);
         extras.links(c, d, 32, 416, 608, 196);
         settings.projection(c, d, 656, 80, 608, 172);
-        map.phoneGps(c, d, 656, 268, 608, 162);
-        maps(c, d, 656, 446, 608, 166);
+        map.phoneGps(c, d, 656, 268, 608, 192);
+        maps(c, d, 656, 476, 608, 136);
         music(c, d, 1280, 80, 608, 150);
         calls(c, d, 1280, 246, 608, 160);
         plug(c, d, 1280, 422, 608, 190);
@@ -55,8 +55,8 @@ final class ConnectionsPage extends Page {
 
     private void maps(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "MAPS AND SPEED LIMITS", null, 0);
-        TrailPage.flatButton(c, d, x + w - 24 - 160, y + 66, 160, 72, "Open", false, mapsBtn);
-        d.wrap(c, x + 24, y + 92, w - 48 - 184, "Map updates over Wi-Fi, the speed limit next to your speed, and the Google key.", 17, Pal.SILVER, Draw.MED, 25);
+        TrailPage.flatButton(c, d, x + w - 24 - 160, y + 44, 160, 72, "Open", false, mapsBtn);
+        d.wrap(c, x + 24, y + 72, w - 48 - 184, "Map updates over Wi-Fi, the speed limit next to your speed, and the Google key.", 17, Pal.SILVER, Draw.MED, 25);
     }
 
     /** Phone calls shown in H6 Dash instead of the car's phone app (owner's ask 2026-12-27). */

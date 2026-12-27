@@ -14,7 +14,7 @@ final class MapPage extends Page {
     private final Context ctx;
     private final Car car;
     private final Launcher launcher;
-    private final RectF autoSw = new RectF(), getBtn = new RectF(), wifiBtn = new RectF(), showSw = new RectF(), phoneGpsSw = new RectF();
+    private final RectF clockSw = new RectF(), autoSw = new RectF(), getBtn = new RectF(), wifiBtn = new RectF(), showSw = new RectF(), phoneGpsSw = new RectF();
     private final RectF gKeyBtn = new RectF(), gClearBtn = new RectF();
     private volatile int mapDate, limitsDate;
     private volatile boolean waiting, wifi, reading;
@@ -30,6 +30,7 @@ final class MapPage extends Page {
         if (getBtn.contains(x, y)) { if (!car.demo) MapUpdater.tap(car); return true; }
         if (wifiBtn.contains(x, y)) { if (launcher != null) launcher.openWifi(); return true; }
         if (showSw.contains(x, y)) { p.edit().putBoolean(SpeedLimits.K_SHOW, !SpeedLimits.on(p)).apply(); return true; }
+        if (clockSw.contains(x, y)) { PhoneClock.forget(); p.edit().putBoolean(PhoneClock.K_ON, !PhoneClock.on(p)).apply(); return true; }
         if (phoneGpsSw.contains(x, y)) { p.edit().putBoolean(PhoneGps.K_ON, !PhoneGps.on(p)).apply(); PhoneGps.sync(car); return true; }
         if (gKeyBtn.contains(x, y)) { askGoogleKey(); return true; }
         if (gClearBtn.contains(x, y)) {
@@ -128,10 +129,17 @@ final class MapPage extends Page {
         d.card(c, x, y, w, h, "PHONE GPS", "PORT " + PhoneGps.PORT, 0);
         d.text(c, x + 24, y + 80, "Use phone GPS over Wi-Fi", 21, Pal.TEXT, Draw.MED, Draw.L);
         SettingsPage.toggle(c, d, x + w - 24, y + 72, on, phoneGpsSw);
-        line(c, d, x + 24, y + 112, w - 48, "Uses H6 GPS on your phone (port 50000) when the car has no fix.");
+        boolean clock = h >= 190;   // Connections: the clock's switch sits in the same card
+        if (!clock) line(c, d, x + 24, y + 112, w - 48, "Uses H6 GPS on your phone (port 50000) when the car has no fix.");
         String st = !on ? "Off." : car.demo ? "Phone GPS ready (demo)." : PhoneGps.status.isEmpty() ? "Waiting for Wi-Fi." : PhoneGps.status;
         int col = car.phoneGpsActive() ? Pal.GREEN : on ? Pal.AMB2 : Pal.SILVER;
-        d.textFit(c, x + 24, y + 144, st, 19, w - 48, col, Draw.MED, Draw.L);
+        d.textFit(c, x + 24, y + (clock ? 108 : 144), st, clock ? 17 : 19, clock ? w - 48 - 96 : w - 48, col, Draw.MED, Draw.L);
+        if (!clock) return;
+        boolean set = PhoneClock.on(car.prefs);
+        d.text(c, x + 24, y + 146, "Set the car's clock from the phone", 21, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 138, set, clockSw);
+        String cs = !set ? "Off." : PhoneClock.status.isEmpty() ? "When it's more than a minute behind." : PhoneClock.status;
+        d.textFit(c, x + 24, y + 174, cs, 17, w - 48 - 96, set && PhoneClock.bad ? Pal.AMB2 : Pal.SILVER, Draw.MED, Draw.L);
     }
 
     private void googleNav(Canvas c, Draw d, float x, float y, float w, float h) {

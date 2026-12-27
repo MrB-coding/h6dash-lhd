@@ -116,6 +116,7 @@ final class Logbook {
         if (c.demo || now - lastStep < 900) return;
         if (Double.isNaN(recent) && !drives.isEmpty()) recent = recentPer100();
         c.recentPer100 = recent;
+        if (lastStep > 0 && lastStep < PhoneClock.SANE && now >= PhoneClock.SANE) clockSet(now - lastStep);
         double dt = lastStep == 0 ? 0 : Math.min(5, (now - lastStep) / 1000.0);
         lastStep = now;
         boolean on = Auto.running(c);
@@ -187,6 +188,26 @@ final class Logbook {
             lastFuelL = fuel;
         }
         if (now - lastSave > SAVE_MS) save();
+    }
+
+    /** The clock went from 2020 to today, by hand or from the phone: what was written down meanwhile moves along. */
+    private void clockSet(long by) {
+        for (Drive d : drives) {
+            if (d.start < PhoneClock.SANE) d.start += by;
+            if (d.end < PhoneClock.SANE) d.end += by;
+        }
+        for (Refuel r : refuels) if (r.at < PhoneClock.SANE) r.at += by;
+        if (seen != null && seen.at < PhoneClock.SANE) { seen.at += by; seen.grewAt += by; }
+        if (lastOn > 0) lastOn += by;
+        L.i("logbook: the clock was set, moved the dates along");
+        save();
+    }
+
+    /** A drive that began in 2020 and ended today (the clock was set on the way): the start is worked out from its length. */
+    private static void mendStart(Drive d) {
+        if (d.start >= PhoneClock.SANE || d.end < PhoneClock.SANE) return;
+        d.start = d.end - Math.max(60000L, Math.round(d.km / 30 * 3600000));   // at 30 km/h
+        L.i("logbook: mended the start of a drive from before the clock was set");
     }
 
     /** L/100 km over the newest drives adding up to about 400 km (at least 50 km), or NaN. */
@@ -321,7 +342,7 @@ final class Logbook {
             try { int n = 0; while (n < b.length) { int k = in.read(b, n, b.length - n); if (k < 0) break; n += k; } } finally { in.close(); }
             JSONObject o = new JSONObject(new String(b, "UTF-8"));
             JSONArray a = o.optJSONArray("drives");
-            for (int i = 0; a != null && i < a.length(); i++) drives.add(Drive.of(a.getJSONObject(i)));
+            for (int i = 0; a != null && i < a.length(); i++) { Drive d = Drive.of(a.getJSONObject(i)); mendStart(d); drives.add(d); }
             JSONArray r = o.optJSONArray("refuels");
             for (int i = 0; r != null && i < r.length(); i++) {
                 JSONObject x = r.getJSONObject(i);

@@ -205,6 +205,7 @@ final class PhoneGps {
             try { if (!f[7].isEmpty()) speedKmh = Double.parseDouble(f[7].trim()) * 1.852; } catch (NumberFormatException ignore) {}
             try { if (!f[8].isEmpty()) heading = Double.parseDouble(f[8].trim()); } catch (NumberFormatException ignore) {}
             car.onPhoneLocation(lat, lon, Double.NaN, speedKmh, heading, -1);
+            if (f.length > 9) PhoneClock.heard(PhoneClock.utc(f[1], f[9].trim()), car);
             return true;
         }
         if (type.endsWith("GGA")) {
