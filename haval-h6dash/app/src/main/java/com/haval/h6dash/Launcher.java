@@ -127,7 +127,13 @@ final class Launcher {
         if (startPkg("com.gwmv3.radio")) return;
         toast("The radio isn't available on this unit");
     }
+    /** The car's own call screen, during a call; H6 Dash doesn't come back over it until you return. */
+    void openCallScreen() {
+        Calls.letGo = true;
+        if (!start(CallReturn.carScreen())) openPhone();
+    }
     void openPhone() {
+        Calls.letGo = Calls.real();   // asked for: H6 Dash stays behind it
         if (startPkg("com.gwmv3.bluetooth")) return;
         if (start(new Intent("com.gwmv3.bluetooth.action.DIAL"))) return;
         toast("The phone app isn't available on this unit");
