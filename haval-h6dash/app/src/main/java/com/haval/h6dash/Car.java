@@ -1917,7 +1917,9 @@ final class Car {
     private volatile long ggaAltMs;
     private final LocationListener locL = new LocationListener() {
         public void onLocationChanged(Location l) {
+            if (l.isFromMockProvider()) return;
             long now = System.currentTimeMillis();
+            MockGps.clear(ctx);
             gpsFix = true; lastFixMs = now; lastNativeFixMs = now;
             // Location altitude is height above the WGS84 ellipsoid (what Engineering Mode shows).
             // Prefer the sea-level figure from the NMEA GGA sentence when we have a recent one.
@@ -1949,6 +1951,7 @@ final class Car {
             }
         }
         if (sats > 0) satsUsed = sats;
+        if (MockGps.on(prefs)) MockGps.push(ctx, latitude, longitude, altM, speedKmhVal, heading);
     }
 
     /** True while the car's own built-in GPS has a fresh fix. */

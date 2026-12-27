@@ -494,6 +494,19 @@ final class Controls {
         ex.execute(new Runnable() { public void run() { note("song", songEnd(ClusterSong.ANDROID_AUTO)); } });
     }
 
+    /** Parked HUD icon test (HudIconTest, 2026-12-27): sends one CarPlay arrow icon number (0..60) to cluster and HUD. */
+    void hudIconTest(final int icon, final boolean startNav) {
+        if (!enabled() || car.demo || !parked()) return;
+        ex.execute(new Runnable() { public void run() {
+            if (startNav) note("directions on", car.cluster.sendNavigating(true));
+            note("arrow", car.cluster.sendArrow(icon, "Icon " + icon, 200));
+        }});
+    }
+    void hudIconTestEnd() {
+        if (car.demo) return;
+        ex.execute(new Runnable() { public void run() { note("directions off", car.cluster.sendNavigating(false)); } });
+    }
+
     static final String[] USB_MODES = {"Host", "Peripheral", "TCP/IP"};
     /** The USB port's mode (owner's ask, 2026-12-26), as Engineer Mode's Others tab sets it. Parked only. */
     void usbMode(final int mode) {

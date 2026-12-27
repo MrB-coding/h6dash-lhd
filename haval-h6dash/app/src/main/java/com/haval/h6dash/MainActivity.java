@@ -225,6 +225,7 @@ public class MainActivity extends Activity implements DashView.Host {
     @Override protected void onStop() {
         super.onStop();
         ScreenTest.stop("");
+        HudIconTest.stop("");
         if (!car.demo && Auto.running(car)) AutoService.openDone(car.prefs, true);   // left with the car on: stay away until the next start
         car.stop(); AutoService.screenUp = false; AutoService.kick(this);
         if (car.music != null) car.music.stop();
