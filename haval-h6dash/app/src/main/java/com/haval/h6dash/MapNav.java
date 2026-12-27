@@ -31,7 +31,7 @@ final class MapNav {
     static final String K_RECENTS = "nav.recents", K_GOOGLE_KEY = "nav.gkey", KEY_FILE = "google-key.txt";
     static final double OFF_ROUTE_M = 65, ARRIVE_M = 35;
     static final long FIX_MS = 5000, DONE_MS = 8000, REROUTE_COOLDOWN_MS = 12000;
-    private static final double M_PER_DEG = Math.toRadians(1) * 6371000;
+    static final double M_PER_DEG = Math.toRadians(1) * 6371000;
     private static final int MAX_RECENTS = 8;
     private static final String UA = "H6Dash-LHD/1.35 (Android; Haval H6)";
 
@@ -95,6 +95,7 @@ final class MapNav {
         final String road;        // road name or ref, "" if none
         final double distM, durSec;
         final double lat, lon;
+        volatile LaneGuide.Lanes lanes;   // which lanes to be in, null when not known
         Step(double at, int arrow, String instruction, String road, double distM, double durSec, double lat, double lon) {
             this.at = at; this.arrow = arrow; this.instruction = instruction;
             this.road = road == null ? "" : road;
@@ -171,7 +172,12 @@ final class MapNav {
         final String instruction, road;
         final double remainingM, remainingSec;
         final boolean offRoute, arrived;
+        final LaneGuide.Lanes lanes;
         Progress(int arrow, double turnM, String instruction, String road, double remainingM, double remainingSec, boolean offRoute, boolean arrived) {
+            this(arrow, turnM, instruction, road, remainingM, remainingSec, offRoute, arrived, null);
+        }
+        Progress(int arrow, double turnM, String instruction, String road, double remainingM, double remainingSec, boolean offRoute, boolean arrived, LaneGuide.Lanes lanes) {
+            this.lanes = lanes;
             this.arrow = arrow; this.turnM = turnM;
             this.instruction = instruction; this.road = road;
             this.remainingM = remainingM; this.remainingSec = remainingSec;
@@ -234,6 +240,7 @@ final class MapNav {
         }
         new Thread(new Runnable() { public void run() {
             NavRoute r = NavKeep.route(ctx, p);
+            LaneGuide.add(ctx, r);
             synchronized (MapNav.class) {
                 if (my != seq) return;
                 route = r; busy = false; status = "Waiting for GPS…";
@@ -285,6 +292,7 @@ final class MapNav {
                 }
             }
             if (r == null) r = fetchRoute(fromLat, fromLon, p.lat, p.lon);
+            LaneGuide.add(keepIn, r);
             synchronized (MapNav.class) {
                 if (my != seq) return;
                 route = r;
@@ -293,7 +301,7 @@ final class MapNav {
                 offCount = 0;
                 Step first = r.nextStep(0);
                 if (first != null) {
-                    progress = new Progress(first.arrow, Math.max(0, first.at), first.instruction, first.road, r.totalDist, r.totalDur, false, false);
+                    progress = new Progress(first.arrow, Math.max(0, first.at), first.instruction, first.road, r.totalDist, r.totalDur, false, false, first.lanes);
                 } else {
                     progress = new Progress(ClusterBridge.ARRIVE, r.totalDist, "Arrive", p.name, r.totalDist, r.totalDur, false, false);
                 }
@@ -385,7 +393,7 @@ final class MapNav {
             return new Route.Cue(ClusterBridge.ARRIVE, remM, d.name.length() > 24 ? d.name.substring(0, 24) : d.name, false);
         }
         double toTurn = Math.max(0, next.at - r.s);
-        progress = new Progress(next.arrow, toTurn, next.instruction, next.road, remM, remSec, off, false);
+        progress = new Progress(next.arrow, toTurn, next.instruction, next.road, remM, remSec, off, false, next.lanes);
         return new Route.Cue(next.arrow, toTurn, next.hud(), false);
     }
 
