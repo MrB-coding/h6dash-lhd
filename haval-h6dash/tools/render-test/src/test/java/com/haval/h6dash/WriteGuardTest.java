@@ -140,6 +140,7 @@ public class WriteGuardTest {
                 if (READS.contains(n)) continue;
                 if (SETTERS.contains(n) && f.getName().equals("AptivBridge.java")) continue;
                 if (n.equals("notifyValue") && f.getName().equals("ClusterBridge.java")) continue;   // the cluster's message channel (2026-12-22)
+                if (n.equals("transferFile") && f.getName().equals("ClusterBridge.java")) continue;   // a test picture in the album cover's place, parked, on a button: owner's yes 2026-12-27
                 if (n.equals("setTheme") && f.getName().equals("ThemeBridge.java")) continue;   // the theme switch, driver's yes 2026-12-17
                 if (n.equals("playControl") && f.getName().equals("NowPlaying.java")) continue;   // next / previous / play-pause, driver's ask 2026-12-17
                 bad.append(f.getName()).append(": ").append(n).append('\n');
