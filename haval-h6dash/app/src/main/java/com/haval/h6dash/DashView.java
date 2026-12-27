@@ -42,6 +42,7 @@ final class DashView extends View {
     };
     /** Pages without a sub-tab of their own, and the page they open from (the new layout, 2026-12-27). */
     static final String[][] DETAILS = {
+            {"Home", "Phone"},
             {"Features", "Vehicle", "All data", "Off-road", "Test", "Run", "Road", "Auto climate", "Guide", "Extras"},
             {"Connections", "Map"},
     };
@@ -314,8 +315,8 @@ final class DashView extends View {
         float bannerEnd = r;
         for (RectF f : subRects) f.setEmpty();
         backR.setEmpty();
-        if (k >= 0 && secPages[k].length > 1) {
-            for (int m = secPages[k].length - 1; m >= 0; m--) {
+        if (k >= 0 && (secPages[k].length > 1 || tabOf(current) != current)) {
+            for (int m = secPages[k].length - 1; m >= 0 && secPages[k].length > 1; m--) {
                 int pi = secPages[k][m];
                 if (!visible(pi)) continue;
                 String lab = subLabel(pages.get(pi).name);
@@ -328,7 +329,7 @@ final class DashView extends View {
                 subPage[m] = pi;
                 r = bx - 6;
             }
-            // a page opened from Extra features or Connections: the way back to it
+            // a page opened from Extra features, Connections or Home: the way back to it
             if (tabOf(current) != current) {
                 float w = 66 + d.width("Back", 20, Draw.MED), bx = r - 8 - w;
                 d.rect(c, bx, 12, w, 52, 26, Pal.CARD2);

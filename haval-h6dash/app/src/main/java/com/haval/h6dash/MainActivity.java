@@ -30,6 +30,7 @@ public class MainActivity extends Activity implements DashView.Host {
     StartCard startCard;
     CallPanel callPanel;
     CallReturn callReturn;
+    PhoneKey phoneKey;
     private Launcher launcher;
     private final List<Page> pages = new ArrayList<Page>();
     private int current = -1;
@@ -117,6 +118,7 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new ExtrasPage(car, launcher));      // 21: USB port, Wi-Fi, software password, song on the driver's screen, windows (LHD build)
         pages.add(new MapPage(this, car, launcher));   // 22: map and speed limit updates over Wi-Fi (LHD build)
         pages.add(new FeaturesPage(car, open));        // 23: the rarely used ones, off until switched on
+        pages.add(new PhonePage(car, new PhoneBook(this), launcher));   // 24: keypad, contacts, recent calls (LHD build)
         SoundFx.apply(car.prefs);
 
         root = new FrameLayout(this);
@@ -138,7 +140,7 @@ public class MainActivity extends Activity implements DashView.Host {
             public void carPlay() { launcher.openCarPlay(); }
             public void btAudio() { launcher.openBtAudio(); }
             public void radio() { launcher.openRadio(); }
-            public void phone() { launcher.openPhone(); }
+            public void phone() { onTab(Car.TAB_PHONE); }
             public void camera360() {
                 if (trailCam != null) trailCam.openCarView();   // the car's own 360 view (close it with the car's X)
             }
@@ -153,6 +155,7 @@ public class MainActivity extends Activity implements DashView.Host {
             public int[] place() { int[] p = new int[2]; dash.getLocationOnScreen(p); return new int[]{Math.round(p[0] + ox), Math.round(p[1] + oy), Math.round(scale * 1000)}; }
             public void carScreen() { launcher.openCallScreen(); }
         });
+        phoneKey = new PhoneKey(this, new Runnable() { public void run() { select(Car.TAB_PHONE); } });
         Calls.listen(new Runnable() { public void run() { callsChanged(); } });
         // The GWM system UI has an 80 px status bar on top and a 100 px rail on the left.
         // We ask for full screen; if the unit keeps its bars anyway, they report insets
@@ -240,6 +243,7 @@ public class MainActivity extends Activity implements DashView.Host {
         Calls.listen(null);
         Calls.endExample();
         callReturn.stop();
+        phoneKey.stop();
         callPanel.remove();
         if (trailCam != null) trailCam.close("app closed");
         car.release();
@@ -251,6 +255,7 @@ public class MainActivity extends Activity implements DashView.Host {
         super.onResume();
         resumed = true;
         callReturn.resumed();
+        phoneKey.resumed();
         callsChanged();
         if (!car.demo) popupGuard().engage();
         immersive();
@@ -264,7 +269,7 @@ public class MainActivity extends Activity implements DashView.Host {
         if (trailCam != null) trailCam.close("app left");
         resumed = false;
         callPanel.front(false);
-        if (Calls.on(car.prefs)) callReturn.paused();
+        if (Calls.on(car.prefs)) { callReturn.paused(); if (!car.demo) phoneKey.paused(); }
         popupGuard().release();
         car.stopSensors();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].pause();
