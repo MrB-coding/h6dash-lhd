@@ -1,6 +1,7 @@
 package com.haval.h6dash;
 
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothProfile;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -21,8 +22,10 @@ import android.os.SystemClock;
 final class MusicAuto {
     private MusicAuto() {}
     static final String K_ON = "music.auto";
-    /** A2DP sink: the car as the phone's speaker. Hidden in Android's BluetoothProfile. */
-    static final int SINK = 11;
+    /** The car's ends of the link: A2DP sink (music) and headset client (calls). Hidden in Android's BluetoothProfile. */
+    static final int SINK = 11, CALLS = 16;
+    /** What the phone is connected for. */
+    static final int NONE = 0, CALLS_ONLY = 1, MUSIC = 2;
     static final int TRIES = 5;
     /** The link must hold this long first; time between tries; a shorter gap in the link or a stop-start isn't a new connection. */
     static final long SETTLE_MS = 3000, RETRY_MS = 6000, GAP_MS = 10000, OFF_MS = 60000;
@@ -33,9 +36,37 @@ final class MusicAuto {
     /** The parts that need a real car, so tests can stand in for them. */
     static class Port {
         long now() { return SystemClock.elapsedRealtime(); }
-        boolean linked() {
+        /**
+         * Asked the way the car's status bar does, from the devices each side has connected. Android's summary alone said
+         * nothing was there with the phone connected (owner, 2026-12-27); it still counts when it says yes.
+         */
+        int link(Context c) {
             BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
-            return a != null && a.getProfileConnectionState(SINK) == 2;
+            if (a == null) return NONE;
+            int music = devices(a, c, SINK), calls = devices(a, c, CALLS);
+            int musicSum = a.getProfileConnectionState(SINK), callsSum = a.getProfileConnectionState(CALLS);
+            boolean plays = playing(c);
+            String now = "music " + music + "/" + musicSum + ", calls " + calls + "/" + callsSum + (plays ? ", playing" : "");
+            if (!now.equals(seen)) { seen = now; L.i("music auto: phone link " + now); }   // devices/summary, -1 = no answer yet
+            return music > 0 || musicSum == 2 || plays ? MUSIC : calls > 0 || callsSum == 2 ? CALLS_ONLY : NONE;
+        }
+        private String seen = "";
+        private final java.util.Map<Integer, BluetoothProfile> sides = new java.util.concurrent.ConcurrentHashMap<>();
+        private final java.util.Map<Integer, Long> askedAt = new java.util.HashMap<>();
+        /** How many devices this side has connected, -1 while Android hasn't handed it over. */
+        private int devices(BluetoothAdapter a, Context c, final int side) {
+            BluetoothProfile p = sides.get(side);
+            if (p != null) return p.getConnectedDevices().size();
+            Long at = askedAt.get(side);
+            if (at == null || now() - at > 30000) {
+                askedAt.put(side, now());
+                a.getProfileProxy(c.getApplicationContext(), new BluetoothProfile.ServiceListener() {
+                    @Override public void onServiceConnected(int which, BluetoothProfile got) { sides.put(side, got); }
+                    // kept: Android fills the same one again when Bluetooth comes back, and it says "none" until then
+                    @Override public void onServiceDisconnected(int which) {}
+                }, side);
+            }
+            return -1;
         }
         boolean inCall(Context c) { return ((AudioManager) c.getSystemService(Context.AUDIO_SERVICE)).getMode() != AudioManager.MODE_NORMAL; }
         boolean inUse(Car c, String source) { return c.aptiv.sourceInUse(source); }
@@ -86,11 +117,13 @@ final class MusicAuto {
             return;
         }
         offAt = -1;
-        if (!port.linked()) {
+        int link = port.link(x);
+        if (link != MUSIC) {
             if (downAt < 0) downAt = now;
             if (now - downAt > GAP_MS) again();
             upAt = -1;
-            status = "Waiting for your phone.";
+            status = link == NONE ? "Waiting for your phone."
+                    : "Connected for calls only. Unless Android Auto is on, turn on media audio for the car on your phone.";
             return;
         }
         downAt = -1;

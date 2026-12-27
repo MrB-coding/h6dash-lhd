@@ -18,10 +18,10 @@ import static org.junit.Assert.*;
 @Config(sdk = 30, manifest = Config.NONE)
 public class MusicAutoTest {
     private static final class Phone extends MusicAuto.Port {
-        long t = 1000; boolean linked, call, obeys = true, player = true, playing; String link = "";
+        long t = 1000; boolean linked, callsOnly, call, obeys = true, player = true, playing; String link = "";
         int picks, plays;
         long now() { return t; }
-        boolean linked() { return linked; }
+        int link(Context c) { return linked ? MusicAuto.MUSIC : callsOnly ? MusicAuto.CALLS_ONLY : MusicAuto.NONE; }
         boolean inCall(Context c) { return call; }
         boolean inUse(Car c, String s) { return s.equals(link); }
         void select(Context c) { picks++; }
@@ -62,6 +62,39 @@ public class MusicAutoTest {
         assertEquals(1, ph.plays);
         ph.linked = false; secs(15); ph.linked = true; secs(10);
         assertEquals("connected again", 2, ph.plays);
+    }
+
+    /** Connected for calls only: says so instead of "waiting", and starts once the music side is there too. */
+    @Test public void connectedForCallsOnly() {
+        ph.callsOnly = true; secs(30);
+        assertEquals(0, ph.picks);
+        assertTrue(MusicAuto.status, MusicAuto.status.startsWith("Connected for calls only."));
+        ph.linked = true; secs(10);
+        assertEquals(1, ph.plays);
+    }
+
+    /** The real one: the devices each side has connected decide, also when Android's summary says nothing is there. */
+    @Test public void goesByTheConnectedDevices() {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        android.bluetooth.BluetoothAdapter a = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+        org.robolectric.shadows.ShadowBluetoothAdapter sh = org.robolectric.shadow.api.Shadow.extract(a);
+        java.util.List<android.bluetooth.BluetoothDevice> one = java.util.Collections.singletonList(a.getRemoteDevice("00:11:22:33:44:55"));
+        Side music = new Side(), calls = new Side();
+        sh.setProfileProxy(MusicAuto.SINK, music); sh.setProfileProxy(MusicAuto.CALLS, calls);
+        MusicAuto.Port p = new MusicAuto.Port();
+        p.link(app); org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        assertEquals(MusicAuto.NONE, p.link(app));
+        calls.on = one; assertEquals(MusicAuto.CALLS_ONLY, p.link(app));
+        music.on = one; assertEquals(MusicAuto.MUSIC, p.link(app));
+        assertNotEquals("the summary still says no", 2, a.getProfileConnectionState(MusicAuto.SINK));
+        music.on = calls.on = java.util.Collections.emptyList(); assertEquals(MusicAuto.NONE, p.link(app));
+        sh.setProfileConnectionState(MusicAuto.SINK, 2); assertEquals("or the summary says yes", MusicAuto.MUSIC, p.link(app));
+    }
+    private static final class Side implements android.bluetooth.BluetoothProfile {
+        java.util.List<android.bluetooth.BluetoothDevice> on = java.util.Collections.emptyList();
+        public java.util.List<android.bluetooth.BluetoothDevice> getConnectedDevices() { return on; }
+        public java.util.List<android.bluetooth.BluetoothDevice> getDevicesMatchingConnectionStates(int[] s) { return on; }
+        public int getConnectionState(android.bluetooth.BluetoothDevice d) { return on.contains(d) ? 2 : 0; }
     }
 
     @Test public void newDriveStartsAgain() {
