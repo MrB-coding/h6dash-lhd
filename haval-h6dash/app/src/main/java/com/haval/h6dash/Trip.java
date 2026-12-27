@@ -53,11 +53,12 @@ final class Trip {
         else if (!Double.isNaN(fuel)) {
             if (Double.isNaN(lastFuel)) lastFuel = fuel;
             double drop = lastFuel - fuel;
-            // The gauge wobbles a step or two on slopes; count a drop once it holds, and never count a rise.
+            // The gauge wobbles a step or two on slopes, so only a new low counts: following each small rise made the
+            // same litre count again at every wobble (2026-12-27). A bigger rise is a fill-up.
             // ... and a drop of more than 3 % in one step (a second or two) is a reading changing, not fuel burnt
             if (drop > 3) lastFuel = fuel;
             else if (drop >= 0.5) { fuelUsedPct += drop; lastFuel = fuel; }
-            else if (drop < -0.5) lastFuel = fuel;
+            else if (drop < -5) lastFuel = fuel;
         }
         updatedAt = now;
     }

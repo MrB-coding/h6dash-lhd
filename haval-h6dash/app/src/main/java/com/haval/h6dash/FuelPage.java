@@ -11,7 +11,7 @@ import java.util.Locale;
 import java.util.ArrayList;
 
 /**
- * "Fuel": range left (this tank's consumption, else the last few hundred km of drives), what a fill to
+ * "Fuel": range left (RangeLearn; "Match the cluster" sets it to what the instrument cluster shows), what a fill to
  * full would cost, and the fill-up log: each fill's litres, price and cost, with the distance and
  * consumption since the one before. A rise of 3 L+ while standing flashes Trips and asks (never added by itself); tap
  * one to correct it from the pump slip, or add one the car missed.
@@ -21,6 +21,7 @@ final class FuelPage extends Page {
         void editRefuel(Logbook.Refuel r);
         void addRefuel();
         void askPrice();
+        void matchRange();
     }
 
     static final int ROWS = 6;
@@ -28,7 +29,7 @@ final class FuelPage extends Page {
     private final Asker ask;
     private final RectF[] rowR = new RectF[ROWS];
     private final Logbook.Refuel[] rowF = new Logbook.Refuel[ROWS];
-    private final RectF addBtn = new RectF(), priceR = new RectF();
+    private final RectF addBtn = new RectF(), priceR = new RectF(), matchBtn = new RectF();
     private final SimpleDateFormat day = new SimpleDateFormat("EEE d MMM", Locale.US);
 
     FuelPage(Car car, Asker ask) {
@@ -40,6 +41,7 @@ final class FuelPage extends Page {
     @Override boolean tap(float x, float y) {
         if (ask == null) return false;
         if (addBtn.contains(x, y)) { ask.addRefuel(); return true; }
+        if (matchBtn.contains(x, y)) { ask.matchRange(); return true; }
         if (priceR.contains(x, y)) { ask.askPrice(); return true; }
         for (int i = 0; i < ROWS; i++) if (rowF[i] != null && rowR[i].contains(x, y)) { ask.editRefuel(rowF[i]); return true; }
         return false;
@@ -96,11 +98,11 @@ final class FuelPage extends Page {
 
     // ------------------------------------------------------------------ range
     private void range(Canvas c, Draw d, float x, float y, float w, float h) {
-        double l = car.fuelL, r = car.rangeKm, per = car.per100Used, recent = car.recentPer100;
-        String basis = !Double.isNaN(per) ? String.format(Locale.US, "this tank: %.1f L/100 km", per)
-                : !Double.isNaN(recent) ? String.format(Locale.US, "recent drives: %.1f L/100 km", recent)
-                : String.format(Locale.US, "estimate: %.0f L/100 km until there's driving to learn from", Car.DEFAULT_PER100);
+        double l = car.fuelL, r = car.rangeKm;
+        String basis = car.rangeEst ? "Not matched yet. Tap the button and type the range your instrument cluster shows."
+                : String.format(Locale.US, "Worked out at %.1f L/100 km", car.range.per100());
         d.card(c, x, y, w, h, "RANGE", null, 0);
+        TrailPage.flatButton(c, d, x + w - 24 - 200, y + 14, 200, 56, "Match the cluster", false, matchBtn);
         String rs = Double.isNaN(r) ? Draw.DASH : String.valueOf(Math.round(r));
         float vw = d.text(c, x + 24, y + 160, rs, 110, Double.isNaN(r) ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.L);
         if (!Double.isNaN(r)) d.text(c, x + 24 + vw + 10, y + 160, "km", 30, Pal.SILVER, Draw.COND, Draw.L);

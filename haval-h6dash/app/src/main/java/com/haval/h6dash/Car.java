@@ -323,6 +323,7 @@ final class Car {
         for (Trip t : trips) t.load(prefs);
         demoTrips();
         sprint.load(prefs);
+        range = new RangeLearn(prefs);
         driveLog = new DriveLog(ctx);
         peaks.since = System.currentTimeMillis();
         demoPerf();
@@ -357,6 +358,22 @@ final class Car {
     /** L/100 km over the last few hundred km of logbook drives (set by the logbook), NaN until known. */
     volatile double recentPer100 = Double.NaN;
 
+    /** Works out the range, as the car doesn't give the cluster's own. Set up with the preferences. */
+    RangeLearn range;
+    /**
+     * The car's own odometer in whole km (vendor 0x2170181b, checked against the dash); the standard one reads 0 on
+     * this car. Only the range uses it: it isn't shown anywhere.
+     */
+    static final int P_V_ODO = 0x2170181b;
+    volatile double carOdoKm = Double.NaN;
+    /** The driver typed what the cluster shows. */
+    boolean matchRange(double km) {
+        if (!range.match(km, fuelL, !Double.isNaN(carOdoKm) ? carOdoKm : odoKm > 0 ? odoKm : Double.NaN)) return false;
+        rangeEst = false; rangeKm = range.range(fuelL);
+        return true;
+    }
+    static double carOdo(long raw) { return raw <= 0 || raw > 999999 ? Double.NaN : raw; }
+
     private void readGwm() {
         if (demo) { fuelObd = false; return; }
         fuelL = sane(obd.gwm(Elm.G_FUEL_L), 0, 200);
@@ -368,10 +385,8 @@ final class Car {
         double km = t.km(), used = t.litres(tankL);
         per100Used = km >= 30 && used >= 2 ? sane(used / km * 100, 3, 40) : Double.NaN;
         if (haveL && Double.isNaN(clusterRangeKm(aptiv.live(F_CLUSTER_RANGE)))) {
-            // this tank's own consumption once it has 30 km; before that, the last few hundred km of drives
-            double recent = Double.isNaN(per100Used) ? recentPer100 : Double.NaN;
-            rangeEst = Double.isNaN(per100Used) && Double.isNaN(recent);
-            rangeKm = fuelL * 100 / (!Double.isNaN(per100Used) ? per100Used : !Double.isNaN(recent) ? recent : DEFAULT_PER100);
+            rangeEst = range.guess();
+            rangeKm = range.range(fuelL);
         } else rangeEst = false;
         double tg = obd.gwm(Elm.G_BOOST_TGT), baro = !Double.isNaN(baroKpa) ? baroKpa : obd.value(Elm.PID_BARO);
         if (Double.isNaN(baro)) baro = 100;
@@ -437,6 +452,7 @@ final class Car {
         if (demo) { headFuelL = 16.0; serviceKm = 14146; return; }
         byte[] f = bytes(P_V_FUEL), sv = bytes(P_V_SERVICE), od = bytes(P_V_OVERDUE);
         headFuelL = fuelLitres(le(f, 4));
+        carOdoKm = carOdo(le(bytes(P_V_ODO), 4));
         readTank();
         if (!Double.isNaN(headFuelL) && !prefs.getBoolean(K_FUEL_LITRES, false)) prefs.edit().putBoolean(K_FUEL_LITRES, true).apply();
         long s = le(sv, 4), d = le(od, 4);
@@ -627,6 +643,7 @@ final class Car {
         fuelWasSettled = trusted;
         smoothFuel(now);
         boolean settled = fuelSettled(now);
+        if (settled && !demo) range.step(fuelL, !Double.isNaN(carOdoKm) ? carOdoKm : odoKm > 0 ? odoKm : Double.NaN, Double.isNaN(speedKmh) || speedKmh < 3);
         double odo = odoKm, fuel = settled ? fuelPctSmooth : Double.NaN, sp = speedKmh;
         boolean haveAny = !Double.isNaN(odo) || !Double.isNaN(sp);
         if (!haveAny) return;
