@@ -53,7 +53,7 @@ value, and the report says whether state words are in use.
 | Range | the cluster's own fuel range, Aptiv fn 1800 in km (what GWM's home screen reads, so it matches the dash); else `RANGE_REMAINING` 291504904: metres once any reading passes 2500 (or is too big for the fuel left), otherwise km | medium, not confirmed in recon |
 | Odometer | `PERF_ODOMETER` 291504644 | high, present |
 | Outside temp (top bar, Climate) | `ENV_OUTSIDE_TEMPERATURE` 291505923; else the cluster's fn 1809 (raw x 0.5 - 40, as GWM's home screen reads it) | high, present |
-| Engine oil temp | The dongle (GWM mode 22). `ENGINE_OIL_TEMP` 291504900 read a fixed 101 in every 2026-12-16 dump, engine off and on, against the ECU's 93 °C oil (the coolant was 100 to 101 then): not trusted until a cold start shows it moving | low |
+| Engine oil temp | The dongle (GWM mode 22). `ENGINE_OIL_TEMP` 291504900 read a fixed 101 in every 2026-12-16 dump, engine off and on, against the ECU's 93 °C oil (the coolant was 100 to 101 then): not trusted until a cold start shows it moving. Same fixed 101 on the left-hand-drive H6 (2026-12-27): the app no longer shows it | low |
 | Coolant | `ENGINE_COOLANT_TEMP` 291504897 if it ever answers, else a slot you assign | low: absent on this unit |
 | Intake, gearbox, boost, battery volts | slots you assign on All data | needs one session with the engine running |
 | Power split | Aptiv fn 193 / 194, read as torque levels from 0 to 100 per axle (the other open H6 app reads them as percent); the big numbers are each axle's share of the two. Anything outside 0 to 100 shows a dash | this H6 doesn't report it: 0 even while driving (checked 2026-12-17), so the Drive page shows which axle is engaged instead |

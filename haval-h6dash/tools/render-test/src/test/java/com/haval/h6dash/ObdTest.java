@@ -225,7 +225,7 @@ public class ObdTest {
         CarPropertyManager.put(Car.P_GEAR_SEL, 0, 8);
         CarPropertyManager.put(Car.P_OUTSIDE, 0, 24);
         CarPropertyManager.put(Car.P_ODO, 0, 61234f);
-        CarPropertyManager.put(Car.P_OIL, 0, 97f);              // the car's own oil temperature
+        CarPropertyManager.put(Car.P_OIL, 0, 101f);             // the car's own oil temperature: stuck, never shown
         AptivCarSettingFunction.VALUES.put(Car.F_BARO, 842);    // 84.2 kPa
         AptivCarSettingFunction.VALUES.put(Car.F_TQ_FRONT, 45);
         AptivCarSettingFunction.VALUES.put(Car.F_TQ_REAR, 55);
@@ -249,6 +249,11 @@ public class ObdTest {
         while (System.currentTimeMillis() < until && Math.abs(car.slot[1] - 93) > 0.5) pump(200);
         assertTrue("oil from the dongle", car.slotObd[1]);
         assertEquals(93, car.slot[1], 0.5);
+        assertEquals("Oil temperature: 93 °C.", car.obd.oilText());
+        fc.elm.oil22 = "3E 04";                                 // the oil warms up: the number follows
+        until = System.currentTimeMillis() + 20000;
+        while (System.currentTimeMillis() < until && Math.abs(car.slot[1] - 99) > 0.5) pump(200);
+        assertEquals(99, car.slot[1], 0.5);
         assertEquals(35, car.slot[2], 1e-9);
         assertEquals("boost against the car's baro", (180 - 84.2) / 100, car.slot[4], 1e-9);
         assertEquals(14.492, car.slot[5], 1e-9);
@@ -270,6 +275,21 @@ public class ObdTest {
         bm = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888);
         CarScreen.draw(root, bm);
         try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-obd-alldata.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
+        // Connections says what the plug gives for oil, or what the engine answered instead
+        a.onTab(Car.TAB_CONNECTIONS);
+        pump(300);
+        CarScreen.draw(root, bm);
+        try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-obd-connections.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
+        fc.elm.oil22 = null;
+        fc.elm.pids.remove(0x5C);
+        car.obd.use("00:1D:A5:68:98:8B");   // a fresh connection, to an engine that has no oil reading
+        until = System.currentTimeMillis() + 25000;
+        while (System.currentTimeMillis() < until && !car.obd.oilText().contains("answered")) pump(200);
+        assertEquals("No oil temperature: the engine answered NODATA.", car.obd.oilText());
+        pump(500);
+        assertTrue("no reading, not the stuck 101", Double.isNaN(car.slot[1]));
+        CarScreen.draw(root, bm);
+        try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-obd-connections-no-oil.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
         // demo data turns it off; leaving the app stops it
         car.setDemo(true);
         pump(300);

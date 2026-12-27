@@ -151,7 +151,7 @@ final class DrivePage extends Page {
             if (car.slotObd[slotIx[i]]) d.text(c, cx + lw + 8, ly - 1, "OBD", 11, Pal.DIM, Draw.MED, Draw.L, 2);
             if (Double.isNaN(v)) {
                 boolean mapped = car.slotMapped[slotIx[i]];
-                d.text(c, cx + cw, ly + 2, mapped ? Draw.DASH : "not found", mapped ? 30 : 15, Pal.FAINT, mapped ? Draw.COND : Draw.MED, Draw.R);
+                d.text(c, cx + cw, ly + 2, mapped ? Draw.DASH : slotIx[i] != 1 ? "not found" : car.obd.address() == null ? "needs OBD plug" : "no reading", mapped ? 30 : 15, Pal.FAINT, mapped ? Draw.COND : Draw.MED, Draw.R);
             } else {
                 d.text(c, cx + cw, ly + 4, String.valueOf(Math.round(v)), 34, hot ? Pal.RED : cold ? Pal.WARN2 : Pal.TEXT, Draw.COND, Draw.R);
             }
