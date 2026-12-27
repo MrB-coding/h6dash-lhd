@@ -64,7 +64,7 @@ final class ConnectionsPage extends Page {
         d.card(c, x, y, w, h, "PHONE CALLS", null, 0);
         d.text(c, x + 24, y + 74, "Answer calls in H6 Dash", 22, Pal.TEXT, Draw.MED, Draw.L);
         SettingsPage.toggle(c, d, x + w - 24, y + 66, Calls.on(car.prefs), callsOn);
-        d.wrap(c, x + 24, y + 126, w - 48 - 224, "Off: the car's phone app opens, as before.", 17, Pal.SILVER, Draw.MED, 24);
+        d.wrap(c, x + 24, y + 114, w - 48 - 224, "Off: the car's phone app opens, as before.", 17, Pal.SILVER, Draw.MED, 24);
         TrailPage.flatButton(c, d, x + w - 24 - 200, y + 92, 200, 56, "Show an example", false, callsTry);
     }
 
