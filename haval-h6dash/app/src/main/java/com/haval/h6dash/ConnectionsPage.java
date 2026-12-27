@@ -12,7 +12,7 @@ final class ConnectionsPage extends Page {
     private final ExtrasPage extras;
     private final SettingsPage settings;
     private final MapPage map;
-    private final RectF plugBtn = new RectF(), mapsBtn = new RectF();
+    private final RectF plugBtn = new RectF(), mapsBtn = new RectF(), callsOn = new RectF(), callsTry = new RectF();
 
     ConnectionsPage(Context ctx, Car car, Launcher launcher, HomePage.Go go) {
         super("Connections");
@@ -24,6 +24,8 @@ final class ConnectionsPage extends Page {
 
     @Override boolean tap(float x, float y) {
         if (plugBtn.contains(x, y)) { new ObdChooser(ctx, car, new Runnable() { public void run() {} }).show(); return true; }
+        if (callsOn.contains(x, y)) { car.prefs.edit().putBoolean(Calls.K_ON, !Calls.on(car.prefs)).apply(); Calls.changed(); return true; }
+        if (callsTry.contains(x, y)) { Calls.example(); return true; }
         if (mapsBtn.contains(x, y)) { go.to(Car.TAB_MAP); return true; }
         return extras.tap(x, y) || settings.tap(x, y) || map.tap(x, y);
     }
@@ -35,7 +37,8 @@ final class ConnectionsPage extends Page {
         settings.projection(c, d, 656, 80, 608, 172);
         map.phoneGps(c, d, 656, 268, 608, 162);
         maps(c, d, 656, 446, 608, 166);
-        plug(c, d, 1280, 80, 608, 532);
+        plug(c, d, 1280, 80, 608, 340);
+        calls(c, d, 1280, 436, 608, 176);
     }
 
     private void maps(Canvas c, Draw d, float x, float y, float w, float h) {
@@ -44,16 +47,24 @@ final class ConnectionsPage extends Page {
         d.wrap(c, x + 24, y + 92, w - 48 - 184, "Map updates over Wi-Fi, the speed limit next to your speed, and the Google key.", 17, Pal.SILVER, Draw.MED, 25);
     }
 
+    /** Phone calls shown in H6 Dash instead of the car's phone app (owner's ask 2026-12-27). */
+    private void calls(Canvas c, Draw d, float x, float y, float w, float h) {
+        d.card(c, x, y, w, h, "PHONE CALLS", null, 0);
+        d.text(c, x + 24, y + 80, "Answer calls in H6 Dash", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 72, Calls.on(car.prefs), callsOn);
+        d.wrap(c, x + 24, y + 122, w - 48 - 224, "Off: the car's phone app opens, as before.", 17, Pal.SILVER, Draw.MED, 24);
+        TrailPage.flatButton(c, d, x + w - 24 - 200, y + 104, 200, 60, "Show an example", false, callsTry);
+    }
+
     private void plug(Canvas c, Draw d, float x, float y, float w, float h) {
         d.card(c, x, y, w, h, "OBD PLUG", null, 0);
         String addr = car.obd.address();
         boolean live = car.obd.state == Obd.LIVE;
         String big = addr == null ? "Not set up" : live ? "Connected" : "Not connected";
-        d.text(c, x + 24, y + 122, big, 52, live ? Pal.GREEN : Pal.TEXT, Draw.COND, Draw.L);
+        d.text(c, x + 24, y + 98, big, 44, live ? Pal.GREEN : Pal.TEXT, Draw.COND, Draw.L);
         String st = addr == null ? "Plug it in, switch the ignition on, then choose it here." : car.demo ? "Off while demo data is on." : Alerts.cap(car.obd.describe(car.obdName())) + ".";
-        d.wrap(c, x + 24, y + 166, w - 48, st, 19, live ? Pal.SILVER : Pal.AMB2, Draw.MED, 26);
-        d.wrap(c, x + 24, y + 262, w - 48, "A small Bluetooth plug (ELM327) for the port under the dashboard. With it you also get Drive › Performance, the engine check on Health, "
-                + "and coolant, oil and boost where the car doesn't give them. It only reads, so it can't clear fault codes.", 18, Pal.TEXT, Draw.MED, 27);
-        TrailPage.flatButton(c, d, x + 24, y + h - 96, w - 48, 72, addr == null ? "Choose the plug" : "Change the plug", false, plugBtn);
+        d.wrap(c, x + 24, y + 132, w - 48, st, 19, live ? Pal.SILVER : Pal.AMB2, Draw.MED, 26);
+        d.wrap(c, x + 24, y + 190, w - 48, "A small Bluetooth plug (ELM327) for the port under the dashboard. Adds Drive › Performance and the engine check on Health. It only reads.", 17, Pal.TEXT, Draw.MED, 24);
+        TrailPage.flatButton(c, d, x + 24, y + h - 84, w - 48, 64, addr == null ? "Choose the plug" : "Change the plug", false, plugBtn);
     }
 }

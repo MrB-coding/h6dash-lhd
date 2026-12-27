@@ -28,6 +28,9 @@ public class MainActivity extends Activity implements DashView.Host {
     private SongCard songCard;
     private QuickPanel quickPanel;
     StartCard startCard;
+    CallPanel callPanel;
+    CallReturn callReturn;
+    private Launcher launcher;
     private final List<Page> pages = new ArrayList<Page>();
     private int current = -1;
     int currentTab() { return current; }
@@ -69,7 +72,7 @@ public class MainActivity extends Activity implements DashView.Host {
         car = new Car(this);
         applyIntent(getIntent());
         Pal.apply(car.wantNight(System.currentTimeMillis()));   // before any page is built
-        final Launcher launcher = new Launcher(this);
+        final Launcher launcher = this.launcher = new Launcher(this);
         HomePage.Go open = new HomePage.Go() { public void to(int p) { onTab(p); } };
         pages.add(new DrivePage(car, launcher));
         TripPage trip = new TripPage(car, new Runnable() { public void run() { askResetTripA(); } });
@@ -143,6 +146,13 @@ public class MainActivity extends Activity implements DashView.Host {
         songCard = new SongCard(this, car);   // above every tab, under the start card
         root.addView(songCard, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(startCard, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // phone calls, in a card over any page (owner's ask 2026-12-27)
+        callReturn = new CallReturn(this);
+        callPanel = new CallPanel(this, new CallPanel.Host() {
+            public int[] place() { int[] p = new int[2]; dash.getLocationOnScreen(p); return new int[]{Math.round(p[0] + ox), Math.round(p[1] + oy), Math.round(scale * 1000)}; }
+            public void carScreen() { launcher.openCallScreen(); }
+        });
+        Calls.listen(new Runnable() { public void run() { callsChanged(); } });
         // The GWM system UI has an 80 px status bar on top and a 100 px rail on the left.
         // We ask for full screen; if the unit keeps its bars anyway, they report insets
         // here and the dashboard shrinks to the space left instead of drawing under them.
@@ -213,11 +223,23 @@ public class MainActivity extends Activity implements DashView.Host {
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].stop();
     }
 
+    /** A call came, changed or went, or the switch in Connections was tapped. */
+    private void callsChanged() {
+        boolean on = Calls.on(car.prefs);
+        callPanel.front(resumed && (on || !Calls.real()));   // the example shows either way
+        if (on) callReturn.callsChanged();
+        dash.invalidate();
+    }
+
     private PopupGuard popupGuard;
     private PopupGuard popupGuard() { if (popupGuard == null) popupGuard = new PopupGuard(this, car.prefs); return popupGuard; }
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
+        Calls.listen(null);
+        Calls.endExample();
+        callReturn.stop();
+        callPanel.remove();
         if (trailCam != null) trailCam.close("app closed");
         car.release();
         if (MapHost.CURRENT[0] != null) { MapHost.CURRENT[0].destroy(); MapHost.CURRENT[0] = null; }
@@ -227,6 +249,8 @@ public class MainActivity extends Activity implements DashView.Host {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        callReturn.resumed();
+        callsChanged();
         if (!car.demo) popupGuard().engage();
         immersive();
         car.startSensors();
@@ -238,6 +262,8 @@ public class MainActivity extends Activity implements DashView.Host {
         super.onPause();
         if (trailCam != null) trailCam.close("app left");
         resumed = false;
+        callPanel.front(false);
+        if (Calls.on(car.prefs)) callReturn.paused();
         popupGuard().release();
         car.stopSensors();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].pause();
@@ -672,6 +698,7 @@ public class MainActivity extends Activity implements DashView.Host {
         scale = s; this.ox = ox; this.oy = oy;
         if (songCard != null) songCard.setScale(s, ox, oy);
         if (quickPanel != null) quickPanel.setScale(s, ox, oy);
+        if (callPanel != null) callPanel.refresh();
         // view pages fill the same frame the canvas pages are fitted into (left of the rail, under the header)
         float k = Pal.PS * s;
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round((Pal.CX1 - Pal.CX0) * k), Math.round((Pal.CY1 - Pal.CY0) * k));
