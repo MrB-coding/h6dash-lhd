@@ -464,7 +464,7 @@ final class Auto {
         }
     }
 
-    /** What is going on now, for the alerts card on Home. No lock: the car loop can hold it while it reads the car. */
+    /** What is going on now, for the alerts on Home. No lock: the car loop can hold it while it reads the car. */
     static void atWork(java.util.List<Alerts.Item> l, Car c, long now) {
         long hot = hotOpenedAt; int seat = seatLvl;
         if (hot > 0) l.add(new Alerts.Item(Alerts.INFO, "Hot day: sunroof tilted", "Closes by itself").timer(hot + HOT_OPEN_MS, HOT_OPEN_MS));

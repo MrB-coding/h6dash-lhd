@@ -88,11 +88,14 @@ All screenshots are rendered by the off-car tests with demo data, at the screen'
 
 <img src="haval-h6dash/docs/screenshots/home.png" alt="Home" width="100%">
 
-Day-to-day at a glance: speed and gear, fuel and range, windows and sunroof (with **Close all**,
-which needs a second tap within 5 seconds), now playing, an **alerts** card (warnings,
-windows closing by themselves, and each automation at work with its time left), and **quick climate**: a
-temperature slider that sets both sides at once, a fan slider, and Auto, Recirculate, and air to the
-head or to head and feet. Tap a card to open its page. The driver's side is on the left, as in the car.
+The map takes most of the page, with now playing and **quick climate** next to it: a temperature slider that
+sets both sides at once, a fan slider, and Auto, Recirculate, and air to the head or to head and feet. With the
+map off, speed and fuel are there instead. The driver's side is on the left, as in the car.
+
+**Alerts** show on top of the map, and only when there are any: a seat belt off, a tyre losing air (tap to hide it),
+or an automation at work with its time left. Two show at once; tap **+1 more** for the rest. When a window or the
+sunroof is open there's a small **2 open** button: tap it to see which ones and to close them all. They stay open
+until you close them, unless you've switched on an automation that does it.
 
 ### Drive
 

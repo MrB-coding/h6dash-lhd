@@ -28,7 +28,7 @@ final class SoundAuto {
 
     static synchronized void forget() { motorway = false; dipFrom = dipTo = boostTo = -1; boostBy = openFor = shutFor = 0; }   // tests
 
-    /** What is going on now, for the alerts card on Home. */
+    /** What is going on now, for the alerts on Home. */
     static void atWork(java.util.List<Alerts.Item> l) {
         if (dipFrom >= 0) l.add(new Alerts.Item(Alerts.INFO, "In reverse: music turned down", "Comes back after it"));
         if (boostTo >= 0) l.add(new Alerts.Item(Alerts.INFO, "Window open: music turned up", "Back down once everything is closed"));

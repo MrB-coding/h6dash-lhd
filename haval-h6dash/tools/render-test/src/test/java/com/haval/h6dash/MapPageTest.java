@@ -144,7 +144,7 @@ public class MapPageTest {
             assertFalse((Boolean) get(home, "follow"));
             touch(DOWN, 1500, 300); touch(DOWN2, 1500, 300, 1700, 300); touch(MOVE, 1550, 300, 1650, 300);
             assertEquals("together: out", -1, by[0], 0.01);
-            assertEquals(1600 - 1344, at[0], 1); assertEquals(300 - 138, at[1], 1);
+            assertEquals(1600 - 684, at[0], 1); assertEquals(300 - 138, at[1], 1);
             // no further out than 50 km, and back in at once
             for (int i = 0; i < 12; i++) { touch(MOVE, 1500, 300, 1700, 300); touch(MOVE, 1580, 300, 1620, 300); touch(MOVE, 1590, 300, 1610, 300); }
             touch(UP2, 1590, 300, 1610, 300); touch(UP, 1590, 300);
@@ -153,7 +153,7 @@ public class MapPageTest {
 
             // two fingers with one off the map: not a pinch
             float before = end;
-            touch(DOWN, 1000, 300); touch(DOWN2, 1000, 300, 1600, 300); touch(MOVE, 900, 300, 1700, 300); touch(3, 900, 300, 1700, 300);
+            touch(DOWN, 400, 340); touch(DOWN2, 400, 340, 1600, 300); touch(MOVE, 300, 340, 1700, 300); touch(3, 300, 340, 1700, 300);
             assertEquals(before, prefs().getFloat(HomePage.K_SPAN, 0), 0);
         } finally { MapHost.CURRENT[0] = null; }
     }

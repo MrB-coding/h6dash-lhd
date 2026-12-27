@@ -123,7 +123,18 @@ final class TyreWatch {
                 }
             }
         }
+        for (int i = 0; i < 4; i++) if (alert[i] == null) hid[i] = 0;
     }
+
+    /** Tapped away on Home (driver, 2026-12-27): 1 while losing air slowly, 2 while dropping fast, 0 not. Other pages still say it. */
+    private final int[] hid = new int[4];
+    /** The tyre Home should warn about, or -1. One that was tapped away comes back when it starts dropping fast. */
+    synchronized int worstOnHome() {
+        for (int i = 0; i < 4; i++) if (fast[i] && hid[i] < 2) return i;
+        for (int i = 0; i < 4; i++) if (!fast[i] && alert[i] != null && hid[i] < 1) return i;
+        return -1;
+    }
+    synchronized void hideOnHome(int i) { hid[i] = fast[i] ? 2 : 1; }
 
     private static double[] medianLead(List<Sample> ss) {
         double[] out = new double[4];
@@ -147,7 +158,7 @@ final class TyreWatch {
     /** Tyres pumped up or aired down on purpose: compare from now on. */
     synchronized void tyresSet(long now) {
         resetAt = now; drive.clear();
-        for (int i = 0; i < 4; i++) { alert[i] = null; fast[i] = false; }
+        for (int i = 0; i < 4; i++) { alert[i] = null; fast[i] = false; hid[i] = 0; }
         L.i("tyres: set, watching from now");
         save();
     }

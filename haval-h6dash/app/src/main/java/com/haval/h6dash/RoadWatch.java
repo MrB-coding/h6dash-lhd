@@ -214,9 +214,24 @@ final class RoadWatch {
     static final long BELT_MS = 5000;
     private long beltAt;
     private int beltsHidden, beltShown;
+    /** Which belt has been off while driving (as Car.beltsOff), until it's on: Home keeps showing it (driver, 2026-12-27). */
+    volatile int beltOff;
+    private long beltOffAt;
+    /** The alert now is the seat belt's. */
+    boolean beltAlert() { return beltShown != 0; }
+
+    private void belts(Car c, long now) {
+        int off = c.beltsOff == null ? 0 : c.beltsOff;
+        if (off == 0) { beltOff = 0; beltOffAt = 0; }
+        else if (beltOff != 0) beltOff = off;
+        else if (!(c.speedKmh >= BELT_KMH)) beltOffAt = 0;
+        else if (beltOffAt == 0) beltOffAt = now;
+        else if (now - beltOffAt >= BELT_MS) beltOff = off;
+    }
 
     /** The warnings that outrank the rest; true when one is showing. */
     private boolean carAlert(Car c, long now) {
+        belts(c, now);
         long left = Auto.leaveAt - now;
         if (Auto.leaveAt > 0 && left > 0) {
             alert = "Closing windows and sunroof in " + (left / 1000 + 1) + " s · tap to keep them open";
@@ -360,7 +375,7 @@ final class RoadWatch {
     /** How long ago the pothole was when the driver's finger gets to the card. */
     static final double REACT_S = 3;
     /**
-     * The alerts card was tapped to add one by hand, dodged or not felt (driver, 2026-12-26): asked about like a jolt,
+     * Add pothole on Home was tapped to add one by hand, dodged or not felt (driver, 2026-12-26): asked about like a jolt,
      * where the car was REACT_S ago. Returns why not, or null.
      */
     String addHere(Car c, long now) {

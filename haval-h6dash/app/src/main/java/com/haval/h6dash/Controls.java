@@ -1065,7 +1065,7 @@ final class Controls {
         }});
     }
 
-    /** The last thing an automation sent, and how it went (the alerts card on Home). */
+    /** The last thing an automation sent, and how it went (the alerts on Home). */
     volatile String autoWhat = "", autoState = "";
     volatile long autoAt;
     volatile int autoOk;

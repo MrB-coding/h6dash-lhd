@@ -7,6 +7,7 @@ Robolectric 4.14 tests that run the real app code at 1920x720 (mdpi) off the car
 | CameraTest | the Camera tab with two cameras present: list, open, switch, close and leave the tab |
 | DecodeTest | the number decoders (setpoint in both channels, recirculation, airflow, vendor gear codes, fuel, tyres, barometer, gears, GPS NMEA, value rendering) and the speed unit check against GPS (8 agreeing seconds, kept across restarts, stale or slow GPS ignored) |
 | TempTableTest | the set-temperature table built from the car's own converter: inverted correctly, and refused when it disagrees with 18 °C = step 4, runs backwards or is missing |
+| HomeOverlayTest | alerts on the Home map: nothing shows without one, two at a time and the rest behind "+N more", tapping one, the button for open windows, with the map off, full or missing |
 | LayoutTest | every page can be reached, each row of Extra features opens its page and starts off, pothole warnings and the second equaliser keep their data while off, paging and tags on Trips |
 | ExtrasTest | Car › Connections and Extra features: USB mode, song test and screen test only while parked; the Wi-Fi and password buttons open the right screens; song messages in order, given back when paused, stopped or switched off; windows close once above the set speed, only the open ones, never while switched off |
 | UpdaterTest | Car › Settings › Updates against a stand-in for GitHub: looks only at the left-hand-drive releases, offers the newest, skips drafts and older builds, spots a download that stops early |

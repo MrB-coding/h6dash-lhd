@@ -129,7 +129,7 @@ final class MapPane implements MapHost {
     @Override public void follow(double lat, double lon, double bearing, double zoom, float padTop, int ms) {
         if (map == null) return;
         CameraPosition p = new CameraPosition.Builder().target(new LatLng(lat, lon)).zoom(zoom).bearing(bearing)
-                .padding(0, padTop, 0, 0).build();
+                .padding(0, Math.max(0, padTop), 0, Math.max(0, -padTop)).build();
         if (ms <= 0) map.moveCamera(CameraUpdateFactory.newCameraPosition(p));
         else map.easeCamera(CameraUpdateFactory.newCameraPosition(p), ms, false);   // even speed: the next fix comes in a second
     }

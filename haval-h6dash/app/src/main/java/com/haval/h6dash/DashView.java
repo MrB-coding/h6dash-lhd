@@ -370,7 +370,7 @@ final class DashView extends View {
         if (home) { songR.setEmpty(); eqR.setEmpty(); } else nowPlaying(c, qEnd + 28, r - 20);
         RoadWatch rw = RoadWatch.get(getContext());
         String ra = car.tiltAlarm == 0 ? rw.alert : null;   // the tilt warning wins
-        if (!rw.alertUrgent && pages.get(current).showsAlerts()) ra = null;   // Home's alerts card has it
+        if (pages.get(current).showsAlerts()) ra = null;   // Home shows it over the map
         roadBanner = ra != null;
         bannerX1 = car.tiltAlarm > 0 || roadBanner ? bannerEnd - 16 : -1;
         tiltBanner(c, bannerEnd - 16);

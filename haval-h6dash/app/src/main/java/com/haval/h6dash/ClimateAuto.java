@@ -399,7 +399,7 @@ final class ClimateAuto {
 
     static void forgetSpots(SharedPreferences p) { p.edit().remove(K_SPOTS).apply(); }
 
-    /** What is going on now, for the alerts card on Home (no lock, as Auto.atWork). */
+    /** What is going on now, for the alerts on Home (no lock, as Auto.atWork). */
     static void atWork(List<Alerts.Item> l, long now) {
         long at = coolAt, ms = coolMs; int r = reasons;
         if (at > 0) l.add(new Alerts.Item(Alerts.INFO, "Arrive cool: 16 °C, fan " + COOL_FAN, "Then your own settings come back").timer(at + ms, ms));

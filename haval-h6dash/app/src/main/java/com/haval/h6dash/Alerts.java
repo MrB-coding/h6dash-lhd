@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * What the ALERTS card on Home shows (driver, 2026-12-26, in place of "This drive"): the car's warnings, a pothole
+ * The alerts that lie over the map on Home while there are any (driver, 2026-12-27; a card before): the car's warnings, a pothole
  * ahead, windows closing by themselves, and every automation at work, with the time left where it has one. Most
  * important first. Only reads; the question about a felt jolt is RoadWatch's (asking()).
  */
@@ -14,6 +14,8 @@ final class Alerts {
     static final int RED = 0, WARN = 1, INFO = 2, GOOD = 3;
     /** How long an automation's result stays. */
     static final long DONE_MS = 15000;
+    /** News (what an automation does) is on Home this long; a warning stays. */
+    static final long NEWS_MS = 5000;
 
     static final class Item {
         final int kind; final String text, sub;
@@ -22,7 +24,13 @@ final class Alerts {
         /** Shown on the right in place of a timer ("120 m"), or null. */
         String right;
         Runnable tap;
+        /** News: how long Home shows it, then or when tapped it goes (0: it stays while it lasts). */
+        long life;
+        private String id = "";
         Item(int kind, String text, String sub) { this.kind = kind; this.text = text; this.sub = sub; }
+        Item news(long life, String id) { this.life = life; this.id = id; return this; }
+        /** The same news again, or a new one? */
+        String key() { return kind + " " + text + " " + id; }
         Item timer(long until, long total) { this.until = until; this.total = total; return this; }
     }
 
@@ -35,13 +43,15 @@ final class Alerts {
         List<Item> l = new ArrayList<Item>();
         if (c.demo) {
             if (Features.on(c.prefs, Features.K_POTHOLES)) { Item p = new Item(WARN, "Pothole ahead", "Hit 3 times"); p.right = "120 m"; l.add(p); }
-            l.add(new Item(INFO, "Arrive cool: 16 °C, fan 6", "Then your own settings come back").timer(now + 72000 - now % 30000, 120000));
+            l.add(new Item(INFO, "Arrive cool: 16 °C, fan 6", "Then your own settings come back").timer(now + 72000 - now % 30000, 120000).news(NEWS_MS, ""));
             return l;
         }
         final RoadWatch rw = RoadWatch.get(c.context());
         Runnable tapped = new Runnable() { public void run() { rw.alertTapped(c); } };
         String a = rw.alert;
-        if (a != null && rw.alertUrgent) {
+        int belt = rw.beltOff;
+        if (belt != 0) l.add(new Item(RED, "Seat belt off", belt == 3 ? "Driver and passenger" : belt == 1 ? "Driver" : "Passenger"));   // until it's on
+        if (a != null && rw.alertUrgent && !rw.beltAlert()) {
             int cut = a.indexOf(" · ");
             Item i = new Item(RED, cut < 0 ? a : a.substring(0, cut), (cut < 0 ? "" : cap(a.substring(cut + 3)) + " · ") + (cut < 0 ? "Tap to hide" : "tap to hide"));
             i.tap = tapped; l.add(i);
@@ -62,19 +72,26 @@ final class Alerts {
             Item i = new Item(WARN, cut < 0 ? a : a.substring(0, cut), cut < 0 ? "" : cap(a.substring(cut + 2)));
             i.tap = tapped; l.add(i);
         }
-        TyreWatch tw = TyreWatch.get(c.context());
-        String ty = tw.worst();
+        final TyreWatch tw = TyreWatch.get(c.context());
+        final int t = tw.worstOnHome();
+        String ty = t < 0 ? null : tw.alert[t];
         if (ty != null) {
             int cut = ty.indexOf(": ");
-            l.add(new Item(tw.anyFast() ? RED : WARN, cut < 0 ? ty : ty.substring(0, cut), cut < 0 ? "Tyre pressure" : cap(ty.substring(cut + 2))));
+            Item i = new Item(tw.fast[t] ? RED : WARN, cut < 0 ? ty : ty.substring(0, cut), (cut < 0 ? "Tyre pressure" : cap(ty.substring(cut + 2))) + " · tap to hide");
+            double bar = c.tyreBar[t];
+            if (!Double.isNaN(bar)) i.right = Math.round(Car.psi(bar)) + " PSI";
+            i.tap = new Runnable() { public void run() { tw.hideOnHome(t); } };
+            l.add(i);
         }
         // what an automation just did, then what is still going on
         Controls k = c.controls;
         if (k.autoAt != 0 && now - k.autoAt < DONE_MS)
-            l.add(new Item(k.autoOk > 0 ? GOOD : k.autoOk < 0 ? WARN : INFO, k.autoWhat, k.autoState));
+            l.add(new Item(k.autoOk > 0 ? GOOD : k.autoOk < 0 ? WARN : INFO, k.autoWhat, k.autoState).news(k.autoOk < 0 ? DONE_MS : NEWS_MS, String.valueOf(k.autoAt)));
+        int from = l.size();
         Auto.atWork(l, c, now);
         ClimateAuto.atWork(l, now);
         SoundAuto.atWork(l);
+        for (int i = from; i < l.size(); i++) l.get(i).news(NEWS_MS, "");
         return l;
     }
 

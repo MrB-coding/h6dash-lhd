@@ -4,6 +4,7 @@ import android.car.hardware.property.CarPropertyManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.view.View;
 import aptiv.support.car.AptivCarHvacFunction;
 import aptiv.support.car.AptivCarSettingFunction;
@@ -356,14 +357,14 @@ public class FeaturesTest {
         assertEquals("not saved by itself", 0, rw.potholes.size());
         assertNotNull(rw.asking(now));
         shoot(a, "home-ask.png");
-        assertTrue(home.tap(612 + 640 - 32 - 100, 350 + 262 - 134 + 80));   // Pothole
+        press(home, "holeB");
         assertNull(rw.asking(now)); assertEquals(1, rw.potholes.size()); assertEquals(1, rw.potholes.get(0).hits); assertFalse(rw.potholes.get(0).bump);
         note.invoke(rw, car, now, 6.0);
         assertNull("a saved one only counts the hit", rw.asking(now)); assertEquals(2, rw.potholes.get(0).hits);
         car.lon = 18.6; now = System.currentTimeMillis();
         note.invoke(rw, car, now, 6.0);
         shoot(a, null);
-        assertTrue(home.tap(612 + 32 + 100, 350 + 262 - 134 + 80));   // Speed bump
+        press(home, "bumpB");
         assertEquals(2, rw.potholes.size()); assertTrue(rw.potholes.get(1).bump);
         car.lon = 18.7;
         note.invoke(rw, car, now, 6.0);
@@ -382,11 +383,11 @@ public class FeaturesTest {
         List<Alerts.Item> l = Alerts.now(car, System.currentTimeMillis());
         assertEquals("Closing windows and sunroof", l.get(0).text); assertEquals(Auto.leaveAt, l.get(0).until);
         shoot(a, "home-closing.png");
-        assertTrue(home.tap(756, 350 + 80));
+        { RectF n = ((List<RectF>) get(home, "noteR")).get(0); assertTrue(home.tap(n.centerX(), n.centerY())); }
         assertEquals("stopped", 0, Auto.leaveAt);
         assertEquals("1:20", Alerts.left(80000)); assertEquals("42 s", Alerts.left(41500));
     }
-    /** A tap on the alerts card adds one by hand, a little back along the road, and it stays saved (driver, 2026-12-26). */
+    /** Add pothole on Home adds one by hand, a little back along the road, and it stays saved (driver, 2026-12-26). */
     @Test public void addPotholeByHand() throws Exception {
         java.lang.reflect.Field one = RoadWatch.class.getDeclaredField("instance"); one.setAccessible(true); one.set(null, null);
         MainActivity a = start(Car.TAB_HOME);
@@ -397,25 +398,24 @@ public class FeaturesTest {
         RoadWatch rw = RoadWatch.get(a);
         rw.clearPotholes();
         HomePage home = (HomePage) ((List<?>) get(a, "pages")).get(Car.TAB_HOME);
-        float cx = 668 + 320, top = 350 + 25;
         car.lat = car.lon = Double.NaN;
         shoot(a, "home-quiet.png");
-        assertTrue(home.tap(cx, top));
+        press(home, "addB");
         assertNull("no GPS: nothing to add", rw.asking(System.currentTimeMillis()));
         shoot(a, "home-cant.png");
         car.lat = -33.9; car.lon = 18.5; car.headingDeg = 90; car.speedKmh = 60; car.gpsFix = true; car.fixAt = car.lastFixMs = System.currentTimeMillis();
-        assertTrue(home.tap(cx, top));
+        press(home, "addB");
         RoadWatch.Pothole q = rw.asking(System.currentTimeMillis());
         assertNotNull(q);
         assertEquals("3 s back at 60 km/h", 50, TrackRecorder.metres(car.lat, car.lon, q.lat, q.lon), 1); assertTrue(q.lon < car.lon);
         shoot(a, "home-add.png");
-        assertTrue(home.tap(cx, top));   // never mind
+        press(home, "addB");   // never mind
         assertNull(rw.asking(System.currentTimeMillis())); assertEquals(0, rw.potholes.size());
         shoot(a, null);
         car.fixAt = car.lastFixMs = System.currentTimeMillis();
-        assertTrue(home.tap(cx, top));
+        press(home, "addB");
         shoot(a, null);
-        assertTrue(home.tap(612 + 640 - 32 - 100, 350 + 262 - 134 + 80));   // Pothole
+        press(home, "holeB");
         assertEquals(1, rw.potholes.size()); q = rw.potholes.get(0); assertTrue(q.own); assertFalse(q.bump); assertEquals(0, q.hits);
         car.fixAt = car.lastFixMs = System.currentTimeMillis();
         assertEquals("This one is already saved", rw.addHere(car, System.currentTimeMillis()));
@@ -513,11 +513,11 @@ public class FeaturesTest {
             android.graphics.Canvas cv = new android.graphics.Canvas(Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888));
             Draw dr = (Draw) get(get(a, "dash"), "d");
             home.draw(cv, dr, car);
-            float mx = 1328 + 16, my = 80 + 58;
+            float mx = 668 + 16, my = 80 + 58;
             assertTrue(home.tap(mx + 200 + 10, my + 230));   // the one at 18.51
             assertEquals("a tap only picks it", 6, rw.potholes.size());
             home.draw(cv, dr, car);
-            float px = mx + 88, pw = Math.min(520, 528 - 100), py = my + 458 - 168;
+            float px = mx + 88, pw = Math.min(520, 1188 - 100), py = my + 458 - 168;
             assertTrue(home.tap(px + pw - 8 - 110 - 12 - 70, py + 37));   // Remove
             assertEquals(5, rw.potholes.size());
             for (RoadWatch.Pothole q : rw.potholes) assertTrue(q.hits != 1);
@@ -533,6 +533,10 @@ public class FeaturesTest {
         CarScreen.draw(root, b);
         File dir = new File(System.getProperty("out.dir", "/tmp/work/renders")); dir.mkdirs();
         if (name != null) try (FileOutputStream fo = new FileOutputStream(new File(dir, name))) { b.compress(Bitmap.CompressFormat.PNG, 100, fo); }
+    }
+    private static void press(HomePage h, String rect) throws Exception {
+        RectF r = (RectF) get(h, rect);
+        assertFalse(rect + " is drawn", r.isEmpty()); assertTrue(h.tap(r.centerX(), r.centerY()));
     }
     private static void gauge(Logbook b, Car car, long now, double litres) { car.speedKmh = 0; car.fuelL = car.fuelLSmooth = litres; b.step(car, now); }
     private static Object get(Object o, String n) throws Exception { Field f = o.getClass().getDeclaredField(n); f.setAccessible(true); return f.get(o); }
