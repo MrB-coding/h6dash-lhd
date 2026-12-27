@@ -232,8 +232,7 @@ final class DrivePage extends Page {
         d.card(c, x, y, w, h, "FUEL & RANGE", null, 0);
         double fp = car.fuelPct;
         boolean low = (car.fuelLow != null && car.fuelLow == 1) || (!Double.isNaN(fp) && fp < 12);
-        String sub = !Double.isNaN(car.per100Used) ? Draw.f1(car.per100Used) + " L/100 THIS TANK"
-                : car.rangeEst ? "RANGE ESTIMATED" : null;
+        String sub = car.rangeEst ? "RANGE ESTIMATED" : "AT " + Draw.f1(car.range.per100()) + " L/100 KM";   // what the range is worked out with
         if (sub != null) caps(c, d, x + w - 24, y + 38, sub, Pal.DIM);
         float nx = numUnit(c, d, x + 24, y + 128, Draw.f0(car.rangeKm), 78, "km", 26, Double.isNaN(car.rangeKm) ? Pal.FAINT : Pal.TEXT);
         if (!Double.isNaN(car.fuelL)) numUnit(c, d, nx + 34, y + 128, Draw.f0(car.fuelL), 50, "L", 24, Pal.TEXT);

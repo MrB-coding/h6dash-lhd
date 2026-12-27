@@ -101,6 +101,7 @@ public class MainActivity extends Activity implements DashView.Host {
             public void editRefuel(Logbook.Refuel r) { askRefuel(r); }
             public void addRefuel() { askRefuel(null); }
             public void askPrice() { askFuelPrice(); }
+            public void matchRange() { askRange(); }
         }));
         pages.add(new TrailLogPage(this, car));        // 14: off-road runs, daylight, way back to tar, surface
         pages.add(new RoadPage(this, car));            // 15: pothole memory, hard-brake / jolt snapshots
@@ -356,6 +357,36 @@ public class MainActivity extends Activity implements DashView.Host {
                     .setPositiveButton("OK", null)
                     .show();
         } catch (Throwable t) { L.w("ui: warnings dialog: " + t); }
+    }
+
+    /** What the driver's screen shows for range, typed in: the car doesn't hand it over (RangeLearn). */
+    void askRange() {
+        if (car.demo || isFinishing()) return;
+        if (car.moving()) { parkedOnly(); return; }
+        try {
+            final android.widget.EditText in = new android.widget.EditText(this);
+            in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            in.setSingleLine(true);
+            in.setHint("e.g. 380");
+            final android.app.Dialog dlg = new H6Dialog.Builder(this)
+                    .setTitle("Range on the instrument cluster (km)")
+                    .setView(H6Dialog.withPad(this, in, in))
+                    .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
+                        public void onClick(android.content.DialogInterface di, int which) {
+                            double km;
+                            try { km = Double.parseDouble(in.getText().toString().trim()); } catch (NumberFormatException e) { return; }
+                            if (!car.matchRange(km)) android.widget.Toast.makeText(MainActivity.this, Double.isNaN(car.fuelL)
+                                    ? "The fuel level isn't in yet. Try again in a moment." : "That doesn't fit the fuel in the tank. Check the number.", android.widget.Toast.LENGTH_LONG).show();
+                            dash.invalidate();
+                        }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .create();
+            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            dlg.show();
+            H6Dialog.popIn(dlg);
+            in.requestFocus();
+        } catch (Throwable t) { L.w("ui: range dialog: " + t); }
     }
 
     /** The exact pump price per litre, typed in (e.g. 2.60). */
