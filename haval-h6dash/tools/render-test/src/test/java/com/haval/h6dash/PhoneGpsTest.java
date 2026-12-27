@@ -14,7 +14,70 @@ import static org.junit.Assert.*;
 @Config(sdk = 30, manifest = Config.NONE)
 public class PhoneGpsTest {
 
-    @After public void tearDown() { PhoneGps.stop(); }
+    private java.net.ServerSocket phone;
+
+    @After public void tearDown() throws Exception {
+        PhoneGps.stop();
+        PhoneGps.testHost = null; PhoneGps.port = PhoneGps.PORT; PhoneGps.beatMs = 8000;
+        if (phone != null) phone.close();
+    }
+
+    /** A stand-in for the phone, on a port of its own. */
+    private void startPhone() throws Exception {
+        phone = new java.net.ServerSocket(0);
+        phone.setSoTimeout(9000);
+        PhoneGps.testHost = "127.0.0.1"; PhoneGps.port = phone.getLocalPort();
+    }
+
+    private static void say(java.net.Socket s, String line) throws Exception {
+        s.getOutputStream().write((line + "\r\n").getBytes("US-ASCII"));
+        s.getOutputStream().flush();
+    }
+
+    private static final String FIX = withChecksum("GPRMC,120000.00,A,2512.2880,N,05516.2480,E,54.0,123.4,261226,,,A");
+
+    @Test public void deadLinkIsReplacedByItself() throws Exception {
+        startPhone(); PhoneGps.beatMs = 700;
+        Car c = freshCar();
+        PhoneGps.start(c);
+        java.net.Socket first = phone.accept();
+        say(first, PhoneGps.BEAT + "*6A"); say(first, FIX);
+        // Wi-Fi drops: the first link stays open but goes silent. The car must call again unasked.
+        java.net.Socket second = phone.accept();
+        c.lat = 0;
+        say(second, FIX);
+        for (int i = 0; i < 40 && c.lat == 0; i++) Thread.sleep(50);
+        assertEquals(25.2048, c.lat, 0.0005);
+        assertTrue(PhoneGps.status, PhoneGps.status.startsWith("Phone GPS active"));
+        first.close(); second.close();
+    }
+
+    @Test public void noFixDoesNotHangUp() throws Exception {
+        startPhone(); PhoneGps.beatMs = 700;
+        PhoneGps.start(freshCar());
+        java.net.Socket s = phone.accept();
+        phone.setSoTimeout(100);
+        for (int i = 0; i < 20; i++) {   // well past beatMs, beats only
+            say(s, PhoneGps.BEAT + "*6A");
+            try { phone.accept(); fail("hung up while the phone was still there"); }
+            catch (java.net.SocketTimeoutException expected) {}
+        }
+        assertTrue(PhoneGps.status, PhoneGps.status.contains("waiting for fix"));
+        s.close();
+    }
+
+    @Test public void quickOffAndOnLeavesOneLink() throws Exception {
+        startPhone();
+        Car c = freshCar();
+        PhoneGps.start(c);
+        java.net.Socket old = phone.accept();
+        PhoneGps.stop(); PhoneGps.start(c);
+        java.net.Socket now = phone.accept();
+        phone.setSoTimeout(5000);   // longer than the 3 s an old loop would wait before calling again
+        try { phone.accept(); fail("two links at once"); }
+        catch (java.net.SocketTimeoutException expected) {}
+        old.close(); now.close();
+    }
 
     private static Car freshCar() {
         Car c = new Car(RuntimeEnvironment.getApplication());

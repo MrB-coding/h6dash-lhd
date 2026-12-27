@@ -23,13 +23,24 @@ import java.nio.charset.Charset;
  *    with the H6 GPS companion app, Share GPS or BlueNMEA in TCP server mode).
  *  - UDP listener on port 50000 (works with UDP NMEA forwarders too).
  *
+ * The H6 GPS app sends BEAT every 2 seconds, also with no fix, so silence means the link is dead and
+ * the car reconnects by itself. Without BEAT, silence may only be a lost fix (a tunnel, a car park),
+ * so other apps get longer: hanging up made the phone restart its GPS from nothing each time.
+ *
  * Built-in GPS always wins if it gets a fix: the TCP link drops so the phone stops using GPS.
  */
 final class PhoneGps {
     static final String K_ON = "gps.phone";
     static final int PORT = 50000;
+    static final String BEAT = "$PH6GPS";
+    static final int QUIET_MS = 30_000;
+    /** Tests point these at a server of their own. */
+    static volatile String testHost;
+    static volatile int port = PORT, beatMs = 8000;
 
     private static volatile boolean running;
+    /** Goes up at each start and stop, so a loop from before can't carry on next to the new one. */
+    private static volatile int gen;
     private static volatile Socket tcpSock;
     private static volatile DatagramSocket udpSock;
     private static volatile Thread tcpThread, udpThread;
@@ -47,17 +58,19 @@ final class PhoneGps {
         if (car == null || car.demo || !on(car.prefs)) return;
         if (running) return;
         running = true;
+        final int me = ++gen;
         status = "Starting...";
-        tcpThread = new Thread(new Runnable() { public void run() { tcpLoop(car); } }, "h6dash-pgps-tcp");
+        tcpThread = new Thread(new Runnable() { public void run() { tcpLoop(car, me); } }, "h6dash-pgps-tcp");
         tcpThread.setDaemon(true);
         tcpThread.start();
-        udpThread = new Thread(new Runnable() { public void run() { udpLoop(car); } }, "h6dash-pgps-udp");
+        udpThread = new Thread(new Runnable() { public void run() { udpLoop(car, me); } }, "h6dash-pgps-udp");
         udpThread.setDaemon(true);
         udpThread.start();
     }
 
     static synchronized void stop() {
         running = false;
+        gen++;
         connected = false;
         status = "";
         Socket s = tcpSock; tcpSock = null;
@@ -70,9 +83,11 @@ final class PhoneGps {
         if (ut != null) ut.interrupt();
     }
 
-    private static void tcpLoop(Car car) {
+    private static boolean live(int me) { return running && gen == me; }
+
+    private static void tcpLoop(Car car, int me) {
         int backoffMs = 3000;
-        while (running) {
+        while (live(me)) {
             if (!on(car.prefs)) { connected = false; status = "Off"; sleep(2000); continue; }
             if (car.nativeGpsFresh()) {
                 connected = false;
@@ -80,7 +95,7 @@ final class PhoneGps {
                 sleep(4000);
                 continue;
             }
-            String gw = gatewayIp(car.context());
+            String gw = testHost != null ? testHost : gatewayIp(car.context());
             if (gw == null) {
                 connected = false;
                 status = "Connect to your phone's hotspot first.";
@@ -92,42 +107,45 @@ final class PhoneGps {
             try {
                 s = new Socket();
                 tcpSock = s;
-                s.connect(new InetSocketAddress(gw, PORT), 3000);
-                s.setSoTimeout(8000);
+                if (!live(me)) break;   // stopped while the socket was being made
+                s.connect(new InetSocketAddress(gw, port), 3000);
+                s.setSoTimeout(QUIET_MS);
                 connected = true;
                 backoffMs = 3000;
                 status = "Connected to phone (" + gw + "), waiting for fix...";
                 L.i("phone gps: connected to " + gw + ":" + PORT);
                 BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), Charset.forName("US-ASCII")));
                 String line;
-                while (running && on(car.prefs) && !car.nativeGpsFresh() && (line = in.readLine()) != null) {
+                while (live(me) && on(car.prefs) && !car.nativeGpsFresh() && (line = in.readLine()) != null) {
+                    if (line.startsWith(BEAT)) s.setSoTimeout(beatMs);
                     if (parseNmea(line, car)) status = "Phone GPS active (" + gw + ")";
+                    else if (!car.phoneGpsActive()) status = "Connected to phone (" + gw + "), waiting for fix...";
                 }
             } catch (Throwable t) {
-                if (running && !car.nativeGpsFresh()) {
+                if (live(me) && !car.nativeGpsFresh()) {
                     status = "Waiting for H6 GPS on phone (" + gw + ":" + PORT + ")";
                 }
             } finally {
-                connected = false;
+                if (live(me)) connected = false;
                 if (tcpSock == s) tcpSock = null;
                 if (s != null) { try { s.close(); } catch (Throwable ignore) {} }
             }
-            if (!running) break;
+            if (!live(me)) break;
             sleep(backoffMs);
             if (backoffMs < 8000) backoffMs = Math.min(8000, backoffMs + 2000);
         }
     }
 
-    private static void udpLoop(Car car) {
+    private static void udpLoop(Car car, int me) {
         byte[] buf = new byte[2048];
-        while (running) {
+        while (live(me)) {
             DatagramSocket ds = null;
             try {
                 ds = new DatagramSocket(PORT);
                 udpSock = ds;
                 ds.setSoTimeout(3000);
                 DatagramPacket p = new DatagramPacket(buf, buf.length);
-                while (running) {
+                while (live(me)) {
                     try {
                         ds.receive(p);
                     } catch (java.net.SocketTimeoutException e) {
@@ -140,7 +158,7 @@ final class PhoneGps {
                     if (ok && !connected) status = "Phone GPS active (UDP " + p.getAddress().getHostAddress() + ")";
                 }
             } catch (Throwable t) {
-                if (running) sleep(5000);
+                if (live(me)) sleep(5000);
             } finally {
                 if (udpSock == ds) udpSock = null;
                 if (ds != null) { try { ds.close(); } catch (Throwable ignore) {} }
