@@ -357,7 +357,7 @@ final class HomePage extends Page {
         float lx = full ? 16 : mx + 12, rx = full ? 1904 : mx + mw - 12, ty = full ? FULL_TOP : my + 12;
         hole.set(mx, my, mx + mw, my + mH);
         holeOn = mh != null;
-        upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); searchB.setEmpty(); stopNavB.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
+        laneR.setEmpty(); upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); searchB.setEmpty(); stopNavB.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
         if (mh == null || !mh.ready()) {
             d.rect(c, mx, my, mw, mH, 14, Pal.CARD2);
             String why = mh == null ? "The map isn't in this build" : mh.problem();
@@ -459,7 +459,7 @@ final class HomePage extends Page {
         SpeedLimits.sign(c, d, rx - 44, ty + 96 + 44, 44, lim);
         if (!follow) TrailPage.flatButton(c, d, rx - 180, ty + (lim > 0 ? 196 : 96), 180, 60, "Re-centre", false, recB);
         boolean navOn = MapNav.on();
-        if (navOn) navBanner(c, d, warnX1, ty, sx - 12 - warnX1);
+        if (navOn) { navBanner(c, d, warnX1, ty, sx - 12 - warnX1); lanes(c, d, warnX1, ty + 96, rx - 180 - 12 - warnX1); }
         if (full) { dock(c, d, fix, navOn); return; }
         // bottom: route summary or road/heading, plus Search and Stop / Android Auto / CarPlay
         float barY = my + mH - 84;
@@ -664,10 +664,74 @@ final class HomePage extends Page {
         float lw = x + w - 16 - ax;
         if (lw > 40) {
             String top = !st.isEmpty() ? st : pr.instruction;
-            String bot = !pr.road.isEmpty() ? pr.road : (MapNav.dest != null ? MapNav.dest.name : "");
+            boolean sign = pr.lanes != null && !pr.lanes.sign.isEmpty() && !pr.offRoute;
+            String bot = sign ? pr.lanes.sign : !pr.road.isEmpty() ? pr.road : (MapNav.dest != null ? MapNav.dest.name : "");
             d.textFit(c, ax, y + 38, top, 20, lw, !st.isEmpty() ? Pal.AMB2 : Pal.TEXT, Draw.BOLD, Draw.L);
             if (!bot.isEmpty()) d.textFit(c, ax, y + 64, bot, 16, lw, Pal.SILVER, Draw.MED, Draw.L);
         }
+    }
+
+    /** Where the lanes were drawn, empty while there's nothing to say. */
+    private final RectF laneR = new RectF();
+    static final float LANES_H = 60;
+
+    /** Under the turn, once it's near: the lanes that lead there lit, the others dim. Alerts and the open windows go first. */
+    private void lanes(Canvas c, Draw d, float x, float y, float maxW) {
+        MapNav.Progress pr = MapNav.progress;
+        if (pr == null || pr.lanes == null || pr.offRoute || pr.arrived || !MapNav.status.isEmpty()) return;
+        LaneGuide.Lanes l = pr.lanes;
+        if (!l.useful() || !LaneGuide.near(pr.turnM, car.speedOrGps())) return;
+        String say = l.text();
+        float cell = l.arrows == null ? 26 : 44, lw = l.count * cell, tw = d.width(say, 22, Draw.MED), w = 16 + lw + 14 + tw + 20;
+        if (w > maxW) { tw = 0; w = 16 + lw + 16; }   // only the lanes
+        if (w > maxW || boxAt > 0 || y + LANES_H > noteTop - 8 && x < noteRight && x + w > noteX) return;
+        laneR.set(x, y, x + w, y + LANES_H);
+        d.rect(c, x, y, w, LANES_H, 14, Pal.CARD);
+        d.rectS(c, x, y, w, LANES_H, 14, 0, Pal.EDGE, 1);
+        for (int i = 0; i < l.count; i++) {
+            boolean use = (l.use >> i & 1) != 0;
+            float cx = x + 16 + (i + 0.5f) * cell, cy = y + LANES_H / 2;
+            if (l.arrows == null) d.rect(c, cx - 9, cy - 19, 18, 38, 5, use ? Pal.BLUE : Pal.EDGE);
+            else {
+                int ways = l.arrows[i], back = LaneGuide.REVERSE;
+                if ((ways & back) != 0 && ways != back) ways = use && pr.arrow == ClusterBridge.U_TURN ? back : ways & ~back;   // both don't fit in one lane
+                if (use) d.rect(c, cx - cell / 2 + 2, y + 6, cell - 4, LANES_H - 12, 8, Pal.BLUE);
+                laneArrow(c, cx, cy, ways, use ? Pal.CARD : Pal.DIM & 0xFFFFFF | 0x80000000, use);
+            }
+        }
+        if (tw > 0) d.text(c, x + 16 + lw + 14, y + 38, say, 22, Pal.TEXT, Draw.MED, Draw.L);
+    }
+
+    /** A lane's painted arrow: one stem, a head for each way it goes. */
+    private void laneArrow(Canvas c, float cx, float cy, int ways, int col, boolean use) {
+        android.graphics.Paint p = mpaint;
+        p.setStyle(android.graphics.Paint.Style.STROKE);
+        p.setStrokeWidth(use ? 4.5f : 3.5f);
+        p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        p.setColor(col);
+        if ((ways & (LaneGuide.LEFT | LaneGuide.SLIGHT_LEFT | LaneGuide.SHARP_LEFT | LaneGuide.REVERSE)) != 0) cx += 6;   // the head to the side: the whole arrow in the middle
+        if ((ways & (LaneGuide.RIGHT | LaneGuide.SLIGHT_RIGHT | LaneGuide.SHARP_RIGHT)) != 0) cx -= 6;
+        mp.reset();
+        if (ways == 0) { mp.moveTo(cx, cy + 18); mp.lineTo(cx, cy - 18); }   // a lane without an arrow
+        for (int bit = 1; bit <= LaneGuide.REVERSE; bit <<= 1) {
+            if ((ways & bit) == 0) continue;
+            float s = (bit & (LaneGuide.RIGHT | LaneGuide.SLIGHT_RIGHT | LaneGuide.SHARP_RIGHT)) != 0 ? 1 : -1;
+            float x0 = cx, y0, x1, y1;    // the last stretch, whose end gets the head
+            mp.moveTo(cx, cy + 18);
+            if (bit == LaneGuide.THROUGH) { y0 = cy; x1 = cx; y1 = cy - 18; }
+            else if (bit == LaneGuide.REVERSE) {
+                mp.lineTo(cx, cy - 8); mp.quadTo(cx, cy - 16, cx - 7, cy - 16); mp.quadTo(cx - 14, cy - 16, cx - 14, cy - 8);
+                x0 = x1 = cx - 14; y0 = cy - 8; y1 = cy + 6;
+            }
+            else if (bit == LaneGuide.SLIGHT_LEFT || bit == LaneGuide.SLIGHT_RIGHT) { y0 = cy + 2; x1 = cx + s * 13; y1 = cy - 14; }
+            else if (bit == LaneGuide.SHARP_LEFT || bit == LaneGuide.SHARP_RIGHT) { y0 = cy - 10; x1 = cx + s * 14; y1 = cy + 4; }
+            else { y0 = cy - 4; x1 = cx + s * 15; y1 = cy - 4; }
+            mp.lineTo(x0, y0); mp.lineTo(x1, y1);
+            double a = Math.atan2(y1 - y0, x1 - x0);
+            for (int k = -1; k <= 1; k += 2) { mp.moveTo(x1, y1); mp.lineTo(x1 - 8 * (float) Math.cos(a + k * 0.75), y1 - 8 * (float) Math.sin(a + k * 0.75)); }
+        }
+        c.drawPath(mp, p);
     }
 
     /** Crisp vector turn arrow for the map's navigation banner. */

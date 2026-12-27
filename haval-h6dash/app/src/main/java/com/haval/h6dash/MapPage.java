@@ -16,7 +16,7 @@ final class MapPage extends Page {
     private final Launcher launcher;
     private final RectF clockSw = new RectF(), autoSw = new RectF(), getBtn = new RectF(), wifiBtn = new RectF(), showSw = new RectF(), phoneGpsSw = new RectF();
     private final RectF gKeyBtn = new RectF(), gClearBtn = new RectF();
-    private volatile int mapDate, limitsDate;
+    private volatile int mapDate, limitsDate, lanesDate;
     private volatile boolean waiting, wifi, reading;
     private volatile String gKey = "";
     private volatile long readAt;
@@ -73,6 +73,7 @@ final class MapPage extends Page {
             try {
                 File d = MapUpdater.dir(car.context());
                 mapDate = car.demo ? 20261225 : MapUpdater.mapDate(new File(d, MapUpdater.MAP));
+                lanesDate = car.demo ? 20261225 : LaneGuide.date(LaneGuide.file(car.context()));
                 limitsDate = car.demo ? 20261225 : SpeedLimits.get(car.context()).date();
                 waiting = new File(d, MapUpdater.NEXT).isFile();
                 wifi = car.demo || PhoneShare.wifiIp() != null;
@@ -98,14 +99,16 @@ final class MapPage extends Page {
     private void updates(Canvas c, Draw d, float x, float y, float w, float h) {
         SharedPreferences p = car.prefs;
         d.card(c, x, y, w, h, "MAP UPDATES", "© OPENSTREETMAP", 0);
-        d.text(c, x + 24, y + 98, "UAE map", 22, Pal.TEXT, Draw.MED, Draw.L);
-        d.text(c, x + w - 24, y + 98, MapUpdater.day(mapDate), 22, mapDate == 0 ? Pal.WARN2 : Pal.TEXT, Draw.MED, Draw.R);
-        d.text(c, x + 24, y + 146, "Speed limits", 22, Pal.TEXT, Draw.MED, Draw.L);
-        d.text(c, x + w - 24, y + 146, MapUpdater.day(limitsDate), 22, limitsDate == 0 ? Pal.WARN2 : Pal.TEXT, Draw.MED, Draw.R);
-        d.text(c, x + 24, y + 210, "Update by themselves", 22, Pal.TEXT, Draw.MED, Draw.L);
-        SettingsPage.toggle(c, d, x + w - 24, y + 202, MapUpdater.auto(p), autoSw);
-        line(c, d, x + 24, y + 256, w - 48, "On any Wi-Fi, your phone's hotspot too, while the car is on.");
-        line(c, d, x + 24, y + 286, w - 48, "Phone data: the map once a month (about 116 MB), speed limits once a week (9 MB).");
+        d.text(c, x + 24, y + 88, "UAE map", 22, Pal.TEXT, Draw.MED, Draw.L);
+        d.text(c, x + w - 24, y + 88, MapUpdater.day(mapDate), 22, mapDate == 0 ? Pal.WARN2 : Pal.TEXT, Draw.MED, Draw.R);
+        d.text(c, x + 24, y + 130, "Speed limits", 22, Pal.TEXT, Draw.MED, Draw.L);
+        d.text(c, x + w - 24, y + 130, MapUpdater.day(limitsDate), 22, limitsDate == 0 ? Pal.WARN2 : Pal.TEXT, Draw.MED, Draw.R);
+        d.text(c, x + 24, y + 172, "Lanes for turns", 22, Pal.TEXT, Draw.MED, Draw.L);
+        d.text(c, x + w - 24, y + 172, MapUpdater.day(lanesDate), 22, lanesDate == 0 ? Pal.WARN2 : Pal.TEXT, Draw.MED, Draw.R);
+        d.text(c, x + 24, y + 222, "Update by themselves", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 214, MapUpdater.auto(p), autoSw);
+        line(c, d, x + 24, y + 264, w - 48, "On any Wi-Fi, your phone's hotspot too, while the car is on.");
+        line(c, d, x + 24, y + 294, w - 48, "Phone data: the map once a month (about 116 MB), limits and lanes weekly (10 MB).");
         String s = MapUpdater.status;
         if (s.isEmpty()) s = waiting ? "New map ready. It shows the next time H6 Dash starts." : wifi ? "Connected to Wi-Fi." : "Wi-Fi isn't connected.";
         d.textFit(c, x + 24, y + 366, s, 22, w - 48, MapUpdater.status.isEmpty() ? Pal.SILVER : Pal.AMB2, Draw.MED, Draw.L);

@@ -40,6 +40,7 @@ public class MapUpdaterTest {
         was = MapUpdater.list; MapUpdater.status = "";
         dir = MapUpdater.dir(ctx()); dir.mkdirs();
         for (File f : dir.listFiles()) f.delete();
+        java.lang.reflect.Field one = SpeedLimits.class.getDeclaredField("one"); one.setAccessible(true); one.set(null, null);   // it remembers the last test's file
         web = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         at = "http://127.0.0.1:" + web.getAddress().getPort();
         web.createContext("/map.json", x -> { byte[] b = json.getBytes("UTF-8"); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
@@ -94,6 +95,22 @@ public class MapUpdaterTest {
         assertEquals("nothing left over", 2, dir.list().length);
         MapUpdater.run(ctx(), true);
         assertEquals("Up to date.", MapUpdater.status); assertEquals(1, mapAsked);
+    }
+
+    @Test public void lanesComeWhenTheListHasThem() throws Exception {
+        MapUpdater.run(ctx(), false);
+        assertFalse("an older list has none", LaneGuide.file(ctx()).exists());
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); DataOutputStream d = new DataOutputStream(o);
+        d.writeBytes("H6LANES1"); d.writeInt(20261226); d.writeInt(0);
+        byte[] lanes = o.toByteArray();
+        web.createContext("/lanes", x -> { x.sendResponseHeaders(200, lanes.length); x.getResponseBody().write(lanes); x.close(); });
+        json = json.substring(0, json.length() - 1) + ",\"lanes\":{\"date\":20261226,\"url\":\"" + at + "/moved/lanes\",\"size\":" + lanes.length + ",\"sha256\":\"" + sha(lanes) + "\"}}";
+        MapUpdater.run(ctx(), false);
+        assertEquals("Updated.", MapUpdater.status);
+        assertEquals(20261226, LaneGuide.date(LaneGuide.file(ctx())));
+        assertEquals("nothing left over", 3, dir.list().length);
+        MapUpdater.run(ctx(), false);
+        assertEquals("Up to date.", MapUpdater.status);
     }
 
     @Test public void theMapMonthlyTheLimitsWeekly() throws Exception {

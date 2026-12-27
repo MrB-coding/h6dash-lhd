@@ -258,12 +258,24 @@ public class HomeOverlayTest {
             MapNav.progress = new MapNav.Progress(ClusterBridge.RIGHT, 350, "Turn right", "Al Khail Road", 9000, 700, false, false);
             screen("fm-route"); apart();
             assertFalse(rect("stopNavB").isEmpty());
+            // the lanes: worked out with the exit's sign, then painted arrows; gone when alerts or the open windows need the place
+            turn(900, new LaneGuide.Lanes(6, 0b110000, null, "43 · Al Barsha · Umm Suqeim Street"));
+            screen("fm-lanes"); apart(); assertFalse(rect("laneR").isEmpty());
+            turn(1500, MapNav.progress.lanes); screen(null); assertTrue("too far off yet", rect("laneR").isEmpty());
+            turn(180, new LaneGuide.Lanes(5, 0b00011, new int[]{LaneGuide.REVERSE | LaneGuide.LEFT, LaneGuide.LEFT, LaneGuide.THROUGH, LaneGuide.THROUGH | LaneGuide.SLIGHT_RIGHT, LaneGuide.RIGHT}, ""));
+            screen("fm-lanes-arrows"); apart(); assertFalse(rect("laneR").isEmpty());
+            tap(rect("openB")); screen(null); assertTrue("the windows' box is there", rect("laneR").isEmpty()); tap(rect("leaveB"));
+            Auto.leaveAt = System.currentTimeMillis() + 60000; screen(null); tap(rect("moreB")); screen("fm-lanes-alerts"); apart();
+            Auto.leaveAt = 0;
+            car.prefs.edit().putBoolean(HomePage.K_FULL, false).commit(); hPx = 458; screen("fm-lanes-small"); apart();
+            car.prefs.edit().putBoolean(HomePage.K_FULL, true).commit(); hPx = 720; screen(null);
         } finally { MapNav.stop(); }
         // a slide between the header's pills moves the map, one on a pill doesn't
         pans = 0; DashView dash = (DashView) get(a, "dash");
         slide(dash, 1250, 40); assertTrue("the map moved", pans > 0);
         pans = 0; RectF m = rect("musicR"); slide(dash, m.centerX(), m.centerY()); assertEquals(0, pans);
     }
+    private static void turn(double m, LaneGuide.Lanes l) { MapNav.progress = new MapNav.Progress(l.use == 3 ? ClusterBridge.LEFT : ClusterBridge.RIGHT, m, l.use == 3 ? "Turn left" : "Exit right", "Al Khail Road", 9000, 700, false, false, l); }
     private void slide(View v, float x, float y) {
         float s = 1820 / 1920f, oy = (720 - 720 * s) / 2; long t = android.os.SystemClock.uptimeMillis();
         float[] dx = {0, 40, 80, 80}; int[] what = {0, 2, 2, 1};
@@ -273,7 +285,7 @@ public class HomeOverlayTest {
         }
     }
     private void apart() throws Exception {
-        String[] all = {"menuB", "roadR", "musicR", "climR", "addB", "searchB", "navBtn", "stopNavB", "upB", "fullB", "openB"};
+        String[] all = {"menuB", "roadR", "musicR", "climR", "addB", "searchB", "navBtn", "stopNavB", "upB", "fullB", "openB", "recB", "laneR"};
         for (int i = 0; i < all.length; i++) {
             RectF r = rect(all[i]); if (r.isEmpty()) continue;
             for (int k = 0; k < i; k++) { RectF q = new RectF(rect(all[k])); q.inset(6, 6); assertFalse(all[i] + " on " + all[k], RectF.intersects(r, q)); }
