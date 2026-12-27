@@ -192,12 +192,55 @@ final class MapNav {
 
     static boolean on() { return dest != null || route != null; }
 
+    /** Kept on the car while following directions (NavKeep), so closing the app doesn't lose them. */
+    private static final long TOUCH_MS = 60000, PARKED_MS = 600000;
+    private static final double PARKED_M = 300;
+    private static volatile Context keepIn;
+    private static boolean restored;      // brought back, and not yet followed with a GPS position
+    private static long restoredAge, touchedAt;
+
+    /** Stopped by the driver, or arrived: nothing to bring back. */
     static synchronized void stop() {
-        seq++;
+        forget();
+        if (keepIn != null) NavKeep.clear(keepIn);
+    }
+
+    /** Only what's in memory, as when Android closes the app. */
+    static synchronized void forget() {
+        seq++; restored = false;
         dest = null; route = null; progress = null;
         status = ""; busy = false;
         offCount = 0; doneAt = 0; lastRerouteAt = 0;
         version++;
+    }
+
+    /** When the app starts: carry on with the directions it was closed on. Does nothing if some are already going. */
+    static void restore(Car car) {
+        if (car == null || car.demo) return;
+        final Context ctx = car.context();
+        final Place p;
+        final int my;
+        synchronized (MapNav.class) {
+            keepIn = ctx;
+            if (on() || Guide.on()) return;
+            p = NavKeep.dest(ctx);
+            if (p == null) return;
+            long now = System.currentTimeMillis(), age = NavKeep.age(ctx, now);
+            if (age > NavKeep.MAX_AGE_MS) { NavKeep.clear(ctx); return; }
+            forget();
+            my = seq;
+            dest = p; busy = true; status = "Bringing back your directions…";
+            restored = true; restoredAge = age;
+        }
+        new Thread(new Runnable() { public void run() {
+            NavRoute r = NavKeep.route(ctx, p);
+            synchronized (MapNav.class) {
+                if (my != seq) return;
+                route = r; busy = false; status = "Waiting for GPS…";
+                version++;
+                L.i("nav: directions brought back" + (r == null ? ", route to be fetched" : ""));
+            }
+        }}, "h6dash-route").start();
     }
 
     /** Start navigating from the car's current (or last known) position to p. */
@@ -206,7 +249,8 @@ final class MapNav {
         Guide.stop();
         final int my;
         synchronized (MapNav.class) {
-            seq++; my = seq;
+            seq++; my = seq; restored = false;
+            if (car != null && !car.demo) { keepIn = car.context(); touchedAt = System.currentTimeMillis(); NavKeep.dest(keepIn, p, touchedAt); }
             dest = p; route = null; progress = null;
             status = "Finding route…"; busy = true;
             offCount = 0; doneAt = 0; lastRerouteAt = System.currentTimeMillis();
@@ -256,6 +300,8 @@ final class MapNav {
                 version++;
                 L.i("nav: " + (reroute ? "rerouted " : "route ") + via + " " + Math.round(r.totalDist) + " m, " + r.steps.size() + " steps");
             }
+            Context k = keepIn;
+            if (k != null) NavKeep.route(k, p, r);
         } catch (Throwable t) {
             synchronized (MapNav.class) {
                 if (my != seq) return;
@@ -277,9 +323,26 @@ final class MapNav {
     static synchronized Route.Cue step(Car c, long now) {
         NavRoute r = route;
         Place d = dest;
-        if (r == null || d == null) return null;
+        if (d == null || (r == null && !restored)) return null;
         boolean fix = !Double.isNaN(c.lat) && !Double.isNaN(c.lon) && now - c.fixAt < FIX_MS;
         if (!fix) return null;
+        if (restored && !busy) {
+            // parked close by and away for a while: we got there, on foot for the last bit
+            if (restoredAge > PARKED_MS && TrackRecorder.metres(c.lat, c.lon, d.lat, d.lon) < PARKED_M) { stop(); return null; }
+            if (r != null) { restored = false; status = ""; }
+            else if (now - lastRerouteAt >= REROUTE_COOLDOWN_MS) {   // closed before the route came: fetch it, until there's internet
+                lastRerouteAt = now; busy = true; status = "Finding route…";
+                final int my = seq;
+                final double fLat = c.lat, fLon = c.lon;
+                final Place target = d;
+                final String gKey = googleKey(c);
+                new Thread(new Runnable() { public void run() {
+                    fetchAsync(my, gKey, fLat, fLon, target, false);
+                }}, "h6dash-route").start();
+            }
+        }
+        if (r == null) return null;
+        if (keepIn != null && Math.abs(now - touchedAt) >= TOUCH_MS) { touchedAt = now; NavKeep.touch(keepIn, now); }
 
         boolean moving = now - c.gpsSpeedAt < 3000 && c.gpsSpeedKmh > 5;
         r.locate(c.lat, c.lon, moving ? c.headingDeg : Double.NaN);
