@@ -286,7 +286,8 @@ public class ObdTest {
         until = System.currentTimeMillis() + 25000;
         while (System.currentTimeMillis() < until && !car.obd.oilText().contains("answered")) pump(200);
         assertEquals("No oil temperature: the engine answered NODATA.", car.obd.oilText());
-        pump(500);
+        until = System.currentTimeMillis() + 5000;     // the page takes the new value about once a second
+        while (System.currentTimeMillis() < until && !Double.isNaN(car.slot[1])) pump(200);
         assertTrue("no reading, not the stuck 101", Double.isNaN(car.slot[1]));
         CarScreen.draw(root, bm);
         try (FileOutputStream fo = new FileOutputStream(new File(OUT, "live-obd-connections-no-oil.png"))) { bm.compress(Bitmap.CompressFormat.PNG, 100, fo); }
