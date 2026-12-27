@@ -2036,7 +2036,7 @@ final class Car {
     void stopSensors() {
         try { if (sm != null) sm.unregisterListener(tiltL); } catch (Throwable ignore) {}
         RoadWatch.get(ctx).stop(this);
-        try { PhoneGps.stop(); } catch (Throwable ignore) {}
+        try { PhoneGps.stop(this); } catch (Throwable ignore) {}
         try { if (lm != null) lm.removeUpdates(locL); } catch (Throwable ignore) {}
         try { if (lm != null && gnssCb != null) lm.unregisterGnssStatusCallback((android.location.GnssStatus.Callback) gnssCb); } catch (Throwable ignore) {}
         try { if (lm != null && nmeaL != null) lm.removeNmeaListener((android.location.OnNmeaMessageListener) nmeaL); } catch (Throwable ignore) {}
