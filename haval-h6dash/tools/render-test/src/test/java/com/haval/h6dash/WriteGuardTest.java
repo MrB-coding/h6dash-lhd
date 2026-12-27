@@ -90,6 +90,8 @@ public class WriteGuardTest {
                         || lines[i].contains("Settings.Secure.putInt(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, on ? 1 : 0)"))) { inFill++; continue; }
                 // Send logs (driver, 2026-12-19): reads the system log for the zip, nothing else
                 if (f.getName().equals("PhoneShare.java") && lines[i].contains("new ProcessBuilder(\"logcat\", \"-d\",")) continue;
+                // The wheel's call button (owner's ask 2026-12-27): reads one tag of the system log, nothing else
+                if (f.getName().equals("PhoneKey.java") && lines[i].trim().equals("p = new ProcessBuilder(\"logcat\", \"-d\", \"-v\", \"epoch\", \"-s\", TAG + \":I\").redirectErrorStream(true).start();")) continue;
                 if (f.getName().equals("ThemeBridge.java") && lines[i].contains("\"setTheme\"") && !OTHER_WRITE.matcher(lines[i]).find()) { inTheme++; continue; }
                 hits.append(f.getName()).append(':').append(i + 1).append(' ').append(lines[i].trim()).append('\n');
             }

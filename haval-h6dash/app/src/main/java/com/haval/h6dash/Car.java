@@ -299,7 +299,7 @@ final class Car {
     private long tick;
     /** The tab on screen (MainActivity sets it). Values only that tab shows are read less often elsewhere. */
     volatile int tab = 0;
-    static final int TAB_DRIVE = 0, TAB_TRAIL = 2, TAB_CLIMATE = 3, TAB_PERF = 6, TAB_CABIN = 7, TAB_HEALTH = 12, TAB_FUEL = 13, TAB_RUN = 14, TAB_ROAD = 15, TAB_AUTO = 9, TAB_SETTINGS = 11, TAB_CONNECTIONS = 16, TAB_MAP = 22, TAB_FEATURES = 23, TAB_VEHICLE = 4, TAB_DATA = 5, TAB_OFFROAD = 8, TAB_TEST = 10, TAB_SOUND = 19, TAB_GUIDE = 20, TAB_EXTRAS = 21, TAB_AUTOCLIM = 17, TAB_HOME = 18;
+    static final int TAB_DRIVE = 0, TAB_TRAIL = 2, TAB_CLIMATE = 3, TAB_PERF = 6, TAB_CABIN = 7, TAB_HEALTH = 12, TAB_FUEL = 13, TAB_RUN = 14, TAB_ROAD = 15, TAB_AUTO = 9, TAB_SETTINGS = 11, TAB_CONNECTIONS = 16, TAB_MAP = 22, TAB_FEATURES = 23, TAB_PHONE = 24, TAB_VEHICLE = 4, TAB_DATA = 5, TAB_OFFROAD = 8, TAB_TEST = 10, TAB_SOUND = 19, TAB_GUIDE = 20, TAB_EXTRAS = 21, TAB_AUTOCLIM = 17, TAB_HOME = 18;
     private volatile long lastData;
 
     Car(Context c) {
@@ -982,6 +982,7 @@ final class Car {
         if (slow && Auto.owns(this)) { try { CarSound.tick(this); } catch (Throwable t) { L.w("car sound: " + t); } }
         if (slow && Auto.owns(this)) { try { WindowAuto.tick(this); } catch (Throwable t) { L.w("window auto: " + t); } }
         if (slow && Auto.owns(this)) { try { MusicAuto.tick(this); } catch (Throwable t) { L.w("music auto: " + t); } }
+        if (slow && Auto.owns(this)) { try { PhoneKey.tick(this); } catch (Throwable t) { L.w("phone key: " + t); } }
         if (slow && Auto.owns(this)) { try { KeepAdb.tick(this); } catch (Throwable t) { L.w("keep adb: " + t); } }
         long nowT = System.currentTimeMillis();
         if (slow && Auto.owns(this)) { try { clusterSong.step(this, nowT); } catch (Throwable t) { L.w("cluster song: " + t); } }

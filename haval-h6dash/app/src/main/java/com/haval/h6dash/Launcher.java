@@ -134,6 +134,7 @@ final class Launcher {
     }
     void openPhone() {
         Calls.letGo = Calls.real();   // asked for: H6 Dash stays behind it
+        PhoneKey.asked();
         if (startPkg("com.gwmv3.bluetooth")) return;
         if (start(new Intent("com.gwmv3.bluetooth.action.DIAL"))) return;
         toast("The phone app isn't available on this unit");
