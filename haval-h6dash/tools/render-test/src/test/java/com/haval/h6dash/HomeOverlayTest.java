@@ -268,6 +268,7 @@ public class HomeOverlayTest {
             Auto.leaveAt = System.currentTimeMillis() + 60000; screen(null); tap(rect("moreB")); screen("fm-lanes-alerts"); apart();
             Auto.leaveAt = 0;
             car.prefs.edit().putBoolean(HomePage.K_FULL, false).commit(); hPx = 458; screen("fm-lanes-small"); apart();
+            assertFalse("the lanes hide the car", RectF.intersects(rect("laneR"), rect("carAt")));
             car.prefs.edit().putBoolean(HomePage.K_FULL, true).commit(); hPx = 720; screen(null);
         } finally { MapNav.stop(); }
         // a slide between the header's pills moves the map, one on a pill doesn't

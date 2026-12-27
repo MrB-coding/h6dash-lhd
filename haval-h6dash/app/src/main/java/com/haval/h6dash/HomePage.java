@@ -404,6 +404,7 @@ final class HomePage extends Page {
 
         // the car: at the camera's focus while following, else wherever it is on the map
         float cx, cy;
+        carAt.setEmpty();
         if (follow) { cx = mx + mw / 2; cy = my + (pad + (hPx - pad) / 2) / s; }
         else {
             float[] v = mh.toView(lat, lon);
@@ -413,6 +414,7 @@ final class HomePage extends Page {
             c.save();
             c.clipRect(hole);
             carArrow(c, d, cx, cy, (float) (lastHead - mh.bearing()), fix);
+            carAt.set(cx - 30, cy - 30, cx + 30, cy + 30);
             c.restore();
             long now = System.currentTimeMillis();
             if (now - roadAt > 2000) { roadAt = now; road = mh.roadAt((cx - mx) * s, (cy - my) * s); }
@@ -672,7 +674,7 @@ final class HomePage extends Page {
     }
 
     /** Where the lanes were drawn, empty while there's nothing to say. */
-    private final RectF laneR = new RectF();
+    private final RectF laneR = new RectF(), carAt = new RectF();
     static final float LANES_H = 60;
 
     /** Under the turn, once it's near: the lanes that lead there lit, the others dim. Alerts and the open windows go first. */
@@ -683,7 +685,7 @@ final class HomePage extends Page {
         if (!l.useful() || !LaneGuide.near(pr.turnM, car.speedOrGps())) return;
         String say = l.text();
         float cell = l.arrows == null ? 26 : 44, lw = l.count * cell, tw = d.width(say, 22, Draw.MED), w = 16 + lw + 14 + tw + 20;
-        if (w > maxW) { tw = 0; w = 16 + lw + 16; }   // only the lanes
+        if (w > maxW || carAt.intersects(x, y, x + w, y + LANES_H)) { tw = 0; w = 16 + lw + 16; }   // only the lanes
         if (w > maxW || boxAt > 0 || y + LANES_H > noteTop - 8 && x < noteRight && x + w > noteX) return;
         laneR.set(x, y, x + w, y + LANES_H);
         d.rect(c, x, y, w, LANES_H, 14, Pal.CARD);
