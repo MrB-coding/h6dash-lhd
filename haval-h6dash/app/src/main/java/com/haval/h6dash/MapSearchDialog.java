@@ -7,6 +7,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -21,21 +22,9 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Location search popup with H6 Dash's own on-screen QWERTY keyboard (so the car's stock keyboard
- * never opens). Shows recent destinations when empty, and Photon/Nominatim results when searched.
+ * Location search popup with H6 Dash's own keyboard (Keys), so the car's never opens. Shows recent destinations when empty, and Photon/Nominatim results when searched.
  */
 final class MapSearchDialog {
-    private static final String[][] ALPHA = {
-            {"Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"},
-            {"A", "S", "D", "F", "G", "H", "J", "K", "L"},
-            {"123", "Z", "X", "C", "V", "B", "N", "M", "⌫"}
-    };
-    private static final String[][] NUMS = {
-            {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
-            {"-", "/", ",", ".", "'", "&", "(", ")", "#"},
-            {"ABC", "+", "@", ":", ";", "!", "?", "⌫"}
-    };
-
     private MapSearchDialog() {}
 
     static Dialog show(final Context ctx, final Car car, final Runnable onPicked) {
@@ -72,15 +61,15 @@ final class MapSearchDialog {
         top.addView(input, new LinearLayout.LayoutParams(0, ui.px(56), 1f));
         top.addView(ui.gap(10, 1));
 
-        TextView clearBtn = keyBtn(ui, "✕", 22, false);
+        TextView clearBtn = Keys.key(ui, "✕", 22, false);
         top.addView(clearBtn, new LinearLayout.LayoutParams(ui.px(56), ui.px(56)));
         top.addView(ui.gap(10, 1));
 
-        TextView goBtn = keyBtn(ui, "Search", 21, true);
+        TextView goBtn = Keys.key(ui, "Search", 21, true);
         top.addView(goBtn, new LinearLayout.LayoutParams(ui.px(136), ui.px(56)));
         top.addView(ui.gap(10, 1));
 
-        TextView closeBtn = keyBtn(ui, "Close", 21, false);
+        TextView closeBtn = Keys.key(ui, "Close", 21, false);
         closeBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); } });
         top.addView(closeBtn, new LinearLayout.LayoutParams(ui.px(110), ui.px(56)));
         card.addView(top, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
@@ -93,12 +82,7 @@ final class MapSearchDialog {
         card.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, ui.px(196)));
         card.addView(ui.gap(1, 12));
 
-        // ---- Keyboard container
-        final LinearLayout kbHost = ui.col();
-        card.addView(kbHost, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-
         final int[] searchSeq = {0};
-        final boolean[] numMode = {false};
 
         final Runnable showRecents = new Runnable() { public void run() {
             list.removeAllViews();
@@ -151,56 +135,15 @@ final class MapSearchDialog {
 
         clearBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             input.setText("");
-            searchSeq[0]++;
-            showRecents.run();
         }});
         goBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { doSearch.run(); } });
 
-        final Runnable[] rebuildKb = new Runnable[1];
-        rebuildKb[0] = new Runnable() { public void run() {
-            kbHost.removeAllViews();
-            String[][] rows = numMode[0] ? NUMS : ALPHA;
-            for (int r = 0; r < rows.length; r++) {
-                LinearLayout line = ui.row();
-                line.setGravity(Gravity.CENTER_HORIZONTAL);
-                if (r == 1) line.setPadding(ui.px(28), 0, ui.px(28), 0);
-                for (int k = 0; k < rows[r].length; k++) {
-                    final String key = rows[r][k];
-                    boolean special = key.equals("123") || key.equals("ABC") || key.equals("⌫");
-                    TextView b = keyBtn(ui, key, special ? 20 : 24, false);
-                    b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-                        if (key.equals("123") || key.equals("ABC")) {
-                            numMode[0] = !numMode[0];
-                            rebuildKb[0].run();
-                            return;
-                        }
-                        typeKey(input, key);
-                        if (input.getText().length() == 0) showRecents.run();
-                    }});
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.px(52), special ? 1.45f : 1f);
-                    if (k > 0) lp.leftMargin = ui.px(7);
-                    line.addView(b, lp);
-                }
-                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-                if (r > 0) rlp.topMargin = ui.px(7);
-                kbHost.addView(line, rlp);
-            }
-            // Bottom row: Space + Search
-            LinearLayout bot = ui.row();
-            bot.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView space = keyBtn(ui, "Space", 20, false);
-            space.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { typeKey(input, " "); } });
-            bot.addView(space, new LinearLayout.LayoutParams(0, ui.px(52), 4.5f));
-            bot.addView(ui.gap(8, 1));
-            TextView enter = keyBtn(ui, "Search", 21, true);
-            enter.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { doSearch.run(); } });
-            bot.addView(enter, new LinearLayout.LayoutParams(0, ui.px(52), 1.8f));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-            blp.topMargin = ui.px(7);
-            kbHost.addView(bot, blp);
-        }};
-
-        rebuildKb[0].run();
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable e) { if (e.length() == 0) { searchSeq[0]++; showRecents.run(); } }
+        });
+        card.addView(Keys.letters(ui, true, "Search", doSearch, input), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         showRecents.run();
 
         d.setContentView(card);
@@ -211,6 +154,7 @@ final class MapSearchDialog {
             w.setLayout(dw, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.6f);
+            Keys.noCarKeyboard(w);
         }
         input.requestFocus();
         d.show();
@@ -250,30 +194,5 @@ final class MapSearchDialog {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
         lp.bottomMargin = ui.px(7);
         list.addView(row, lp);
-    }
-
-    private static TextView keyBtn(Ui ui, String label, float sp, boolean primary) {
-        TextView b = ui.text(label, sp, Pal.TEXT, Draw.COND);
-        b.setGravity(Gravity.CENTER);
-        b.setBackground(primary ? ui.box(Pal.AMB_FILL, Pal.AMB, 12, 1.5f) : ui.box(Pal.CARD2, Pal.EDGE, 12, 1));
-        b.setClickable(true);
-        return b;
-    }
-
-    private static void typeKey(EditText e, String key) {
-        Editable t = e.getText();
-        int a = Math.max(0, Math.min(e.getSelectionStart(), e.getSelectionEnd()));
-        int z = Math.max(0, Math.max(e.getSelectionStart(), e.getSelectionEnd()));
-        if (key.equals("⌫")) {
-            if (z > a) t.delete(a, z);
-            else if (a > 0) t.delete(a - 1, a);
-        } else {
-            String ch = key;
-            // Lowercase after the first letter of a word for nicer readability
-            if (ch.length() == 1 && Character.isLetter(ch.charAt(0)) && a > 0 && t.charAt(a - 1) != ' ') {
-                ch = ch.toLowerCase(java.util.Locale.US);
-            }
-            t.replace(a, z, ch);
-        }
     }
 }

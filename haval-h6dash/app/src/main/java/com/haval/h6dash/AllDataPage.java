@@ -185,6 +185,7 @@ final class AllDataPage extends Page {
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable e) { filter = e.toString().trim().toLowerCase(Locale.US); applyFilter(); }
         });
+        Keys.onPage(ctx, search);
         r2.addView(search, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
         r2.addView(ui.gap(12, 1));
         tMark = toggle(r2, "Mark values");
