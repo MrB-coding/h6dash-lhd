@@ -526,6 +526,41 @@ final class Controls {
         }});
     }
 
+    // The music's level while the camera is open (owner's ask 2026-12-28), 20 in this car. Only ever sent on a tap.
+    static final int DUCK_WAS = 20, DUCK_STEP = 10, DUCK_MAX = 100;
+    static final String DUCK_NAME = "Music with camera";
+    /** What the car last said, null unknown. */
+    volatile Integer duck;
+    private volatile long duckAt;
+    private final java.util.concurrent.atomic.AtomicBoolean duckBusy = new java.util.concurrent.atomic.AtomicBoolean(), duckSending = new java.util.concurrent.atomic.AtomicBoolean();
+    void readDuck() {
+        if (car.demo || android.os.SystemClock.elapsedRealtime() - duckAt < 3000 && duckAt != 0 || !duckBusy.compareAndSet(false, true)) return;
+        ex.execute(new Runnable() { public void run() {
+            try { duck = car.aptiv.cameraDuck(); } finally { duckAt = android.os.SystemClock.elapsedRealtime(); duckBusy.set(false); }
+        }});
+    }
+    void cameraDuck(final int v) {
+        if (v < 0 || v > DUCK_MAX || v % DUCK_STEP != 0) { refuse(DUCK_NAME); return; }
+        if (!enabled()) { report(DUCK_NAME + ": Controls are off", -1); return; }
+        if (car.demo) { report(DUCK_NAME + ": demo mode, nothing sent", -1); return; }
+        if (!parked()) { report(DUCK_NAME + ": only while parked", -1); return; }
+        if (!duckSending.compareAndSet(false, true)) return;   // one at a time; a read going on doesn't lose the tap
+        report(DUCK_NAME + ": sending " + v, 0);
+        ex.execute(new Runnable() { public void run() {
+            try {
+                String e = car.aptiv.sendCameraDuck(v);
+                if (e != null) { report(DUCK_NAME + ": not sent (" + e + ")", -1); return; }
+                for (int i = 0; i < 10; i++) {
+                    duck = car.aptiv.cameraDuck();
+                    if (duck != null && duck == v) break;
+                    sleep(150);
+                }
+                if (duck != null && duck == v) report(DUCK_NAME + ": the car now says " + v, 1);
+                else report(DUCK_NAME + ": sent " + v + ", the car still says " + (duck == null ? "nothing" : duck), 0);
+            } finally { duckAt = android.os.SystemClock.elapsedRealtime(); duckSending.set(false); }
+        }});
+    }
+
     /** For KeepAdb only, which checks P, standing still and an empty port first: TCP/IP for a moment, or back to Host. Null when sent. */
     String usbForAdb(int mode) {
         if (car.demo || mode != KeepAdb.HOST && mode != KeepAdb.TCPIP) return "not allowed";

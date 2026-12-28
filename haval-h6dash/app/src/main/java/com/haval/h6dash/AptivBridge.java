@@ -170,6 +170,28 @@ final class AptivBridge {
         try { mSetVol.invoke(audio, vgMedia, v); return null; } catch (Throwable t) { return CarBridge.why(t); }
     }
 
+    // ---- how much the music is turned down while the camera is open (owner's ask 2026-12-28). The car's settings app
+    // makes these two calls; the car keeps the value and uses it from the next start too.
+    private Object duckFrom() throws Exception {
+        if (!audioReady()) return null;
+        try { audio.getClass().getMethod("getMediaDuckingGainforRVC"); return audio; }
+        catch (NoSuchMethodException e) { return adapt(Class.forName("aptiv.car.audio.AptivCarAudioManager")); }   // where the car's library has it
+    }
+    /** The level now, or null. */
+    Integer cameraDuck() {
+        try { Object o = duckFrom(); return o == null ? null : (Integer) o.getClass().getMethod("getMediaDuckingGainforRVC").invoke(o); }
+        catch (Throwable t) { L.w("camera music level: " + CarBridge.why(t)); return null; }
+    }
+    /** Null when sent, else why not. Only through Controls.cameraDuck. */
+    String sendCameraDuck(int v) {
+        try {
+            Object o = duckFrom();
+            if (o == null) return "the car's sound service isn't available";
+            o.getClass().getMethod("setMediaDuckingGainForRVC", int.class).invoke(o, v);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
     // ---- the amplifier's sound (2026-12-23, CarSound): the same class's tuning commands and the
     // car's own sound settings. The library's "get" for a tuning command only repeats what this app sent, so those
     // aren't read; the car's settings come from the car service.

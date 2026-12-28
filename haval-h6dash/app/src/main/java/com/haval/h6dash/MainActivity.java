@@ -120,6 +120,7 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new MapPage(this, car, launcher));   // 22: map and speed limit updates over Wi-Fi (LHD build)
         pages.add(new FeaturesPage(car, open));        // 23: the rarely used ones, off until switched on
         pages.add(new PhonePage(car, new PhoneBook(this), launcher));   // 24: keypad, contacts, recent calls (LHD build)
+        pages.add(new CameraPage(car));                // 25: camera opening by itself, music while it's open (LHD build)
         SoundFx.apply(car.prefs);
 
         root = new FrameLayout(this);
@@ -210,6 +211,7 @@ public class MainActivity extends Activity implements DashView.Host {
     private final Runnable clockTick = new Runnable() { public void run() {
         checkTheme();
         checkNewRefuel();
+        CameraAuto.tick(car);
         dash.invalidate();
         ui.postDelayed(this, 10000);
     }};

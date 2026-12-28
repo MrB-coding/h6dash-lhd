@@ -15,7 +15,7 @@ final class ExtrasPage extends Page {
     private final RectF[] usb = SettingsPage.rects(Controls.USB_MODES.length), srcR = SettingsPage.rects(ClusterSong.SRC.length), screenR = SettingsPage.rects(2);
     private final RectF wifiBtn = new RectF(), pwBtn = new RectF(), pwNew = new RectF(), adbSw = new RectF(), keepSw = new RectF(), minM = new RectF(), minP = new RectF(), songSw = new RectF(), songTest = new RectF(),
             winSw = new RectF(), winM = new RectF(), winP = new RectF(), screenStop = new RectF(),
-            hudM = new RectF(), hudP = new RectF(), hudShow = new RectF(), hudStop = new RectF(), retSw = new RectF(), gpsShareSw = new RectF();
+            hudM = new RectF(), hudP = new RectF(), hudShow = new RectF(), hudStop = new RectF(), gpsShareSw = new RectF();
     private volatile String address = "";
     private volatile Integer usbNow;
     private volatile long readAt;
@@ -46,7 +46,6 @@ final class ExtrasPage extends Page {
         if (hudM.contains(x, y) || hudP.contains(x, y)) { HudIconTest.step(car, hudP.contains(x, y) ? 1 : -1); return true; }
         if (hudShow.contains(x, y)) { HudIconTest.show(car, HudIconTest.icon); return true; }
         if (hudStop.contains(x, y)) { HudIconTest.stop("Stopped."); return true; }
-        if (retSw.contains(x, y)) { p.edit().putBoolean(DashReturn.K_ON, !DashReturn.on(p)).apply(); return true; }
         if (gpsShareSw.contains(x, y)) {
             boolean next = !MockGps.on(p);
             p.edit().putBoolean(MockGps.K_ON, next).apply();
@@ -157,16 +156,14 @@ final class ExtrasPage extends Page {
 
     private void hudAndWaze(Canvas c, Draw d, float x, float y, float w, float h) {
         android.content.SharedPreferences p = car.prefs;
-        d.card(c, x, y, w, h, "HUD ICONS, WAZE & BACK BUTTON", null, 0);
+        d.card(c, x, y, w, h, "HUD ICONS AND WAZE", null, 0);
         d.text(c, x + 24, y + 86, "HUD icon (parked)", 22, Pal.TEXT, Draw.MED, Draw.L);
         SettingsPage.stepper(c, d, x + 530, y + 78, "Icon " + HudIconTest.icon, hudM, hudP);
         TrailPage.flatButton(c, d, x + 556, y + 50, 160, 56, "Show", HudIconTest.showing(), hudShow);
         TrailPage.flatButton(c, d, x + 732, y + 50, 164, 56, "Stop", false, hudStop);
         String hs = HudIconTest.status;
         line(c, d, x + 24, y + 130, w - 48, hs.isEmpty() ? "Step through 0–60 in Park to find roundabout exit icons on your HUD." : hs, !hs.isEmpty());
-        d.text(c, x + 24, y + 178, "Floating \"H6 Dash\" button over Waze / Wireless AA", 22, Pal.TEXT, Draw.MED, Draw.L);
-        SettingsPage.toggle(c, d, x + w - 24, y + 170, DashReturn.on(p), retSw);
-        d.text(c, x + 24, y + 230, "Share phone GPS with Waze and other apps", 22, Pal.TEXT, Draw.MED, Draw.L);
-        SettingsPage.toggle(c, d, x + w - 24, y + 222, MockGps.on(p), gpsShareSw);
+        d.text(c, x + 24, y + 200, "Share phone GPS with Waze and other apps", 22, Pal.TEXT, Draw.MED, Draw.L);
+        SettingsPage.toggle(c, d, x + w - 24, y + 192, MockGps.on(p), gpsShareSw);
     }
 }

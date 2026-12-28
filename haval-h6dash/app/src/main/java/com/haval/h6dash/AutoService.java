@@ -108,7 +108,8 @@ public class AutoService extends Service {
         if (car == null) return;
         if (!car.demo) openStep();
         if (dashReturn == null) dashReturn = new DashReturn(AutoService.this);
-        dashReturn.sync(DashReturn.on(car.prefs), screenUp, "R".equals(car.gearLabel()));
+        CameraAuto.tick(car);
+        dashReturn.sync(DashReturn.on(car.prefs), screenUp, "R".equals(car.gearLabel()) || CameraAuto.cameraUp());
         if (screenUp || (System.currentTimeMillis() > until && !Auto.running(car))) { stopCar(); return; }
         if (Auto.running(car)) until = Math.max(until, System.currentTimeMillis() + 60000);   // engine off: one more minute
         h.postDelayed(this, CHECK_MS);

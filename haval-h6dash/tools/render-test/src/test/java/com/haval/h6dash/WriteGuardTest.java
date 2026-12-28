@@ -26,6 +26,7 @@ public class WriteGuardTest {
         // the amplifier's sound, driver's ask 2026-12-23 (only through Controls, checked by CarSound's allow-list)
         "setTuningCommand", "setSpeakerDelay", "setAudioBalance", "setAudioFade", "setSpeedCompensationLevel",
         "setAudioBestPosition", "setAudioEQ", "enableDTSForInternalAMP",
+        "setMediaDuckingGainForRVC",   // the music while the camera is open, owner's ask 2026-12-28 through the other chat (only Controls.cameraDuck, parked, on a tap)
         "setFactoryUSBMode"));   // the USB port's mode, owner's ask 2026-12-26 (only through Controls.usbMode and usbForAdb, parked)
 
     static File src() {
@@ -45,6 +46,9 @@ public class WriteGuardTest {
         "setCurrentSource", "setSourceAction", "setSourceType", "setDeviceStatus", "setPlayStatus", "setSongName", "setArtistName",
         "setAlbumName", "setAlbumFileID", "setPlayTime", "setTotalTime",
         "setSequenceNO", "setThemeID", "setLayoutType", "setThemePackageName", "setThemeVersion"));   // which of GWM's cluster designs to show (driver's yes 2026-12-23)
+    /** When the camera opens by itself: three switches, never reverse, in CameraAuto only (owner's ask 2026-12-28 through the other chat). */
+    static final java.util.Set<String> CAMERA_AUTO = new java.util.HashSet<String>(java.util.Arrays.asList(
+        "setTurnLightAutoStartForSetting", "setSDWAutoStartForSetting", "setFrontRadarAutoStartForSetting"));
     static final Pattern SET_NAME = Pattern.compile("\"(set[A-Z]\\w*)\"");
     static final Pattern OTHER_WRITE = Pattern.compile(
         "setProperty|setVehicleFunction|setHvacFunction|setFunctionValue|Settings\\.(System|Global|Secure)\\.put|Runtime\\.getRuntime|ProcessBuilder|SystemProperties");
@@ -62,7 +66,7 @@ public class WriteGuardTest {
         File[] files = src().listFiles();
         assertTrue("source not found at " + src().getAbsolutePath(), files != null && files.length > 5);
         StringBuilder hits = new StringBuilder();
-        int inBridge = 0, inCamera = 0, inTheme = 0, inExpert = 0, inPopup = 0, inProjection = 0, inVolPopup = 0, inCluster = 0, inPack = 0, inFill = 0;
+        int inBridge = 0, inCamera = 0, inTheme = 0, inExpert = 0, inPopup = 0, inProjection = 0, inVolPopup = 0, inCluster = 0, inPack = 0, inFill = 0, inCamAuto = 0;
         for (File f : files) {
             if (!f.getName().endsWith(".java")) continue;
             String[] lines = new String(Files.readAllBytes(f.toPath()), "UTF-8").split("\n");
@@ -72,6 +76,7 @@ public class WriteGuardTest {
                 boolean vendorSetter = SETTERS.contains(m.group().replace("\"", "")) || m.group().startsWith("setHvacFunction") || m.group().startsWith("setVehicleFunction");
                 if (f.getName().equals("AptivBridge.java") && vendorSetter) { inBridge++; continue; }
                 if (f.getName().equals("TrailCamera.java") && cameraOnly(lines[i])) { inCamera++; continue; }
+                if (f.getName().equals("CameraAuto.java") && only(CAMERA_AUTO, lines[i])) { inCamAuto++; continue; }
                 if (f.getName().equals("ClusterBridge.java") && only(CLUSTER, lines[i])) { inCluster++; continue; }
                 // Expert Mode: which of the car's presets is in use, as the car's own screen records it (2026-12-17)
                 if (f.getName().equals("Controls.java") && lines[i].contains("Settings.System.putInt(") && lines[i].contains("Car.EXPERT_SELECT")) { inExpert++; continue; }
@@ -100,6 +105,7 @@ public class WriteGuardTest {
         assertTrue("the bridge's setters weren't found, so the scan is broken", inBridge >= 3);
         assertTrue("the camera commands weren't found, so the scan is broken", inCamera >= 3);
         assertTrue("the cluster messages weren't found, so the scan is broken", inCluster >= 5);
+        assertTrue("three camera switches, one line each", inCamAuto == 3);
         assertTrue("the theme switch wasn't found, so the scan is broken", inTheme == 1);
         assertTrue("the password filler switches itself on and off, two lines", inFill == 2);
         assertTrue("one theme pack write, in Controls", inPack == 1);
@@ -123,7 +129,7 @@ public class WriteGuardTest {
         "createThemeManager", "isConnected", "getLocalThemeList", "getCurrentTheme",
         "getSpeakerDelay", "getAudioBalance", "getAudioFade", "getSpeedCompensationLevel", "getAudioBestPosition",
         "isDTSForInternalAMPEnabled", "getAudioEQIndex",               // the car's sound settings
-        "getFactoryUSBMode", "getGroupVolume", "getGroupMaxVolume",                         // media volume reads
+        "getMediaDuckingGainforRVC", "getFactoryUSBMode", "getGroupVolume", "getGroupMaxVolume",                         // media volume reads
         "getIPodManager", "getId3Info", "getTitle", "getArtist", "getAlbum", "getPlaybackStatus",
         "getPlaybackDuration", "getPlaybackElapsedTime", "getArtwork"));   // CarPlay now playing   // theme service reads   // Bluetooth: the dongle's channel-1 socket
     static final Pattern LOOKUP = Pattern.compile("get(?:Declared)?Method\\(\\s*\"(\\w+)\"");

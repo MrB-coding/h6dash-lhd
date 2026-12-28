@@ -28,6 +28,9 @@ public class AptivCarAudio {
     }
     public void setSpeakerDelay(SpeakerPosition p, float ms) { DELAY[p.ordinal()] = ms; SENT.add("delay " + p.ordinal() + "=" + ms); }
     public float getSpeakerDelay(SpeakerPosition p) { return DELAY[p.ordinal()]; }
+    public static volatile int duck = 20; public static volatile boolean duckStuck;
+    public int getMediaDuckingGainforRVC() { return duck; }
+    public void setMediaDuckingGainForRVC(int v) { SENT.add("duck " + v); if (!duckStuck) duck = v; }
     public int getAudioBalance() { return balance; }
     public int getAudioFade() { return fade; }
     public void setAudioBalance(int v) { balance = v; SENT.add("balance " + v); }
