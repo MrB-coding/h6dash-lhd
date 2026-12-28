@@ -41,6 +41,7 @@ final class ClusterSong {
 
     /** From the car loop, about once a second, on the car that owns the automations. */
     void step(Car c, long now) {
+        if (ScreenTest.showing()) { src = -1; key = ""; return; }
         if (!on(c.prefs) || c.demo) { let(c); stopOwn(); return; }
         NowPlaying m = c.music;
         if (m == null) {

@@ -497,6 +497,8 @@ final class Controls {
     /** Parked HUD icon test (HudIconTest, 2026-12-27): sends one CarPlay arrow icon number (0..60) to cluster and HUD. */
     void hudIconTest(final int icon, final boolean startNav) {
         if (!enabled() || car.demo || !parked()) return;
+        ++testNo;
+        hudTestOn = false;
         ex.execute(new Runnable() { public void run() {
             if (startNav) note("directions on", car.cluster.sendNavigating(true));
             note("arrow", car.cluster.sendArrow(icon, "Icon " + icon, 200));
@@ -575,6 +577,8 @@ final class Controls {
 
     static final long TEST_MS = 10000, TEST_AGAIN_MS = 2000;
     private volatile int testNo;
+    private volatile boolean hudTestOn;
+    boolean hudTesting() { return hudTestOn; }
     /**
      * One of CLUSTER_TESTS, with the words real use sends (the HUD has room for about seven letters). Sent again
      * every 2 s, as in real use. Clears itself.
@@ -586,7 +590,9 @@ final class Controls {
         if (car.demo) { report("HUD test: demo mode", -1); return; }
         final int clear = CLUSTER_TESTS.length - 1;
         if (i != clear && !parked()) { report("HUD test: only while parked", -1); return; }
+        if (HudIconTest.showing()) HudIconTest.stop("");
         final int my = ++testNo;
+        hudTestOn = i != clear;
         ex.execute(new Runnable() { public void run() {
             String e = null;
             if (i == clear) e = clearTest();
@@ -601,7 +607,10 @@ final class Controls {
             if (testNo == my) ex.execute(new Runnable() { public void run() { if (testNo == my) testArrow(i); } });
         }}, t);
         quietH.postDelayed(new Runnable() { public void run() {
-            if (testNo == my) ex.execute(new Runnable() { public void run() { if (testNo == my) clearTest(); } });
+            if (testNo == my) {
+                hudTestOn = false;
+                ex.execute(new Runnable() { public void run() { if (testNo == my) clearTest(); } });
+            }
         }}, TEST_MS);
     }
     static final String[] CLUSTER_TESTS = {"left", "right", "straight on", "U-turn", "arrived", "pothole", "clear"};

@@ -28,6 +28,11 @@ final class ClusterGuide {
     }
 
     private void arrows(Car c, long now) {
+        if (HudIconTest.showing() || c.controls.hudTesting()) {
+            navigating = false;
+            arrowWas = -1;
+            return;
+        }
         Route.Cue q = null, near = null;
         boolean running = Auto.running(c), fix = !Double.isNaN(c.lat) && now - c.fixAt < FIX_MS;
         RoadWatch rw = RoadWatch.get(c.context());
