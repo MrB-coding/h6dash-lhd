@@ -109,6 +109,66 @@ public class ClusterTest {
         } finally { aptiv.thememanager.AptivThemeManager.current = 0; Controls.answerMs = 8000; Controls.holdMs = 15000; AptivMultiDisplayManager.answer = 0; }
     }
 
+    /** Back to the car's own theme from one of GWM's others: confirmed only when the cluster has it (2026-12-26). */
+    @Test public void backToTheCarsOwnTheme() throws Exception {
+        aptiv.thememanager.AptivThemeManager.current = 2; aptiv.thememanager.AptivThemeManager.takes = true;
+        Controls.answerMs = 1000; Controls.holdMs = 1000;
+        try {
+            Car c = start();
+            waitFor(() -> c.themes.current() == 2);
+            String own = "54 theme 2,2,com.gwmv3.theme0201", dials = "54 theme 4,4,com.gwmv3.theme0401", ownPack = "com.gwmv3.theme0201", dialsPack = "com.gwmv3.theme0401";
+            java.util.List<String> sent = AptivMultiDisplayManager.SENT;
+            android.content.ContentResolver cr = RuntimeEnvironment.getApplication().getContentResolver();
+            android.provider.Settings.System.putString(cr, Controls.THEME_PACK, ownPack);
+            for (String n : new String[]{ownPack, dialsPack}) {
+                android.content.pm.PackageInfo pi = new android.content.pm.PackageInfo(); pi.packageName = n;
+                ((org.robolectric.shadows.ShadowPackageManager) org.robolectric.shadow.api.Shadow.extract(RuntimeEnvironment.getApplication().getPackageManager())).installPackage(pi);
+            }
+            ThemeBridge.Theme planet = c.themes.themes().get(0), orange = c.themes.themes().get(1);
+            // the service sees nothing to do (its number is 2 already), or refuses: the cluster is asked directly
+            for (boolean takes : new boolean[]{true, false}) {
+                aptiv.thememanager.AptivThemeManager.takes = takes;
+                dials(c);
+                sent.clear(); c.controls.theme(orange);
+                waitFor(() -> c.controls.last.equals("Theme Orange: car confirmed"));
+                assertEquals("[" + own + "]", sent.toString());
+                assertEquals(2, c.clusterThemeShown()); assertEquals(0, Controls.clusterTheme(c.prefs));
+                assertEquals(ownPack, android.provider.Settings.System.getString(cr, Controls.THEME_PACK));
+            }
+            // refused outright: the choice is kept
+            dials(c);
+            c.controls.theme(planet);
+            waitFor(() -> c.controls.last.contains("not sent"));
+            assertEquals(4, Controls.clusterTheme(c.prefs));
+            // moving: the cluster isn't asked, nothing is called confirmed, and the choice is kept
+            aptiv.thememanager.AptivThemeManager.takes = true;
+            CarPropertyManager.put(Car.P_SPEED, 0, 1000f); waitFor(() -> !c.controls.parked());
+            sent.clear(); c.controls.theme(orange);
+            waitFor(() -> c.controls.last.contains("still shows Dials"));
+            assertEquals("[]", sent.toString()); assertEquals(4, Controls.clusterTheme(c.prefs));
+            CarPropertyManager.put(Car.P_SPEED, 0, 0f); waitFor(() -> c.controls.parked());
+            // a slow cluster and a second tap before it answers: the last tap wins
+            AptivMultiDisplayManager.slowMs = 600;
+            sent.clear(); c.controls.clusterTheme(4); pump(200); c.controls.theme(orange);
+            waitFor(() -> c.controls.last.equals("Theme Orange: car confirmed")); pump(2500);
+            assertEquals("[" + dials + ", " + own + "]", sent.toString());
+            assertEquals(2, c.clusterThemeShown()); assertEquals(0, Controls.clusterTheme(c.prefs));
+            assertEquals(ownPack, android.provider.Settings.System.getString(cr, Controls.THEME_PACK));
+            // between the car's own two the service does it all
+            sent.clear(); c.controls.theme(planet);
+            waitFor(() -> c.controls.last.equals("Theme Planet: car confirmed"));
+            assertEquals("[]", sent.toString()); assertEquals(1, c.clusterThemeShown());
+        } finally {
+            aptiv.thememanager.AptivThemeManager.current = 0; aptiv.thememanager.AptivThemeManager.takes = false;
+            Controls.answerMs = 8000; Controls.holdMs = 15000; AptivMultiDisplayManager.slowMs = 0;
+        }
+    }
+    private static void dials(Car c) throws Exception {
+        c.controls.clusterTheme(4);
+        waitFor(() -> c.controls.last.contains("on the cluster and the centre screen"));
+        assertEquals(4, c.clusterThemeShown());
+    }
+
     private static void pump(long ms) throws Exception {
         long end = System.currentTimeMillis() + ms;
         while (System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(20); }   // delayed tasks need the clock moved on
