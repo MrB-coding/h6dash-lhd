@@ -93,7 +93,7 @@ final class LaneGuide {
         int done = 0;
         double prev = -1e9;
         for (MapNav.Step st : r.steps) {
-            if (st.arrow != ClusterBridge.ARRIVE) {
+            if (basicWay(st.arrow) != ClusterBridge.ARRIVE) {
                 Lanes best = null;
                 double gap = Double.MAX_VALUE, unsure = Double.MAX_VALUE;
                 for (Spot sp : spots) {
@@ -141,6 +141,16 @@ final class LaneGuide {
 
     private static final Lanes UNSURE = new Lanes(0, 0, null, "");
 
+    private static int basicWay(int arrow) {
+        if (arrow == ClusterBridge.LEFT || arrow == ClusterBridge.SLIGHT_LEFT || arrow == ClusterBridge.SHARP_LEFT
+                || arrow == ClusterBridge.KEEP_LEFT || arrow == ClusterBridge.OFF_RAMP_LEFT) return ClusterBridge.LEFT;
+        if (arrow == ClusterBridge.RIGHT || arrow == ClusterBridge.SLIGHT_RIGHT || arrow == ClusterBridge.SHARP_RIGHT
+                || arrow == ClusterBridge.KEEP_RIGHT || arrow == ClusterBridge.OFF_RAMP_RIGHT) return ClusterBridge.RIGHT;
+        if (arrow == ClusterBridge.U_TURN || arrow == ClusterBridge.U_TURN_ROUNDABOUT) return ClusterBridge.U_TURN;
+        if (arrow == ClusterBridge.ARRIVE || arrow == ClusterBridge.ARRIVE_LEFT || arrow == ClusterBridge.ARRIVE_RIGHT) return ClusterBridge.ARRIVE;
+        return ClusterBridge.STRAIGHT;
+    }
+
     /** The lanes for this turn at this place: null when it isn't this turn, UNSURE when both roads fit. */
     private static Lanes read(ByteBuffer b, Spot sp, MapNav.NavRoute r, MapNav.Step st) {
         int p = sp.at, n = b.get(p + 10);
@@ -149,10 +159,11 @@ final class LaneGuide {
         for (int i = 0; i < n; i++) arrows[i] = b.getShort(p + 12 + 2 * i);
         int q = p + 12 + 2 * n, roads = b.get(q++);
         boolean early = st.at - sp.s > 40;
+        int stWay = basicWay(st.arrow);
         if (roads == 0) {
             double turn = RoadWatch.wrap(heading(r, sp.s + 55, sp.s + 85) - b.getShort(p + 8)), a = Math.abs(turn);
             int way = a < 25 ? ClusterBridge.STRAIGHT : a > 150 ? ClusterBridge.U_TURN : a > 40 && a < 140 ? turn < 0 ? ClusterBridge.LEFT : ClusterBridge.RIGHT : -1;
-            if (way != st.arrow) return null;
+            if (way != stWay) return null;
             int want = way == ClusterBridge.LEFT ? LEFT | SLIGHT_LEFT | SHARP_LEFT : way == ClusterBridge.RIGHT ? RIGHT | SLIGHT_RIGHT | SHARP_RIGHT
                     : way == ClusterBridge.U_TURN ? REVERSE : THROUGH;
             int use = 0;
@@ -174,7 +185,7 @@ final class LaneGuide {
         if (first > ON_ROAD_M) return null;
         if (second - first < (first < 2 ? CLEAR_M / 2 : CLEAR_M)) return UNSURE;
         boolean left = road == 0;
-        if (st.arrow == ClusterBridge.STRAIGHT ? early : left != (st.arrow == ClusterBridge.LEFT || st.arrow == ClusterBridge.U_TURN)) return null;
+        if (stWay == ClusterBridge.STRAIGHT ? early : left != (stWay == ClusterBridge.LEFT || stWay == ClusterBridge.U_TURN)) return null;
         return new Lanes(n, use, painted ? arrows : null, sign);
     }
 
