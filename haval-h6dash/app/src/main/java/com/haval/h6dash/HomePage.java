@@ -135,7 +135,7 @@ final class HomePage extends Page {
         if (by != 0) mh.zoomBy(by, (midX - hole.left) * s, (midY - hole.top) * s);
     }
     @Override void pinchEnd() {
-        if (!Float.isNaN(span)) car.prefs.edit().putFloat(K_SPAN, span).apply();
+        if (!Float.isNaN(span)) car.prefs.edit().putFloat(spanKey(), span).apply();
         span = Float.NaN;
     }
 
@@ -283,7 +283,14 @@ final class HomePage extends Page {
      * takes all but music and climate (the speed shows on it); off, Speed and Fuel are there. The expand button on the
      * map gives it the whole screen, and that is remembered. Zoom by pinching; the scale is kept: on the whole screen you see further around.
      */
-    static final String K_MAP_ON = "map.on", K_ZSTEP = "map.zstep", K_SPAN = "map.span", K_UP = "map.up", K_FULL = "map.full";
+    static final String K_MAP_ON = "map.on", K_ZSTEP = "map.zstep", K_SPAN = "map.span", K_DRIVE_SPAN = "map.span.drive", K_VIEW = "map.view", K_FULL = "map.full";
+    /**
+     * The round button at the top left goes through these (driver, 2026-12-29): the driving view (the road ahead up,
+     * leaning back, zoom by speed, see DriveView), north up, and the road ahead up but flat. The driving view has its own pinched scale.
+     */
+    static final int VIEW_DRIVE = 0, VIEW_NORTH = 1, VIEW_AHEAD = 2;
+    private static final float DRIVE_SPAN = 600;
+    private final DriveView drive = new DriveView();
     /** The set distances of the old + and − buttons: what was chosen there is the first zoom. */
     static final int[] STEPS = {200, 500, 1000, 2000, 5000, 10000, 20000, 50000};
     private static final android.graphics.Paint CLEAR = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -318,10 +325,11 @@ final class HomePage extends Page {
     private double[] trailOut = new double[0];
 
     boolean mapOn() { return car.prefs.getBoolean(K_MAP_ON, true); }
-    private boolean headingUp() { return car.prefs.getBoolean(K_UP, false); }
+    private int view() { return car.prefs.getInt(K_VIEW, VIEW_DRIVE); }
+    private String spanKey() { return view() == VIEW_DRIVE ? K_DRIVE_SPAN : K_SPAN; }
     private int zstep() { return Math.max(0, Math.min(STEPS.length - 1, car.prefs.getInt(K_ZSTEP, 2))); }
     private static float clampSpan(float m) { return Math.max(STEPS[0], Math.min(STEPS[STEPS.length - 1], m)); }
-    private float span() { return !Float.isNaN(span) ? span : clampSpan(car.prefs.getFloat(K_SPAN, STEPS[zstep()])); }
+    private float span() { return !Float.isNaN(span) ? span : clampSpan(car.prefs.getFloat(spanKey(), view() == VIEW_DRIVE ? DRIVE_SPAN : STEPS[zstep()])); }
 
     /** The map has the whole screen. Not while there's no map to show: then the page is as always, with the bottom bar. */
     @Override boolean fills() {
@@ -342,7 +350,8 @@ final class HomePage extends Page {
 
     /** The zoom at which the map's height covers the chosen distance (512 px tiles, as MapLibre). */
     private double zoomFor(double lat, int heightPx) {
-        return Math.log(40075016.686 * Math.cos(Math.toRadians(lat)) * Math.max(100, heightPx) / (512.0 * span())) / Math.log(2);   // on the whole screen: the height the card's map would have
+        float m = view() == VIEW_DRIVE ? clampSpan((float) (span() * drive.shows())) : span();
+        return Math.log(40075016.686 * Math.cos(Math.toRadians(lat)) * Math.max(100, heightPx) / (512.0 * m)) / Math.log(2);   // on the whole screen: the height the card's map would have
     }
 
     private void map(Canvas c, Draw d, float x, float y, float w, float h, boolean full) {
@@ -372,7 +381,8 @@ final class HomePage extends Page {
         int hPx = mh.heightPx();
         float s = hPx / mH;   // screen pixels per page unit
         if (hPx != lastHPx) { lastHPx = hPx; camDirty = true; }   // the map takes a moment to get its new size: zoom for that one
-        boolean up = headingUp();
+        int view = view();
+        boolean up = view != VIEW_NORTH;
 
         // where we are: the GPS fix, else the last place the car stood, else the middle of Dubai
         double lat = car.lat, lon = car.lon;
@@ -393,7 +403,8 @@ final class HomePage extends Page {
             double[] tip = glideTip(System.currentTimeMillis());
             glideFromLat = tip == null || ms == 0 ? lat : tip[0]; glideFromLon = tip == null || ms == 0 ? lon : tip[1];
             glideToLat = lat; glideToLon = lon; glideAt = System.currentTimeMillis(); glideMs = ms;
-            mh.follow(lat, lon, up ? lastHead : 0, zoomFor(lat, Math.round(s * cardH)), pad, ms);
+            drive.step(car.speedOrGps(), glideAt);
+            mh.follow(lat, lon, up ? lastHead : 0, zoomFor(lat, Math.round(s * cardH)), pad, ms, view == VIEW_DRIVE ? drive.tilt() : 0);
             lastFixAt = car.fixAt; camDirty = false;
         }
         if (fix) addTrail(lat, lon);
@@ -437,10 +448,12 @@ final class HomePage extends Page {
             TrailPage.flatButton(c, d, px + pw - 8 - 110, py + 7, 110, 60, "Keep", false, keepB);
         }
 
-        // left: north / heading up, full map
+        // left: 3D driving view / north up / road ahead up, full map
         float bx = lx + 32;
         mapBtn(c, d, bx, ty + 32, upB);
-        if (up) arrowUp(c, d, bx, ty + 32); else d.text(c, bx, ty + 41, "N", 26, Pal.TEXT, Draw.BOLD, Draw.C);
+        if (view == VIEW_DRIVE) d.text(c, bx, ty + 40, "3D", 23, Pal.TEXT, Draw.BOLD, Draw.C);
+        else if (up) arrowUp(c, d, bx, ty + 32);
+        else d.text(c, bx, ty + 41, "N", 26, Pal.TEXT, Draw.BOLD, Draw.C);
         if (mH >= 420) {
             mapBtn(c, d, bx, ty + 108, fullB);
             expandIcon(c, d, bx, ty + 108, full);
@@ -921,7 +934,7 @@ final class HomePage extends Page {
         MapHost mh = MapHost.CURRENT[0];
         if (dropB.contains(x, y)) { if (picked != null) RoadWatch.get(car.context()).forget(picked); picked = null; return true; }
         if (keepB.contains(x, y)) { picked = null; return true; }
-        if (upB.contains(x, y)) { car.prefs.edit().putBoolean(K_UP, !headingUp()).apply(); follow = true; camDirty = true; return true; }
+        if (upB.contains(x, y)) { car.prefs.edit().putInt(K_VIEW, (view() + 1) % 3).apply(); follow = true; camDirty = true; return true; }
         if (fullB.contains(x, y)) { car.prefs.edit().putBoolean(K_FULL, !fills()).apply(); barAt = 0; camDirty = true; return true; }
         if (dockTap(x, y)) return true;
         if (recB.contains(x, y)) { follow = true; camDirty = true; return true; }

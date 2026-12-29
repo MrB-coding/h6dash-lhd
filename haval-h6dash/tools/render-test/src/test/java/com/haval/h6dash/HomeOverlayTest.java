@@ -39,7 +39,7 @@ public class HomeOverlayTest {
     private boolean ready = true;
     private double pad;
     private int pans, hPx = 458;
-    private double zoom;
+    private double zoom, tilt, bearing;
     private String roadName = "Sheikh Zayed Road";
 
     @Before public void open() throws Exception {
@@ -62,7 +62,7 @@ public class HomeOverlayTest {
                 case "roadAt": return roadName;
                 case "heightPx": return hPx; case "widthPx": return 1188;
                 case "bearing": return 0.0;
-                case "follow": zoom = (Double) v[3]; pad = (Float) v[4]; return null;
+                case "follow": bearing = (Double) v[2]; zoom = (Double) v[3]; pad = (Float) v[4]; tilt = (Double) v[6]; return null;
                 case "panBy": pans++; return null;
                 case "toView": return new float[]{594, 230};
                 default: return null;
@@ -299,6 +299,31 @@ public class HomeOverlayTest {
         RectF n = notes().get(0);
         assertFalse(home.dragStart(n.centerX(), n.centerY()));
         assertTrue("beside it: the map", home.dragStart(rect("hole").centerX(), n.top - 60));
+    }
+
+    /** The round button: 3D driving view, north up, the road ahead up; the first leans and zooms by speed, the others never. */
+    @Test public void drivingViewLeansAndZooms() throws Exception {
+        car.lat = 25.2; car.lon = 55.3; car.headingDeg = 90; car.gpsFix = true;
+        fixes(0, 1); double parked = zoom;
+        assertEquals("flat when parked", 0, tilt, 0.01); assertEquals(90, bearing, 0);
+        fixes(110, 6);
+        assertTrue("leans: " + tilt, tilt > 30); assertTrue("shows more: " + parked + " / " + zoom, zoom < parked - 0.7);
+        assertTrue("the car sits low", pad > 0);
+        draw("ov-3d");
+        tap(rect("upB")); draw(null); double own = zoom;
+        assertEquals("north up", 0, bearing, 0); assertEquals("flat", 0, tilt, 0);
+        fixes(20, 2); assertEquals("its own zoom, whatever the speed", own, zoom, 0.001);
+        tap(rect("upB")); draw("ov-ahead"); assertEquals(90, bearing, 0); assertEquals(0, tilt, 0); assertEquals(own, zoom, 0.001);
+        tap(rect("upB")); draw(null); assertTrue("back to 3D", tilt > 20);
+        // a pinch in 3D is kept for 3D only
+        RectF h = rect("hole"); double before = zoom;
+        assertTrue(home.pinchStart(h.centerX() - 50, h.centerY(), h.centerX() + 50, h.centerY()));
+        home.pinchMove(1.5f, h.centerX(), h.centerY()); home.pinchEnd(); draw(null);
+        assertTrue("closer", zoom > before + 0.4);
+        assertEquals(400, car.prefs.getFloat(HomePage.K_DRIVE_SPAN, 0), 1); assertFalse(car.prefs.contains(HomePage.K_SPAN));
+    }
+    private void fixes(double kmh, int n) throws Exception {
+        for (int i = 0; i < n; i++) { car.speedKmh = kmh; car.fixAt = car.lastFixMs = System.currentTimeMillis(); draw(null); if (n > 1) Thread.sleep(1000); }
     }
 
     @Test public void potholesOnlyWhenSwitchedOn() throws Exception {

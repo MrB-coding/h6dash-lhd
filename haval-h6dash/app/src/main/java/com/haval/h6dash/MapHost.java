@@ -22,8 +22,8 @@ interface MapHost {
     /** Why there's no map, for the card ("" when there's nothing to say). */
     String problem();
     void night(boolean night);
-    /** Glide the camera to here over ms (0: jump). bearing 0 is north up; padTop moves the focus down (below 0: up). */
-    void follow(double lat, double lon, double bearing, double zoom, float padTop, int ms);
+    /** Glide the camera to here over ms (0: jump). bearing 0 is north up; padTop moves the focus down (below 0: up); tilt leans the map back, in degrees (0: flat). */
+    void follow(double lat, double lon, double bearing, double zoom, float padTop, int ms, double tilt);
     /** Zoom in (by > 0) or out, keeping the place at this point of the view where it is: a pinch after a drag. */
     void zoomBy(double by, float x, float y);
     /** A finger drag on the map, in pixels. */
