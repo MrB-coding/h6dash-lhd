@@ -136,6 +136,25 @@ final class AptivBridge {
         return null;
     }
 
+    private Object sources;
+    private long sourcesTriedAt;
+    /** The car has this sound source in use ("aa_audio", "carplay_media", ...: AptivSourceManager's names). Can't tell: no. */
+    synchronized boolean sourceInUse(String name) {
+        try {
+            if (sources == null) {
+                long now = System.currentTimeMillis();
+                if (now - sourcesTriedAt < 30000) return false;
+                sourcesTriedAt = now;
+                sources = adapt(Class.forName("aptiv.car.sourcemanager.AptivSourceManager"));
+                if (sources == null) return false;
+            }
+            Object s = sources.getClass().getMethod("getSourceInfo", String.class).invoke(sources, name);
+            if (s == null || !"enabled".equals(s.getClass().getMethod("getSourceStatus").invoke(s))) return false;
+            Object front = s.getClass().getMethod("getSourceFront").invoke(s);
+            return "foreground".equals(front) || "background".equals(front);
+        } catch (Throwable t) { return false; }
+    }
+
     /** Media volume, or null. */
     Integer mediaVolume() {
         if (!audioReady()) return null;
@@ -149,6 +168,28 @@ final class AptivBridge {
     String setMediaVolume(int v) {
         if (!audioReady()) return "volume control not available";
         try { mSetVol.invoke(audio, vgMedia, v); return null; } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    // ---- how much the music is turned down while the camera is open (owner's ask 2026-12-28). The car's settings app
+    // makes these two calls; the car keeps the value and uses it from the next start too.
+    private Object duckFrom() throws Exception {
+        if (!audioReady()) return null;
+        try { audio.getClass().getMethod("getMediaDuckingGainforRVC"); return audio; }
+        catch (NoSuchMethodException e) { return adapt(Class.forName("aptiv.car.audio.AptivCarAudioManager")); }   // where the car's library has it
+    }
+    /** The level now, or null. */
+    Integer cameraDuck() {
+        try { Object o = duckFrom(); return o == null ? null : (Integer) o.getClass().getMethod("getMediaDuckingGainforRVC").invoke(o); }
+        catch (Throwable t) { L.w("camera music level: " + CarBridge.why(t)); return null; }
+    }
+    /** Null when sent, else why not. Only through Controls.cameraDuck. */
+    String sendCameraDuck(int v) {
+        try {
+            Object o = duckFrom();
+            if (o == null) return "the car's sound service isn't available";
+            o.getClass().getMethod("setMediaDuckingGainForRVC", int.class).invoke(o, v);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
     }
 
     // ---- the amplifier's sound (2026-12-23, CarSound): the same class's tuning commands and the

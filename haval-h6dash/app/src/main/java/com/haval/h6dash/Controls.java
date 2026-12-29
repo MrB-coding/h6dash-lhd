@@ -452,6 +452,7 @@ final class Controls {
     private volatile int songNo;
     /** A made-up song for ten seconds, parked, under the chosen "Shown as". */
     void songTest() {
+        ScreenTest.stop("");
         if (!enabled()) { report("Song test: Controls are off", -1); return; }
         if (car.demo) { report("Song test: demo mode", -1); return; }
         if (!parked()) { report("Song test: only while parked", -1); return; }
@@ -467,6 +468,45 @@ final class Controls {
         quietH.postDelayed(new Runnable() { public void run() {
             ex.execute(new Runnable() { public void run() { if (songNo == my) songEnd(src); } });
         }}, TEST_MS);
+    }
+
+    /** A picture in the song's cover place, parked, until pictureTestEnd (ScreenTest). As Android Auto: its source, the file's size as its number. */
+    void pictureTest(final byte[] file, final String what) {
+        final int my = ++songNo;
+        ex.execute(new Runnable() { public void run() {
+            if (songNo != my) return;
+            if (picture(file, what) == null) { ScreenTest.sent(what, null); return; }
+            // the first send can come before the car's display service has answered: once more, and only then say it failed
+            quietH.postDelayed(new Runnable() { public void run() { ex.execute(new Runnable() { public void run() {
+                if (songNo == my) ScreenTest.sent(what, picture(file, what));
+            }}); }}, 2000);
+        }});
+    }
+    private String picture(byte[] file, String what) {
+        int src = ClusterSong.ANDROID_AUTO;
+        String e = car.cluster.sendSource(src, true);
+        if (e == null) e = car.cluster.sendPicture(src, file.length, file);
+        if (e == null) e = car.cluster.sendTrack(src, "H6 Dash test", what, "", file.length);
+        return e != null ? e : car.cluster.sendPlay(src, true);
+    }
+    void pictureTestEnd() {
+        songNo++;
+        ex.execute(new Runnable() { public void run() { note("song", songEnd(ClusterSong.ANDROID_AUTO)); } });
+    }
+
+    /** Parked HUD icon test (HudIconTest, 2026-12-27): sends one CarPlay arrow icon number (0..60) to cluster and HUD. */
+    void hudIconTest(final int icon, final boolean startNav) {
+        if (!enabled() || car.demo || !parked()) return;
+        ++testNo;
+        hudTestOn = false;
+        ex.execute(new Runnable() { public void run() {
+            if (startNav) note("directions on", car.cluster.sendNavigating(true));
+            note("arrow", car.cluster.sendArrow(icon, "Icon " + icon, 200));
+        }});
+    }
+    void hudIconTestEnd() {
+        if (car.demo) return;
+        ex.execute(new Runnable() { public void run() { note("directions off", car.cluster.sendNavigating(false)); } });
     }
 
     static final String[] USB_MODES = {"Host", "Peripheral", "TCP/IP"};
@@ -488,6 +528,41 @@ final class Controls {
         }});
     }
 
+    // The music's level while the camera is open (owner's ask 2026-12-28), 20 in this car. Only ever sent on a tap.
+    static final int DUCK_WAS = 20, DUCK_STEP = 10, DUCK_MAX = 100;
+    static final String DUCK_NAME = "Music with camera";
+    /** What the car last said, null unknown. */
+    volatile Integer duck;
+    private volatile long duckAt;
+    private final java.util.concurrent.atomic.AtomicBoolean duckBusy = new java.util.concurrent.atomic.AtomicBoolean(), duckSending = new java.util.concurrent.atomic.AtomicBoolean();
+    void readDuck() {
+        if (car.demo || android.os.SystemClock.elapsedRealtime() - duckAt < 3000 && duckAt != 0 || !duckBusy.compareAndSet(false, true)) return;
+        ex.execute(new Runnable() { public void run() {
+            try { duck = car.aptiv.cameraDuck(); } finally { duckAt = android.os.SystemClock.elapsedRealtime(); duckBusy.set(false); }
+        }});
+    }
+    void cameraDuck(final int v) {
+        if (v < 0 || v > DUCK_MAX || v % DUCK_STEP != 0) { refuse(DUCK_NAME); return; }
+        if (!enabled()) { report(DUCK_NAME + ": Controls are off", -1); return; }
+        if (car.demo) { report(DUCK_NAME + ": demo mode, nothing sent", -1); return; }
+        if (!parked()) { report(DUCK_NAME + ": only while parked", -1); return; }
+        if (!duckSending.compareAndSet(false, true)) return;   // one at a time; a read going on doesn't lose the tap
+        report(DUCK_NAME + ": sending " + v, 0);
+        ex.execute(new Runnable() { public void run() {
+            try {
+                String e = car.aptiv.sendCameraDuck(v);
+                if (e != null) { report(DUCK_NAME + ": not sent (" + e + ")", -1); return; }
+                for (int i = 0; i < 10; i++) {
+                    duck = car.aptiv.cameraDuck();
+                    if (duck != null && duck == v) break;
+                    sleep(150);
+                }
+                if (duck != null && duck == v) report(DUCK_NAME + ": the car now says " + v, 1);
+                else report(DUCK_NAME + ": sent " + v + ", the car still says " + (duck == null ? "nothing" : duck), 0);
+            } finally { duckAt = android.os.SystemClock.elapsedRealtime(); duckSending.set(false); }
+        }});
+    }
+
     /** For KeepAdb only, which checks P, standing still and an empty port first: TCP/IP for a moment, or back to Host. Null when sent. */
     String usbForAdb(int mode) {
         if (car.demo || mode != KeepAdb.HOST && mode != KeepAdb.TCPIP) return "not allowed";
@@ -502,6 +577,8 @@ final class Controls {
 
     static final long TEST_MS = 10000, TEST_AGAIN_MS = 2000;
     private volatile int testNo;
+    private volatile boolean hudTestOn;
+    boolean hudTesting() { return hudTestOn; }
     /**
      * One of CLUSTER_TESTS, with the words real use sends (the HUD has room for about seven letters). Sent again
      * every 2 s, as in real use. Clears itself.
@@ -513,7 +590,9 @@ final class Controls {
         if (car.demo) { report("HUD test: demo mode", -1); return; }
         final int clear = CLUSTER_TESTS.length - 1;
         if (i != clear && !parked()) { report("HUD test: only while parked", -1); return; }
+        if (HudIconTest.showing()) HudIconTest.stop("");
         final int my = ++testNo;
+        hudTestOn = i != clear;
         ex.execute(new Runnable() { public void run() {
             String e = null;
             if (i == clear) e = clearTest();
@@ -528,7 +607,10 @@ final class Controls {
             if (testNo == my) ex.execute(new Runnable() { public void run() { if (testNo == my) testArrow(i); } });
         }}, t);
         quietH.postDelayed(new Runnable() { public void run() {
-            if (testNo == my) ex.execute(new Runnable() { public void run() { if (testNo == my) clearTest(); } });
+            if (testNo == my) {
+                hudTestOn = false;
+                ex.execute(new Runnable() { public void run() { if (testNo == my) clearTest(); } });
+            }
         }}, TEST_MS);
     }
     static final String[] CLUSTER_TESTS = {"left", "right", "straight on", "U-turn", "arrived", "pothole", "clear"};

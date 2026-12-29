@@ -31,7 +31,7 @@ final class MapNav {
     static final String K_RECENTS = "nav.recents", K_GOOGLE_KEY = "nav.gkey", KEY_FILE = "google-key.txt";
     static final double OFF_ROUTE_M = 65, ARRIVE_M = 35;
     static final long FIX_MS = 5000, DONE_MS = 8000, REROUTE_COOLDOWN_MS = 12000;
-    private static final double M_PER_DEG = Math.toRadians(1) * 6371000;
+    static final double M_PER_DEG = Math.toRadians(1) * 6371000;
     private static final int MAX_RECENTS = 8;
     private static final String UA = "H6Dash-LHD/1.35 (Android; Haval H6)";
 
@@ -95,13 +95,17 @@ final class MapNav {
         final String road;        // road name or ref, "" if none
         final double distM, durSec;
         final double lat, lon;
+        volatile LaneGuide.Lanes lanes;   // which lanes to be in, null when not known
         Step(double at, int arrow, String instruction, String road, double distM, double durSec, double lat, double lon) {
             this.at = at; this.arrow = arrow; this.instruction = instruction;
             this.road = road == null ? "" : road;
             this.distM = distM; this.durSec = durSec; this.lat = lat; this.lon = lon;
         }
         String hud() {
-            String s = !road.isEmpty() ? road : instruction;
+            int rb = ClusterBridge.roundaboutExitOf(arrow);
+            String s;
+            if (rb > 0) s = !road.isEmpty() ? "Exit " + rb + " · " + road : "Exit " + rb;
+            else s = !road.isEmpty() ? road : instruction;
             return s.length() > 24 ? s.substring(0, 24) : s;
         }
     }
@@ -171,7 +175,12 @@ final class MapNav {
         final String instruction, road;
         final double remainingM, remainingSec;
         final boolean offRoute, arrived;
+        final LaneGuide.Lanes lanes;
         Progress(int arrow, double turnM, String instruction, String road, double remainingM, double remainingSec, boolean offRoute, boolean arrived) {
+            this(arrow, turnM, instruction, road, remainingM, remainingSec, offRoute, arrived, null);
+        }
+        Progress(int arrow, double turnM, String instruction, String road, double remainingM, double remainingSec, boolean offRoute, boolean arrived, LaneGuide.Lanes lanes) {
+            this.lanes = lanes;
             this.arrow = arrow; this.turnM = turnM;
             this.instruction = instruction; this.road = road;
             this.remainingM = remainingM; this.remainingSec = remainingSec;
@@ -192,12 +201,56 @@ final class MapNav {
 
     static boolean on() { return dest != null || route != null; }
 
+    /** Kept on the car while following directions (NavKeep), so closing the app doesn't lose them. */
+    private static final long TOUCH_MS = 60000, PARKED_MS = 600000;
+    private static final double PARKED_M = 300;
+    private static volatile Context keepIn;
+    private static boolean restored;      // brought back, and not yet followed with a GPS position
+    private static long restoredAge, touchedAt;
+
+    /** Stopped by the driver, or arrived: nothing to bring back. */
     static synchronized void stop() {
-        seq++;
+        forget();
+        if (keepIn != null) NavKeep.clear(keepIn);
+    }
+
+    /** Only what's in memory, as when Android closes the app. */
+    static synchronized void forget() {
+        seq++; restored = false;
         dest = null; route = null; progress = null;
         status = ""; busy = false;
         offCount = 0; doneAt = 0; lastRerouteAt = 0;
         version++;
+    }
+
+    /** When the app starts: carry on with the directions it was closed on. Does nothing if some are already going. */
+    static void restore(Car car) {
+        if (car == null || car.demo) return;
+        final Context ctx = car.context();
+        final Place p;
+        final int my;
+        synchronized (MapNav.class) {
+            keepIn = ctx;
+            if (on() || Guide.on()) return;
+            p = NavKeep.dest(ctx);
+            if (p == null) return;
+            long now = System.currentTimeMillis(), age = NavKeep.age(ctx, now);
+            if (age > NavKeep.MAX_AGE_MS) { NavKeep.clear(ctx); return; }
+            forget();
+            my = seq;
+            dest = p; busy = true; status = "Bringing back your directions…";
+            restored = true; restoredAge = age;
+        }
+        new Thread(new Runnable() { public void run() {
+            NavRoute r = NavKeep.route(ctx, p);
+            LaneGuide.add(ctx, r);
+            synchronized (MapNav.class) {
+                if (my != seq) return;
+                route = r; busy = false; status = "Waiting for GPS…";
+                version++;
+                L.i("nav: directions brought back" + (r == null ? ", route to be fetched" : ""));
+            }
+        }}, "h6dash-route").start();
     }
 
     /** Start navigating from the car's current (or last known) position to p. */
@@ -206,7 +259,8 @@ final class MapNav {
         Guide.stop();
         final int my;
         synchronized (MapNav.class) {
-            seq++; my = seq;
+            seq++; my = seq; restored = false;
+            if (car != null && !car.demo) { keepIn = car.context(); touchedAt = System.currentTimeMillis(); NavKeep.dest(keepIn, p, touchedAt); }
             dest = p; route = null; progress = null;
             status = "Finding route…"; busy = true;
             offCount = 0; doneAt = 0; lastRerouteAt = System.currentTimeMillis();
@@ -241,6 +295,7 @@ final class MapNav {
                 }
             }
             if (r == null) r = fetchRoute(fromLat, fromLon, p.lat, p.lon);
+            LaneGuide.add(keepIn, r);
             synchronized (MapNav.class) {
                 if (my != seq) return;
                 route = r;
@@ -249,13 +304,15 @@ final class MapNav {
                 offCount = 0;
                 Step first = r.nextStep(0);
                 if (first != null) {
-                    progress = new Progress(first.arrow, Math.max(0, first.at), first.instruction, first.road, r.totalDist, r.totalDur, false, false);
+                    progress = new Progress(first.arrow, Math.max(0, first.at), first.instruction, first.road, r.totalDist, r.totalDur, false, false, first.lanes);
                 } else {
                     progress = new Progress(ClusterBridge.ARRIVE, r.totalDist, "Arrive", p.name, r.totalDist, r.totalDur, false, false);
                 }
                 version++;
                 L.i("nav: " + (reroute ? "rerouted " : "route ") + via + " " + Math.round(r.totalDist) + " m, " + r.steps.size() + " steps");
             }
+            Context k = keepIn;
+            if (k != null) NavKeep.route(k, p, r);
         } catch (Throwable t) {
             synchronized (MapNav.class) {
                 if (my != seq) return;
@@ -277,9 +334,26 @@ final class MapNav {
     static synchronized Route.Cue step(Car c, long now) {
         NavRoute r = route;
         Place d = dest;
-        if (r == null || d == null) return null;
+        if (d == null || (r == null && !restored)) return null;
         boolean fix = !Double.isNaN(c.lat) && !Double.isNaN(c.lon) && now - c.fixAt < FIX_MS;
         if (!fix) return null;
+        if (restored && !busy) {
+            // parked close by and away for a while: we got there, on foot for the last bit
+            if (restoredAge > PARKED_MS && TrackRecorder.metres(c.lat, c.lon, d.lat, d.lon) < PARKED_M) { stop(); return null; }
+            if (r != null) { restored = false; status = ""; }
+            else if (now - lastRerouteAt >= REROUTE_COOLDOWN_MS) {   // closed before the route came: fetch it, until there's internet
+                lastRerouteAt = now; busy = true; status = "Finding route…";
+                final int my = seq;
+                final double fLat = c.lat, fLon = c.lon;
+                final Place target = d;
+                final String gKey = googleKey(c);
+                new Thread(new Runnable() { public void run() {
+                    fetchAsync(my, gKey, fLat, fLon, target, false);
+                }}, "h6dash-route").start();
+            }
+        }
+        if (r == null) return null;
+        if (keepIn != null && Math.abs(now - touchedAt) >= TOUCH_MS) { touchedAt = now; NavKeep.touch(keepIn, now); }
 
         boolean moving = now - c.gpsSpeedAt < 3000 && c.gpsSpeedKmh > 5;
         r.locate(c.lat, c.lon, moving ? c.headingDeg : Double.NaN);
@@ -322,7 +396,7 @@ final class MapNav {
             return new Route.Cue(ClusterBridge.ARRIVE, remM, d.name.length() > 24 ? d.name.substring(0, 24) : d.name, false);
         }
         double toTurn = Math.max(0, next.at - r.s);
-        progress = new Progress(next.arrow, toTurn, next.instruction, next.road, remM, remSec, off, false);
+        progress = new Progress(next.arrow, toTurn, next.instruction, next.road, remM, remSec, off, false, next.lanes);
         return new Route.Cue(next.arrow, toTurn, next.hud(), false);
     }
 
@@ -605,7 +679,7 @@ final class MapNav {
                     }
                     searchFrom = bestIdx;
                     double at = cum[bestIdx];
-                    int arrow = googleArrow(man);
+                    int arrow = googleArrow(man, instrRaw);
                     // Clean first line of instruction (Google sometimes includes "\nDestination will be on the right")
                     int nl = instrRaw.indexOf('\n');
                     String clean = nl > 0 ? instrRaw.substring(0, nl).trim() : instrRaw;
@@ -633,12 +707,42 @@ final class MapNav {
         try { return Double.parseDouble(t); } catch (NumberFormatException e) { return 0; }
     }
 
-    static int googleArrow(String man) {
+    static int googleArrow(String man) { return googleArrow(man, ""); }
+
+    static int googleArrow(String man, String instr) {
         if (man == null) return ClusterBridge.STRAIGHT;
+        if (man.contains("ROUNDABOUT")) {
+            int ex = parseRoundaboutExit(instr);
+            return ex > 0 ? ClusterBridge.roundaboutExit(ex) : ClusterBridge.ENTER_ROUNDABOUT;
+        }
         if (man.contains("UTURN")) return ClusterBridge.U_TURN;
+        if (man.contains("RAMP_LEFT")) return ClusterBridge.OFF_RAMP_LEFT;
+        if (man.contains("RAMP_RIGHT")) return ClusterBridge.OFF_RAMP_RIGHT;
+        if (man.contains("FORK_LEFT") || man.contains("KEEP_LEFT") || man.contains("MERGE")) {
+            if (man.contains("LEFT")) return ClusterBridge.KEEP_LEFT;
+            if (man.contains("RIGHT")) return ClusterBridge.KEEP_RIGHT;
+            return ClusterBridge.STRAIGHT;
+        }
+        if (man.contains("FORK_RIGHT") || man.contains("KEEP_RIGHT")) return ClusterBridge.KEEP_RIGHT;
+        if (man.contains("SHARP_LEFT")) return ClusterBridge.SHARP_LEFT;
+        if (man.contains("SHARP_RIGHT")) return ClusterBridge.SHARP_RIGHT;
+        if (man.contains("SLIGHT_LEFT")) return ClusterBridge.SLIGHT_LEFT;
+        if (man.contains("SLIGHT_RIGHT")) return ClusterBridge.SLIGHT_RIGHT;
         if (man.contains("LEFT")) return ClusterBridge.LEFT;
         if (man.contains("RIGHT")) return ClusterBridge.RIGHT;
         return ClusterBridge.STRAIGHT;
+    }
+
+    /** Extracts a roundabout exit number (1..19) from Google instruction text like "Take the 2nd exit" or "exit 3". */
+    static int parseRoundaboutExit(String instr) {
+        if (instr == null || instr.isEmpty()) return 0;
+        String s = instr.toLowerCase(Locale.US);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d{1,2})(?:st|nd|rd|th)\\s+exit\\b|\\bexit\\s+(\\d{1,2})\\b").matcher(s);
+        if (m.find()) {
+            String g = m.group(1) != null ? m.group(1) : m.group(2);
+            try { int n = Integer.parseInt(g); if (n >= 1 && n <= 19) return n; } catch (NumberFormatException ignore) {}
+        }
+        return 0;
     }
 
     static String googleText(String man) {
@@ -737,7 +841,7 @@ final class MapNav {
                     String name = st.optString("name", "").trim();
                     String ref = st.optString("ref", "").trim();
                     String road = !name.isEmpty() ? name : ref;
-                    int arrow = osrmArrow(type, mod);
+                    int arrow = osrmArrow(type, mod, exit);
                     String instr = osrmText(type, mod, exit);
                     steps.add(new Step(at, arrow, instr, road, st.optDouble("distance", 0), st.optDouble("duration", 0), mLat, mLon));
                 }
@@ -746,10 +850,25 @@ final class MapNav {
         return new NavRoute(lat, lon, cum, polyTotal, totalDur, steps);
     }
 
-    static int osrmArrow(String type, String mod) {
+    static int osrmArrow(String type, String mod) { return osrmArrow(type, mod, 0); }
+
+    static int osrmArrow(String type, String mod, int exit) {
         if ("arrive".equals(type)) return ClusterBridge.ARRIVE;
+        if ("roundabout".equals(type) || "rotary".equals(type)) return ClusterBridge.roundaboutExit(exit);
+        if ("exit roundabout".equals(type) || "exit rotary".equals(type)) return ClusterBridge.EXIT_ROUNDABOUT;
         String m = mod == null ? "" : mod.toLowerCase(Locale.US);
         if (m.contains("uturn")) return ClusterBridge.U_TURN;
+        if ("off ramp".equals(type)) return m.contains("left") ? ClusterBridge.OFF_RAMP_LEFT : m.contains("right") ? ClusterBridge.OFF_RAMP_RIGHT : ClusterBridge.OFF_RAMP;
+        if ("on ramp".equals(type)) return ClusterBridge.ON_RAMP;
+        if ("fork".equals(type) || "merge".equals(type)) {
+            if (m.contains("left")) return ClusterBridge.KEEP_LEFT;
+            if (m.contains("right")) return ClusterBridge.KEEP_RIGHT;
+            return ClusterBridge.STRAIGHT;
+        }
+        if (m.equals("sharp left")) return ClusterBridge.SHARP_LEFT;
+        if (m.equals("sharp right")) return ClusterBridge.SHARP_RIGHT;
+        if (m.equals("slight left")) return ClusterBridge.SLIGHT_LEFT;
+        if (m.equals("slight right")) return ClusterBridge.SLIGHT_RIGHT;
         if (m.contains("left")) return ClusterBridge.LEFT;
         if (m.contains("right")) return ClusterBridge.RIGHT;
         return ClusterBridge.STRAIGHT;

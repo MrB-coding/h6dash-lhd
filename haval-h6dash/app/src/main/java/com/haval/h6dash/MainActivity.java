@@ -28,6 +28,11 @@ public class MainActivity extends Activity implements DashView.Host {
     private SongCard songCard;
     private QuickPanel quickPanel;
     StartCard startCard;
+    CallPanel callPanel;
+    private boolean wasBack;
+    CallReturn callReturn;
+    PhoneKey phoneKey;
+    private Launcher launcher;
     private final List<Page> pages = new ArrayList<Page>();
     private int current = -1;
     int currentTab() { return current; }
@@ -69,7 +74,7 @@ public class MainActivity extends Activity implements DashView.Host {
         car = new Car(this);
         applyIntent(getIntent());
         Pal.apply(car.wantNight(System.currentTimeMillis()));   // before any page is built
-        final Launcher launcher = new Launcher(this);
+        final Launcher launcher = this.launcher = new Launcher(this);
         HomePage.Go open = new HomePage.Go() { public void to(int p) { onTab(p); } };
         pages.add(new DrivePage(car, launcher));
         TripPage trip = new TripPage(car, new Runnable() { public void run() { askResetTripA(); } });
@@ -98,6 +103,7 @@ public class MainActivity extends Activity implements DashView.Host {
             public void editRefuel(Logbook.Refuel r) { askRefuel(r); }
             public void addRefuel() { askRefuel(null); }
             public void askPrice() { askFuelPrice(); }
+            public void matchRange() { askRange(); }
         }));
         pages.add(new TrailLogPage(this, car));        // 14: off-road runs, daylight, way back to tar, surface
         pages.add(new RoadPage(this, car));            // 15: pothole memory, hard-brake / jolt snapshots
@@ -113,6 +119,8 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new ExtrasPage(car, launcher));      // 21: USB port, Wi-Fi, software password, song on the driver's screen, windows (LHD build)
         pages.add(new MapPage(this, car, launcher));   // 22: map and speed limit updates over Wi-Fi (LHD build)
         pages.add(new FeaturesPage(car, open));        // 23: the rarely used ones, off until switched on
+        pages.add(new PhonePage(car, new PhoneBook(this), launcher));   // 24: keypad, contacts, recent calls (LHD build)
+        pages.add(new CameraPage(car));                // 25: camera opening by itself, music while it's open (LHD build)
         SoundFx.apply(car.prefs);
 
         root = new FrameLayout(this);
@@ -134,7 +142,7 @@ public class MainActivity extends Activity implements DashView.Host {
             public void carPlay() { launcher.openCarPlay(); }
             public void btAudio() { launcher.openBtAudio(); }
             public void radio() { launcher.openRadio(); }
-            public void phone() { launcher.openPhone(); }
+            public void phone() { onTab(Car.TAB_PHONE); }
             public void camera360() {
                 if (trailCam != null) trailCam.openCarView();   // the car's own 360 view (close it with the car's X)
             }
@@ -143,6 +151,15 @@ public class MainActivity extends Activity implements DashView.Host {
         songCard = new SongCard(this, car);   // above every tab, under the start card
         root.addView(songCard, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(startCard, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // phone calls, in a card over any page (owner's ask 2026-12-27)
+        callReturn = new CallReturn(this);
+        callPanel = new CallPanel(this, new CallPanel.Host() {
+            public int[] place() { int[] p = new int[2]; dash.getLocationOnScreen(p); return new int[]{Math.round(p[0] + ox), Math.round(p[1] + oy), Math.round(scale * 1000)}; }
+            public void carScreen() { launcher.openCallScreen(); }
+            public boolean reversing() { return !car.demo && car.gearSel == 2; }
+        });
+        phoneKey = new PhoneKey(this, new Runnable() { public void run() { select(Car.TAB_PHONE); } });
+        Calls.listen(new Runnable() { public void run() { callsChanged(); } });
         // The GWM system UI has an 80 px status bar on top and a 100 px rail on the left.
         // We ask for full screen; if the unit keeps its bars anyway, they report insets
         // here and the dashboard shrinks to the space left instead of drawing under them.
@@ -165,6 +182,8 @@ public class MainActivity extends Activity implements DashView.Host {
         car.addListener(new Runnable() { public void run() {
             checkTheme();
             dash.invalidate();
+            boolean back = !car.demo && car.gearSel == 2;
+            if (back != wasBack) { wasBack = back; callPanel.refresh(); }   // the card makes room for the reversing camera
             if (current >= 0) pages.get(current).onData();
         }});
         int start = car.prefs.getInt("tab", 0);
@@ -192,6 +211,7 @@ public class MainActivity extends Activity implements DashView.Host {
     private final Runnable clockTick = new Runnable() { public void run() {
         checkTheme();
         checkNewRefuel();
+        CameraAuto.tick(car);
         dash.invalidate();
         ui.postDelayed(this, 10000);
     }};
@@ -207,10 +227,19 @@ public class MainActivity extends Activity implements DashView.Host {
     @Override protected void onStop() {
         super.onStop();
         ScreenTest.stop("");
+        HudIconTest.stop("");
         if (!car.demo && Auto.running(car)) AutoService.openDone(car.prefs, true);   // left with the car on: stay away until the next start
         car.stop(); AutoService.screenUp = false; AutoService.kick(this);
         if (car.music != null) car.music.stop();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].stop();
+    }
+
+    /** A call came, changed or went, or the switch in Connections was tapped. */
+    private void callsChanged() {
+        boolean on = Calls.on(car.prefs);
+        callPanel.front(resumed && (on || !Calls.real()));   // the example shows either way
+        if (on) callReturn.callsChanged();
+        dash.invalidate();
     }
 
     private PopupGuard popupGuard;
@@ -218,6 +247,11 @@ public class MainActivity extends Activity implements DashView.Host {
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
+        Calls.listen(null);
+        Calls.endExample();
+        callReturn.stop();
+        phoneKey.stop();
+        callPanel.remove();
         if (trailCam != null) trailCam.close("app closed");
         car.release();
         if (MapHost.CURRENT[0] != null) { MapHost.CURRENT[0].destroy(); MapHost.CURRENT[0] = null; }
@@ -227,6 +261,9 @@ public class MainActivity extends Activity implements DashView.Host {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        callReturn.resumed();
+        phoneKey.resumed();
+        callsChanged();
         if (!car.demo) popupGuard().engage();
         immersive();
         car.startSensors();
@@ -238,6 +275,8 @@ public class MainActivity extends Activity implements DashView.Host {
         super.onPause();
         if (trailCam != null) trailCam.close("app left");
         resumed = false;
+        callPanel.front(false);
+        if (Calls.on(car.prefs)) { callReturn.paused(); if (!car.demo) phoneKey.paused(); }
         popupGuard().release();
         car.stopSensors();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].pause();
@@ -330,6 +369,36 @@ public class MainActivity extends Activity implements DashView.Host {
                     .setPositiveButton("OK", null)
                     .show();
         } catch (Throwable t) { L.w("ui: warnings dialog: " + t); }
+    }
+
+    /** What the driver's screen shows for range, typed in: the car doesn't hand it over (RangeLearn). */
+    void askRange() {
+        if (car.demo || isFinishing()) return;
+        if (car.moving()) { parkedOnly(); return; }
+        try {
+            final android.widget.EditText in = new android.widget.EditText(this);
+            in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            in.setSingleLine(true);
+            in.setHint("e.g. 380");
+            final android.app.Dialog dlg = new H6Dialog.Builder(this)
+                    .setTitle("Range on the instrument cluster (km)")
+                    .setView(H6Dialog.withPad(this, in, in))
+                    .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
+                        public void onClick(android.content.DialogInterface di, int which) {
+                            double km;
+                            try { km = Double.parseDouble(in.getText().toString().trim()); } catch (NumberFormatException e) { return; }
+                            if (!car.matchRange(km)) android.widget.Toast.makeText(MainActivity.this, Double.isNaN(car.fuelL)
+                                    ? "The fuel level isn't in yet. Try again in a moment." : "That doesn't fit the fuel in the tank. Check the number.", android.widget.Toast.LENGTH_LONG).show();
+                            dash.invalidate();
+                        }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .create();
+            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            dlg.show();
+            H6Dialog.popIn(dlg);
+            in.requestFocus();
+        } catch (Throwable t) { L.w("ui: range dialog: " + t); }
     }
 
     /** The exact pump price per litre, typed in (e.g. 2.60). */
@@ -672,6 +741,7 @@ public class MainActivity extends Activity implements DashView.Host {
         scale = s; this.ox = ox; this.oy = oy;
         if (songCard != null) songCard.setScale(s, ox, oy);
         if (quickPanel != null) quickPanel.setScale(s, ox, oy);
+        if (callPanel != null) callPanel.refresh();
         // view pages fill the same frame the canvas pages are fitted into (left of the rail, under the header)
         float k = Pal.PS * s;
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round((Pal.CX1 - Pal.CX0) * k), Math.round((Pal.CY1 - Pal.CY0) * k));

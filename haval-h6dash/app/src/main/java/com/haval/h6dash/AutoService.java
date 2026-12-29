@@ -24,6 +24,7 @@ public class AutoService extends Service {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Car car;
+    private DashReturn dashReturn;
     private long until;
     private boolean registered;
 
@@ -106,12 +107,16 @@ public class AutoService extends Service {
     private final Runnable check = new Runnable() { public void run() {
         if (car == null) return;
         if (!car.demo) openStep();
+        if (dashReturn == null) dashReturn = new DashReturn(AutoService.this);
+        CameraAuto.tick(car);
+        dashReturn.sync(DashReturn.on(car.prefs), screenUp, "R".equals(car.gearLabel()) || CameraAuto.cameraUp());
         if (screenUp || (System.currentTimeMillis() > until && !Auto.running(car))) { stopCar(); return; }
         if (Auto.running(car)) until = Math.max(until, System.currentTimeMillis() + 60000);   // engine off: one more minute
         h.postDelayed(this, CHECK_MS);
     }};
 
     private void stopCar() {
+        if (dashReturn != null) dashReturn.remove();
         if (car == null) return;
         L.i("auto service: done" + (Auto.last.isEmpty() ? "" : " (" + Auto.last + ")"));
         car.stopSensors();

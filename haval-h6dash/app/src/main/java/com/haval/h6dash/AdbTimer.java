@@ -20,8 +20,13 @@ final class AdbTimer {
     static final long LOOK_ON = 1000, LOOK_OFF = 5000, PROBE = 15000, RETRY = 30000;
     /** adbd runs as Android's "shell" user, so its traffic is counted there. */
     private static final int SHELL = 2000;
-    /** An idle connection only sends empty packets (52 bytes at most). This much more than that in one look is real use. */
-    static final int HEADER = 52, REAL = 100;
+    /**
+     * An idle connection only sends empty packets (52 bytes at most). This much more than that sent in one look is real use:
+     * adbd answers every command. Received traffic only counts when it's a file coming in, big packets and many bytes: the
+     * car's network program (someipd) is the shell user too and gets an 84-byte packet every second, and one landing between
+     * reading the bytes and the packets looked like 116 bytes of use, so the time kept starting again (car, 2026-12-27).
+     */
+    static final int HEADER = 52, REAL = 100, FILE = 2000;
 
     /** The parts that need a real car, so tests can stand in for them. */
     static class Port {
@@ -82,7 +87,7 @@ final class AdbTimer {
         boolean asked = wantOff;
         if (asked || !on || last == null || now - probedAt >= PROBE) {
             boolean was = on && last != null;
-            on = port.open();
+            on = port.open() || was && !asked && port.open();   // one missed look doesn't start the time again
             probedAt = now;
             if (!on) {
                 last = null; owed = false;
@@ -117,7 +122,8 @@ final class AdbTimer {
 
     static boolean moved(long[] a, long[] b) {
         if (a == null || a[0] < 0 || b[0] < 0) return false;   // can't tell: the time runs from when it came on
-        return b[0] - a[0] - HEADER * (b[1] - a[1]) >= REAL || b[2] - a[2] - HEADER * (b[3] - a[3]) >= REAL;
+        long in = b[0] - a[0] - HEADER * (b[1] - a[1]);
+        return in >= FILE && in >= REAL * (b[1] - a[1]) || b[2] - a[2] - HEADER * (b[3] - a[3]) >= REAL;
     }
 
     /** The line under the switch. */

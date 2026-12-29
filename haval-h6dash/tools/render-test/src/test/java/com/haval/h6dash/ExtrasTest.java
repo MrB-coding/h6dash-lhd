@@ -91,13 +91,11 @@ public class ExtrasTest {
         c.controls.usbMode(0); c.controls.songTest(); pump(500);
         assertEquals("[usb 1, usb 2]", set.toString());
         assertEquals("[]", disp.toString());
-        ScreenTest.show(ac.get(), c, 1);
+        ScreenTest.show(c, 1);
         assertEquals("Only while parked.", ScreenTest.status);
+        assertFalse(ScreenTest.showing()); pump(300);
+        assertEquals("[]", disp.toString());
         CarPropertyManager.put(Car.P_SPEED, 0, 0f); waitFor(() -> c.speedKmh < 1);
-        ScreenTest.show(ac.get(), c, 9);
-        assertEquals("The head unit has no screen 9.", ScreenTest.status);
-        ScreenTest.show(ac.get(), c, 0);
-        assertFalse("never on the main screen", ScreenTest.showing());
 
         while (shadow().getNextStartedActivity() != null) { }
         press(get(page(), "wifiBtn"));
@@ -177,16 +175,37 @@ public class ExtrasTest {
         assertEquals(1, android.provider.Settings.Secure.getInt(app.getContentResolver(), android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 0));
     }
 
+    @Test public void phoneMusicSwitch() throws Exception {
+        Car c = start(); draw(c);
+        assertFalse(MusicAuto.on(c.prefs));
+        press(get(tab(), "musicSw"));
+        assertTrue(MusicAuto.on(c.prefs));
+        waitFor(() -> MusicAuto.status.equals("Waiting for your phone."));   // the car loop runs it
+        press(get(tab(), "musicSw"));
+        assertFalse(MusicAuto.on(c.prefs));
+    }
+
     @Test public void screenTestShowsAndStops() throws Exception {
         Car c = start();
-        int id = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w1920dp-h720dp-land");
-        ScreenTest.show(ac.get(), c, id);
+        ScreenTest.show(c, 0);
         assertTrue(ScreenTest.status, ScreenTest.showing());
+        waitFor(() -> ScreenTest.status.equals("JPG picture sent. Look at the driver's screen."));
+        // as Android Auto: the file first, then the song with the same number, which is the file's size
+        String file = null, track = null;
+        for (String s : disp) { if (file == null && s.startsWith("file 20,")) file = s; if (track == null && s.startsWith("18 track 20,")) track = s; }
+        assertNotNull(disp.toString(), file); assertNotNull(disp.toString(), track);
+        String[] f = file.substring("file 20,".length()).split(",");
+        assertTrue(file, Integer.parseInt(f[0]) > 0); assertEquals(f[0], f[1]);
+        assertTrue(track, track.endsWith(" art " + f[0]));
+        assertTrue("the file goes first", disp.indexOf(file) < disp.indexOf(track));
+        pump(2500);
+        assertEquals("sent once when it worked", disp.indexOf(file), disp.lastIndexOf(file));
         CarPropertyManager.put(Car.P_SPEED, 0, 1000f);
         waitFor(() -> !ScreenTest.showing());
         assertEquals("Stopped: the car is moving.", ScreenTest.status);
+        waitFor(() -> disp.contains("1 source 20,0"));   // the song's place is given back
         CarPropertyManager.put(Car.P_SPEED, 0, 0f); waitFor(() -> c.speedKmh < 1);
-        ScreenTest.show(ac.get(), c, id);
+        ScreenTest.show(c, 1);
         assertTrue(ScreenTest.showing());
         ac.pause().stop();
         assertFalse("gone with the app", ScreenTest.showing());
@@ -322,7 +341,7 @@ public class ExtrasTest {
     }
 
     /** adbd's side of going off: closes the port, unless told it's stuck. */
-    private static final class FakeOff extends AdbTimer.Port {
+    private static class FakeOff extends AdbTimer.Port {
         final FakePort p; int offs; boolean stuck; long[] t = {0, 0, 0, 0};
         FakeOff(FakePort p) { this.p = p; }
         @Override boolean open() { return p.open; }
@@ -361,6 +380,43 @@ public class ExtrasTest {
         assertTrue(AdbTimer.on); assertTrue(AdbTimer.line(prefs(), now).startsWith("Didn't turn off"));
         now += 10 * s; AdbTimer.step(a, now); assertEquals(3, o.offs);
         o.stuck = false; now += 20 * s; AdbTimer.step(a, now); assertEquals(4, o.offs); assertFalse(AdbTimer.on);
+    }
+
+    /** Measured on the car, 2026-12-27: its own network program is also user 2000 and gets an 84-byte packet every second. */
+    @Test public void carsOwnPacketsArentUse() {
+        android.content.Context a = RuntimeEnvironment.getApplication();
+        prefs().edit().clear().putInt(AdbTimer.K_MIN, 5).commit();
+        FakePort f = new FakePort(); FakeOff o = new FakeOff(f); KeepAdb.probe = f; AdbTimer.forget(); AdbTimer.port = o;
+        f.open = true;
+        AdbTimer.step(a, 1000);
+        for (int i = 1; i < 300; i++) {
+            o.t[0] += 84; o.t[1]++;
+            boolean between = i % 40 == 0;                                 // it lands after the bytes were read, before the packets
+            if (between) o.t[0] -= 84;
+            AdbTimer.step(a, 1000 + i * 1000L);
+            if (between) o.t[0] += 84;
+        }
+        assertEquals("not yet", 0, o.offs);
+        AdbTimer.step(a, 301000); assertEquals(1, o.offs);
+
+        long[] none = {0, 0, 0, 0};
+        assertFalse("an hour of them in one look", AdbTimer.moved(none, new long[]{84 * 3600, 3600, 0, 0}));
+        assertTrue("a file going to the car", AdbTimer.moved(none, new long[]{65536 + 84, 47, 24 + 52, 1}));
+        assertTrue("a command's answer", AdbTimer.moved(none, new long[]{120, 2, 52 * 3 + 150, 3}));
+    }
+
+    /** One look that can't reach the port doesn't start the time again. */
+    @Test public void oneMissedLookKeepsTheTime() {
+        android.content.Context a = RuntimeEnvironment.getApplication();
+        prefs().edit().clear().putInt(AdbTimer.K_MIN, 5).commit();
+        FakePort f = new FakePort(); f.open = true;
+        final boolean[] miss = {false};
+        FakeOff o = new FakeOff(f) { @Override boolean open() { if (miss[0]) { miss[0] = false; return false; } return super.open(); } };
+        KeepAdb.probe = f; AdbTimer.forget(); AdbTimer.port = o;
+        AdbTimer.step(a, 1000);
+        miss[0] = true; AdbTimer.step(a, 201000);
+        assertFalse("it was asked", miss[0]); assertTrue(AdbTimer.on);
+        AdbTimer.step(a, 301000); assertEquals(1, o.offs);
     }
 
     /** As AutoService starts it: finds adb on by itself, and the switch turns it off at once. */

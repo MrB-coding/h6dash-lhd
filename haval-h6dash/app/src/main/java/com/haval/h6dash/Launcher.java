@@ -72,7 +72,6 @@ final class Launcher {
         toast("The Wi-Fi screen isn't available on this unit");
     }
 
-    void screenTest(Car car, int id) { ScreenTest.show(a, car, id); }
 
     /** The car's own Expert Mode screen, where the three presets are edited. */
     void openExpert() {
@@ -117,9 +116,57 @@ final class Launcher {
     /** Directions on the phone's screen: Android Auto when it's switched on in the car, else CarPlay's maps. */
     void openDirections(Car car) {
         if (car.androidAuto == null || car.androidAuto != 1) { openCarPlay(3); return; }
-        // the screen that was drawing Android Auto in this car's own log (2026-12-26)
+        if (!installed(WIRELESS)) { openCableAuto(); return; }
+        askCable();
+    }
+    /** The screen that was drawing Android Auto in this car's own log (2026-12-26). */
+    private void openCableAuto() {
         if (start(comp("com.citos.androidauto", "com.citos.androidauto.ui.MainActivity"))) return;
         toast("Connect your phone to Android Auto first");
+    }
+
+    static final String WIRELESS = "au.h6gt.wireless";
+    static final long CABLE_WAIT_MS = 1200;
+    private boolean installed(String pkg) {
+        try { return a.getPackageManager().getPackageInfo(pkg, 0) != null; } catch (Throwable t) { return false; }
+    }
+    /** Like tapping its icon: the picture it's already showing comes to the front, nothing reconnects. */
+    private void openWirelessAuto() {
+        if (!start(comp(WIRELESS, WIRELESS + ".MainActivity").setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))) openCableAuto();
+    }
+    /** Is a phone on the cable? Asks the car's Android Auto the way the car's own menu does (2026-12-28). No answer: wireless. */
+    private void askCable() {
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final boolean[] done = {false};
+        final android.content.ServiceConnection[] conn = {null};
+        final Runnable late = new Runnable() { public void run() {
+            if (done[0]) return;
+            done[0] = true;
+            try { a.unbindService(conn[0]); } catch (Throwable ignore) {}
+            L.i("launch: no answer about the cable, wireless Android Auto");
+            openWirelessAuto();
+        }};
+        conn[0] = new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName n, android.os.IBinder b) {
+                if (done[0]) return;
+                done[0] = true;
+                h.removeCallbacks(late);
+                boolean cable = false;
+                android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
+                try {
+                    d.writeInterfaceToken("com.citos.lib.IAndroidAutoInterface");
+                    if (b.transact(1, d, r, 0)) { r.readException(); cable = r.readInt() != 0; }   // isConnected
+                } catch (Throwable t) { L.w("launch: Android Auto cable " + t); }
+                finally { d.recycle(); r.recycle(); try { a.unbindService(this); } catch (Throwable ignore) {} }
+                L.i("launch: Android Auto on the cable " + cable);
+                if (cable) openCableAuto(); else openWirelessAuto();
+            }
+            @Override public void onServiceDisconnected(ComponentName n) {}
+        };
+        boolean bound = false;
+        try { bound = a.bindService(new Intent("com.citos.androidauto.AndroidAutoRemoteService").setPackage("com.citos.androidauto"), conn[0], android.content.Context.BIND_AUTO_CREATE); }
+        catch (Throwable t) { L.w("launch: Android Auto bind " + t); }
+        if (bound) h.postDelayed(late, CABLE_WAIT_MS); else late.run();
     }
     void openBtAudio() { if (!startMedia("START_BTA")) toast("Bluetooth audio isn't available right now"); }
     void openRadio() {
@@ -127,7 +174,14 @@ final class Launcher {
         if (startPkg("com.gwmv3.radio")) return;
         toast("The radio isn't available on this unit");
     }
+    /** The car's own call screen, during a call; H6 Dash doesn't come back over it until you return. */
+    void openCallScreen() {
+        Calls.letGo = true;
+        if (!start(CallReturn.carScreen())) openPhone();
+    }
     void openPhone() {
+        Calls.letGo = Calls.real();   // asked for: H6 Dash stays behind it
+        PhoneKey.asked();
         if (startPkg("com.gwmv3.bluetooth")) return;
         if (start(new Intent("com.gwmv3.bluetooth.action.DIAL"))) return;
         toast("The phone app isn't available on this unit");

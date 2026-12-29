@@ -114,6 +114,24 @@ final class H6Dialog {
             if (r > 0) lp.topMargin = ui.px(10);
             pad.addView(line, lp);
         }
+        boolean signed = false;
+        for (EditText e : ins) signed |= (e.getInputType() & android.text.InputType.TYPE_NUMBER_FLAG_SIGNED) != 0;
+        if (signed) {
+            TextView b = ui.text("+ / −", 26, Pal.TEXT, Draw.COND);
+            b.setGravity(Gravity.CENTER);
+            b.setBackground(ui.box(Pal.CARD2, Pal.EDGE, 14, 1));
+            b.setClickable(true);
+            b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                EditText e = ins[0];
+                for (EditText x : ins) if (x.hasFocus()) e = x;
+                android.text.Editable t = e.getText();
+                if (t.toString().startsWith("-")) t.delete(0, 1); else t.insert(0, "-");
+                e.setSelection(t.length());
+            }});
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(54));
+            lp.topMargin = ui.px(10);
+            pad.addView(b, lp);
+        }
         row.addView(pad);
         if (ins.length > 0) ins[0].requestFocus();
         return row;
@@ -174,9 +192,11 @@ final class H6Dialog {
                 card.addView(m);
                 card.addView(ui.gap(1, 18));
             }
+            boolean letters = false;
             if (view != null) {
-                styleInputs(view);
                 if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+                letters = addKeys();
+                styleInputs(view);
                 card.addView(view, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
                 card.addView(ui.gap(1, 20));
             }
@@ -221,9 +241,10 @@ final class H6Dialog {
             Window w = d.getWindow();
             if (w != null) {
                 w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                w.setLayout(Math.min(ui.px(820), Math.round(ctx.getResources().getDisplayMetrics().widthPixels * 0.8f)), ViewGroup.LayoutParams.WRAP_CONTENT);
+                w.setLayout(Math.min(ui.px(letters ? 1100 : 820), Math.round(ctx.getResources().getDisplayMetrics().widthPixels * 0.8f)), ViewGroup.LayoutParams.WRAP_CONTENT);
                 w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 w.setDimAmount(0.55f);
+                Keys.noCarKeyboard(w);
             }
             return d;
         }
@@ -238,6 +259,33 @@ final class H6Dialog {
                 d.dismiss();
             }});
             return b;
+        }
+
+        /** Text boxes that don't have H6 Dash's keys yet get them here: the number pad, or letters (then true). */
+        private boolean addKeys() {
+            List<EditText> all = new ArrayList<EditText>();
+            inputs(view, all);
+            boolean need = false, numbers = true;
+            for (EditText e : all) {
+                need |= e.getShowSoftInputOnFocus();
+                numbers &= (e.getInputType() & android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_NUMBER;
+            }
+            if (!need) return false;
+            EditText[] ins = all.toArray(new EditText[0]);
+            if (numbers) { view = withPad(ctx, view, ins); return false; }
+            LinearLayout box = ui.col();
+            box.addView(view, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            box.addView(ui.gap(1, 14));
+            box.addView(Keys.letters(ui, false, null, null, ins), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            view = box;
+            ins[0].setSelection(ins[0].getText().length());
+            ins[0].requestFocus();
+            return true;
+        }
+
+        private static void inputs(View v, List<EditText> out) {
+            if (v instanceof EditText) out.add((EditText) v);
+            else if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) inputs(((ViewGroup) v).getChildAt(i), out);
         }
 
         private void styleInputs(View v) {

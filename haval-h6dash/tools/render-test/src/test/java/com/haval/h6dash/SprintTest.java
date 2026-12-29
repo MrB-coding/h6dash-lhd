@@ -192,7 +192,7 @@ public class SprintTest {
         CarPropertyManager.put(Car.P_RPM, 0, 800f);
         CarPropertyManager.put(Car.P_GEAR_SEL, 0, 8);
         CarPropertyManager.put(Car.P_ODO, 0, 61234f);
-        CarPropertyManager.put(Car.P_OIL, 0, 91f);
+        CarPropertyManager.put(Car.P_OIL, 0, 101f);
         Intent i = new Intent().putExtra("demo", false).putExtra("tab", 6);
         ActivityController<MainActivity> ac = Robolectric.buildActivity(MainActivity.class, i).setup();
         MainActivity a = ac.get();
@@ -219,7 +219,8 @@ public class SprintTest {
         assertEquals(59 / 25.0, car.sprint.last[Sprint.E_0_60], 0.35);
         assertEquals(110, car.peaks.max[0], 0.5);
         assertEquals(800 + 45 * 110, car.peaks.max[1], 50);
-        assertEquals("oil from the car", 91, car.peaks.max[4], 1e-9);
+        assertTrue("the car's stuck 101 is never used as oil", Double.isNaN(car.slot[1]) && !(car.peaks.max[4] > 0));
+        assertTrue("and doesn't make a cold engine look warm", Double.isNaN(car.warmth()));
         assertEquals("kept for next time", t100, car.prefs.getFloat("sprint.1.best", Float.NaN), 1e-3);
         shoot(a, "live-perf.png");
 

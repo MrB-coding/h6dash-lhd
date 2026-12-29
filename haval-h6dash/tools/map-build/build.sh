@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes this week's UAE map and speed limits, and map.json that tells the car about them.
+# Makes this week's UAE map, speed limits and lanes, and map.json that tells the car about them.
 #   build.sh <work folder> <https address the files will be downloaded from>
 # Needs pmtiles, curl and python with osmium (PMTILES and PYTHON can point elsewhere). The files end up in <work folder>/out.
 set -euo pipefail
@@ -26,17 +26,22 @@ curl -sfL --retry 3 -o gcc.osm.pbf "$geo"
 roads=$("$py" -c "import osmium,sys; print(osmium.io.Reader(sys.argv[1]).header().get('osmosis_replication_timestamp')[:10].replace('-',''))" gcc.osm.pbf)
 "$py" "$here/make_limits.py" gcc.osm.pbf out/uae-limits.bin "$roads"
 
+# the lanes for turns, from the same extract
+"$py" "$here/make_lanes.py" gcc.osm.pbf out/uae-lanes.bin "$roads"
+
 # nothing goes out that is much smaller or bigger than it should be
 size() { wc -c < "$1" | tr -d ' '; }
-m=$(size out/uae.pmtiles); l=$(size out/uae-limits.bin)
+m=$(size out/uae.pmtiles); l=$(size out/uae-limits.bin); n=$(size out/uae-lanes.bin)
 [ "$m" -gt 80000000 ] && [ "$m" -lt 400000000 ] || { echo "Map is $m bytes: not right"; exit 1; }
 [ "$l" -gt 5000000 ] && [ "$l" -lt 50000000 ] || { echo "Speed limits are $l bytes: not right"; exit 1; }
+[ "$n" -gt 400000 ] && [ "$n" -lt 8000000 ] || { echo "Lanes are $n bytes: not right"; exit 1; }
 [[ $made =~ ^20[0-9]{6}$ && $roads =~ ^20[0-9]{6}$ ]] || { echo "No date in the data"; exit 1; }
 
-mv out/uae.pmtiles "out/uae-$made.pmtiles"; mv out/uae-limits.bin "out/limits-$roads.bin"
+mv out/uae.pmtiles "out/uae-$made.pmtiles"; mv out/uae-limits.bin "out/limits-$roads.bin"; mv out/uae-lanes.bin "out/lanes-$roads.bin"
 sha() { sha256sum "$1" | cut -c1-64; }
 cat > out/map.json <<J
 {"map": {"date": $made, "url": "$base/uae-$made.pmtiles", "size": $m, "sha256": "$(sha "out/uae-$made.pmtiles")"},
- "limits": {"date": $roads, "url": "$base/limits-$roads.bin", "size": $l, "sha256": "$(sha "out/limits-$roads.bin")"}}
+ "limits": {"date": $roads, "url": "$base/limits-$roads.bin", "size": $l, "sha256": "$(sha "out/limits-$roads.bin")"},
+ "lanes": {"date": $roads, "url": "$base/lanes-$roads.bin", "size": $n, "sha256": "$(sha "out/lanes-$roads.bin")"}}
 J
 cat out/map.json

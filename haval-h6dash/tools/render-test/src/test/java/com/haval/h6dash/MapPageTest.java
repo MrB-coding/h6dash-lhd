@@ -119,6 +119,7 @@ public class MapPageTest {
         try {
             Car car = (Car) get(ac.get(), "car");
             car.lat = car.lon = Double.NaN; car.gpsFix = false;   // no position: where the old buttons did nothing
+            prefs().edit().putInt(HomePage.K_VIEW, HomePage.VIEW_NORTH).commit();   // its own zoom; the driving view has another
             HomePage home = (HomePage) ((List<?>) get(ac.get(), "pages")).get(Car.TAB_HOME);
             android.graphics.Canvas cv = new android.graphics.Canvas(Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888));
             Draw d = (Draw) get(get(ac.get(), "dash"), "d");

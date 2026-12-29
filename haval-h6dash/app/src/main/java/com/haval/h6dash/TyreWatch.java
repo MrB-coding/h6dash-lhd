@@ -71,6 +71,14 @@ final class TyreWatch {
 
     synchronized void step(Car c, long now) {
         if (c.demo || now - lastStep < 4000) return;
+        if (lastStep > 0 && lastStep < PhoneClock.SANE && now >= PhoneClock.SANE) {   // the clock was set: move along
+            long by = now - lastStep;
+            for (Sample s : samples) if (s.at < PhoneClock.SANE) s.at += by;
+            for (Sample s : drive) if (s.at < PhoneClock.SANE) s.at += by;   // the cold one is in both lists, moved once
+            if (resetAt > 0 && resetAt < PhoneClock.SANE) resetAt += by;
+            onAt += by;
+            save();
+        }
         lastStep = now;
         boolean on = Auto.running(c);
         if (on && !wasOn) { onAt = now; sampledThisDrive = false; drive.clear(); }
@@ -183,6 +191,10 @@ final class TyreWatch {
                 for (int k = 0; k < 4; k++) s.bar[k] = x.getDouble(k + 1);
                 samples.add(s);
             }
+            // Readings from while the clock said 2020 would count as years old: out, once there are dated ones.
+            boolean dated = false;
+            for (Sample s : samples) if (s.at >= PhoneClock.SANE) dated = true;
+            if (dated) for (int i = samples.size() - 1; i >= 0; i--) if (samples.get(i).at < PhoneClock.SANE) samples.remove(i);
         } catch (Throwable t) { L.w("tyres: load " + t); }
     }
 

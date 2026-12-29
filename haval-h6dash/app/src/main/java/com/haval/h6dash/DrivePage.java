@@ -151,7 +151,7 @@ final class DrivePage extends Page {
             if (car.slotObd[slotIx[i]]) d.text(c, cx + lw + 8, ly - 1, "OBD", 11, Pal.DIM, Draw.MED, Draw.L, 2);
             if (Double.isNaN(v)) {
                 boolean mapped = car.slotMapped[slotIx[i]];
-                d.text(c, cx + cw, ly + 2, mapped ? Draw.DASH : "not found", mapped ? 30 : 15, Pal.FAINT, mapped ? Draw.COND : Draw.MED, Draw.R);
+                d.text(c, cx + cw, ly + 2, mapped ? Draw.DASH : slotIx[i] != 1 ? "not found" : car.obd.address() == null ? "needs OBD plug" : "no reading", mapped ? 30 : 15, Pal.FAINT, mapped ? Draw.COND : Draw.MED, Draw.R);
             } else {
                 d.text(c, cx + cw, ly + 4, String.valueOf(Math.round(v)), 34, hot ? Pal.RED : cold ? Pal.WARN2 : Pal.TEXT, Draw.COND, Draw.R);
             }
@@ -232,8 +232,7 @@ final class DrivePage extends Page {
         d.card(c, x, y, w, h, "FUEL & RANGE", null, 0);
         double fp = car.fuelPct;
         boolean low = (car.fuelLow != null && car.fuelLow == 1) || (!Double.isNaN(fp) && fp < 12);
-        String sub = !Double.isNaN(car.per100Used) ? Draw.f1(car.per100Used) + " L/100 THIS TANK"
-                : car.rangeEst ? "RANGE ESTIMATED" : null;
+        String sub = car.rangeEst ? "RANGE ESTIMATED" : "AT " + Draw.f1(car.range.per100()) + " L/100 KM";   // what the range is worked out with
         if (sub != null) caps(c, d, x + w - 24, y + 38, sub, Pal.DIM);
         float nx = numUnit(c, d, x + 24, y + 128, Draw.f0(car.rangeKm), 78, "km", 26, Double.isNaN(car.rangeKm) ? Pal.FAINT : Pal.TEXT);
         if (!Double.isNaN(car.fuelL)) numUnit(c, d, nx + 34, y + 128, Draw.f0(car.fuelL), 50, "L", 24, Pal.TEXT);

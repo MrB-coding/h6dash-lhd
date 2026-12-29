@@ -27,6 +27,7 @@ Robolectric 4.14 tests that run the real app code at 1920x720 (mdpi) off the car
 | PerfTest | software draw time per tab (about 4 to 9 ms a frame here; the car uses its GPU) |
 | InsetsTest | if the car keeps its 80 px top bar and 100 px left rail, the dashboard and the All data views fit beside them; draws `insets-*.png` with the bars shaded red |
 | StressTest | garbage from the car (Infinity, negatives, 0xFF, wrong types, empty arrays): every screen shows "—" instead of nonsense; draws `stress-*.png` |
+| CallsTest | phone calls inside H6 Dash: the card and its buttons (`call-*.png`), a second call, coming back over the car's call screen and when not to (another app in front, SOS, switched off, asked for the car's screen, after three tries), the switch and example on Connections |
 
 The fake car service lives in `src/test/java/android/car` and `src/test/java/aptiv/support/car`. It is off for the other tests, so they still see "no car".
 

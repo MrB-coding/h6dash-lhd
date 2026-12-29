@@ -28,11 +28,26 @@ final class ClusterBridge {
     static int themeAt(int id) { for (int i = 0; i < THEME.length; i++) if (THEME[i] == id) return i; return -1; }
     /** CarPlay's number in the car's list of navigation apps. */
     static final int APP = 1;
-    /** Arrow numbers as the phone gives them to CarPlay. */
-    static final int LEFT = 1, RIGHT = 2, STRAIGHT = 3, U_TURN = 4, ARRIVE = 12;
+    /** Arrow numbers as the phone gives them to CarPlay (vendor.aptiv.hardware.iap.V1_1.Maneuver_Type_Tag). */
+    static final int LEFT = 1, RIGHT = 2, STRAIGHT = 3, U_TURN = 4,
+            ENTER_ROUNDABOUT = 6, EXIT_ROUNDABOUT = 7, OFF_RAMP = 8, ON_RAMP = 9, ARRIVE = 12,
+            KEEP_LEFT = 13, KEEP_RIGHT = 14, U_TURN_ROUNDABOUT = 19,
+            OFF_RAMP_LEFT = 22, OFF_RAMP_RIGHT = 23, ARRIVE_LEFT = 24, ARRIVE_RIGHT = 25,
+            ROUNDABOUT_EXIT_1 = 28, ROUNDABOUT_EXIT_19 = 46,
+            SHARP_LEFT = 47, SHARP_RIGHT = 48, SLIGHT_LEFT = 49, SLIGHT_RIGHT = 50;
     /** CarPlay's "no turn": the words and distance only. For potholes; best of four ways tried in the car (driver, 2026-12-22). */
     static final int NONE = 0;
     static final int UNIT_KM = 0, UNIT_METRE = 2;
+
+    /** CarPlay icon code for a roundabout exit (1..19 -> 28..46), else generic enter-roundabout (6). */
+    static int roundaboutExit(int exit) {
+        return exit >= 1 && exit <= 19 ? (ROUNDABOUT_EXIT_1 - 1 + exit) : ENTER_ROUNDABOUT;
+    }
+
+    /** Exit number (1..19) encoded in a CarPlay roundabout icon, or 0 if not a numbered roundabout exit. */
+    static int roundaboutExitOf(int arrow) {
+        return arrow >= ROUNDABOUT_EXIT_1 && arrow <= ROUNDABOUT_EXIT_19 ? (arrow - ROUNDABOUT_EXIT_1 + 1) : 0;
+    }
 
     private final Context ctx;
     private Object link;
@@ -93,6 +108,8 @@ final class ClusterBridge {
             put(t, "setNaviApp", int.class, APP);
             put(t, "setNextRoadName", String.class, name);
             put(t, "setNextArrowIcon", int.class, arrow);
+            int rbExit = roundaboutExitOf(arrow);
+            if (rbExit > 0) put(t, "setRoundaboutNumber", int.class, rbExit);
             boolean km = metres >= 1000;
             put(t, "setDistanceToNextArrow", String.class, km ? String.format(Locale.US, "%.1f", metres / 1000.0) : String.valueOf(metres));
             put(t, "setDistanceToNextArrowUnit", int.class, km ? UNIT_KM : UNIT_METRE);
@@ -123,7 +140,19 @@ final class ClusterBridge {
         } catch (Throwable t) { return CarBridge.why(t); }
     }
 
-    String sendTrack(int src, String title, String artist, String album) {
+    String sendTrack(int src, String title, String artist, String album) { return sendTrack(src, title, artist, album, Integer.MIN_VALUE); }   // no picture
+
+    /** The picture for the song's cover place, as Android Auto sends it (2026-12-27): the file first, then the song with the same number. */
+    String sendPicture(int src, int id, byte[] file) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            m.getClass().getMethod("transferFile", int.class, int.class, java.io.InputStream.class).invoke(m, src, id, new java.io.ByteArrayInputStream(file));
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    String sendTrack(int src, String title, String artist, String album, int picture) {
         try {
             Object m = manager();
             if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
@@ -132,7 +161,7 @@ final class ClusterBridge {
             put(t, "setSongName", String.class, title == null ? "" : title);
             put(t, "setArtistName", String.class, artist == null ? "" : artist);
             put(t, "setAlbumName", String.class, album == null ? "" : album);
-            put(t, "setAlbumFileID", int.class, Integer.MIN_VALUE);   // no picture
+            put(t, "setAlbumFileID", int.class, picture);
             send(m, MSG_TRACK, t);
             return null;
         } catch (Throwable t) { return CarBridge.why(t); }

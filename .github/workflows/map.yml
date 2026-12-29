@@ -1,4 +1,4 @@
-# Every Saturday: a fresh UAE map and speed limits from OpenStreetMap, where the car looks for them (MapUpdater.java).
+# Every Saturday: a fresh UAE map, speed limits and lanes from OpenStreetMap, where the car looks for them (MapUpdater.java).
 name: UAE map and speed limits
 on:
   schedule:
@@ -36,10 +36,10 @@ jobs:
         run: |
           gh release view map >/dev/null 2>&1 || gh release create map --latest=false --title "UAE map and speed limits" \
             --notes "Made every week for H6 Dash. Map data © OpenStreetMap contributors (openstreetmap.org/copyright), under the ODbL. Map tiles by Protomaps, road data by Geofabrik."
-          gh release upload map uae-*.pmtiles limits-*.bin --clobber
+          gh release upload map uae-*.pmtiles limits-*.bin lanes-*.bin --clobber
           gh release upload map map.json --clobber    # last, so it never names a file that isn't there yet
           # the last two of each stay, for a car that is halfway through the older one
-          for kind in uae- limits-; do
+          for kind in uae- limits- lanes-; do
             gh release view map --json assets --jq '.assets[].name' | grep "^$kind" | sort -r | tail -n +3 | while read -r old; do gh release delete-asset map "$old" --yes; done
           done
       - name: Keep the schedule on

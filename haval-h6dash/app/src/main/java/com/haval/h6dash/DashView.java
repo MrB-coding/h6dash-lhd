@@ -42,7 +42,8 @@ final class DashView extends View {
     };
     /** Pages without a sub-tab of their own, and the page they open from (the new layout, 2026-12-27). */
     static final String[][] DETAILS = {
-            {"Features", "Vehicle", "All data", "Off-road", "Test", "Run", "Road", "Auto climate", "Guide", "Extras"},
+            {"Home", "Phone"},
+            {"Features", "Vehicle", "All data", "Off-road", "Test", "Run", "Road", "Auto climate", "Guide", "Extras", "Camera"},
             {"Connections", "Map"},
     };
     /** A section whose button flashes for attention (a fill-up to confirm), -1 none. */
@@ -206,12 +207,14 @@ final class DashView extends View {
         c.translate(ox, oy);
         c.scale(s, s);
         Page p = pages.get(current);
+        p.bleedX = ox / s; p.bleedY = oy / s;
         float sl = slide(now);
         if (!p.hasView()) {
             c.save();
             int layer = -1;
             if (sl < 1) {
-                layer = c.saveLayerAlpha(0, Pal.HEAD, Pal.W, Pal.RAIL_Y, Math.round(255 * Math.min(1, 0.25f + sl)));
+                layer = c.saveLayerAlpha(p.fills() ? -p.bleedX : 0, p.fills() ? -p.bleedY : Pal.HEAD, Pal.W + (p.fills() ? p.bleedX : 0),
+                        p.fills() ? Pal.H + p.bleedY : Pal.RAIL_Y, Math.round(255 * Math.min(1, 0.25f + sl)));
                 c.translate(slideDir * 70 * (1 - sl), 0);
             }
             c.translate(0, Pal.PTY);
@@ -225,13 +228,24 @@ final class DashView extends View {
         }
         placeMap(p, sl);
         header(c);
-        if (!cameraMode) rail(c);
+        if (barShown()) rail(c);
         ripple(c, now);
         c.restore();
         // Tab slides and taps at the screen's own rate; the gliding numbers and bars (nearly always moving
         // while driving) at 25 frames a second, which looks the same and costs the head unit far less (2026-12-19)
         if (sl < 1 || now - ripAt < RIPPLE_MS) postInvalidateOnAnimation();
         else if (d.moving) postInvalidateDelayed(40);
+    }
+
+    /** The bottom bar is there, except over the camera, and over Home's full map until its menu button is tapped. */
+    private boolean barShown() {
+        Page p = pages.get(current);
+        return !cameraMode && (!p.fills() || p.barUp() || flashSection >= 0);
+    }
+    /** Over a full page the header has no strip of its own: its texts get a pill to stand on. */
+    private void pill(Canvas c, float x0, float x1) {
+        d.rect(c, x0, 8, x1 - x0, 60, 30, Pal.CARD);
+        d.rectS(c, x0, 8, x1 - x0, 60, 30, 0, Pal.EDGE, 1);
     }
 
     /** A soft ring spreading from where the finger touched, so every tap answers at once. */
@@ -263,9 +277,11 @@ final class DashView extends View {
         // left: clock (tap: day / night look), outside temperature, status chips
         String clock = (android.text.format.DateFormat.is24HourFormat(getContext()) ? clock24 : clock12).format(new Date());
         float x = 32;
+        boolean fills = pages.get(current).fills();
+        if (fills) pill(c, 12, x + d.width(clock, 36, Draw.COND) + (Double.isNaN(car.outsideC) ? 0 : 18 + d.width(Math.round(car.outsideC) + "°", 34, Draw.COND)) + 20);
         x += d.text(c, x, 53, clock, 36, Pal.TEXT, Draw.COND, Draw.L) + 18;
         clockX1 = x;
-        if (!Double.isNaN(car.outsideC)) x += d.text(c, x, 52, Math.round(car.outsideC) + "°", 34, Pal.SILVER, Draw.COND, Draw.L) + 20;   // was 26 ("a bit small", 2026-12-20)
+        if (!Double.isNaN(car.outsideC)) x += d.text(c, x, 52, Math.round(car.outsideC) + "°", 34, Pal.SILVER, Draw.COND, Draw.L) + (fills ? 32 : 20);   // was 26 ("a bit small", 2026-12-20)
         String src = car.sourceLabel();
         int dot = "LIVE".equals(src) ? Pal.GREEN : "NO DATA".equals(src) ? Pal.RED : Pal.WARN;
         // status only when it isn't normal: a LIVE chip on every screen is noise (docs/UX.md)
@@ -299,8 +315,8 @@ final class DashView extends View {
         float bannerEnd = r;
         for (RectF f : subRects) f.setEmpty();
         backR.setEmpty();
-        if (k >= 0 && secPages[k].length > 1) {
-            for (int m = secPages[k].length - 1; m >= 0; m--) {
+        if (k >= 0 && (secPages[k].length > 1 || tabOf(current) != current)) {
+            for (int m = secPages[k].length - 1; m >= 0 && secPages[k].length > 1; m--) {
                 int pi = secPages[k][m];
                 if (!visible(pi)) continue;
                 String lab = subLabel(pages.get(pi).name);
@@ -313,7 +329,7 @@ final class DashView extends View {
                 subPage[m] = pi;
                 r = bx - 6;
             }
-            // a page opened from Extra features or Connections: the way back to it
+            // a page opened from Extra features, Connections or Home: the way back to it
             if (tabOf(current) != current) {
                 float w = 66 + d.width("Back", 20, Draw.MED), bx = r - 8 - w;
                 d.rect(c, bx, 12, w, 52, 26, Pal.CARD2);
@@ -421,6 +437,7 @@ final class DashView extends View {
         float volLab = d.width("VOL", 16, Draw.MED) + 20, vW = 64;
         if (vol >= 0 && x1 - x > gap + volLab + bw + vW + bw + 160) {
             x += gap;
+            if (pages.get(current).fills()) pill(c, x - 20, x + volLab + bw + vW + bw + 4);
             d.text(c, x, cy + 6, "VOL", 16, Pal.DIM, Draw.MED, Draw.L, 2f);
             x += volLab;
             quickBtn(c, x, cy, bw, "−", ctl, qvMinus);
@@ -651,7 +668,7 @@ final class DashView extends View {
                 float px = (e.getX() - ox) / s / Pal.PS, py = ((e.getY() - oy) / s - Pal.PTY) / Pal.PS;
                 if (!dragging && !p.hasView() && Math.hypot(e.getX() - downX, e.getY() - downY) > 14 * s) {   // any direction: Home's sliders go sideways
                     float dy = (downY - oy) / s;
-                    if (dy > Pal.HEAD && dy < Pal.RAIL_Y)
+                    if (p.fills() ? !onHeader((downX - ox) / s, dy) && !(barShown() && dy >= Pal.RAIL_Y) : dy > Pal.HEAD && dy < Pal.RAIL_Y)
                         dragging = p.dragStart((downX - ox) / s / Pal.PS, (dy - Pal.PTY) / Pal.PS);
                 }
                 if (dragging) { p.dragMove(px, py); invalidate(); }
@@ -697,15 +714,27 @@ final class DashView extends View {
         return true;
     }
 
+    /** Over a full page only the header's own things take a finger; between them it's the page (the map). */
+    private boolean onHeader(float x, float y) {
+        if (y > Pal.HEAD) return false;
+        for (RectF r : new RectF[]{qvMinus, qvPlus, qtMinus, qtPlus, qfMinus, qfPlus, qtValue, songR, eqR, backR, appsR}) if (r.contains(x, y)) return true;
+        for (RectF r : subRects) if (r.contains(x, y)) return true;
+        return x <= clockX1 || (bannerX1 > 0 && x >= 300 && x <= bannerX1) || (hbX0 >= 0 && x >= hbX0 - 10 && x <= hbX1 + 10)
+                || (modeX0 >= 0 && x >= modeX0 - 8 && x <= modeX1 + 8) || (warnX0 >= 0 && x >= warnX0 - 8 && x <= warnX1 + 8);
+    }
+
     /** A tap in design units (1920 x 720). */
     void tapAt(float x, float y) {
-        if (y >= Pal.RAIL_Y && !cameraMode) {
+        Page p = pages.get(current);
+        boolean bar = barShown();
+        if (p.fills()) { p.barAway(); invalidate(); }   // the bar goes at the next tap, wherever it is
+        if (y >= Pal.RAIL_Y && bar) {
             if (x < HAVAL_W) { host.onHome(); return; }   // HAVAL: the car's home screen
             int i = (int) ((x - HAVAL_W) / SLOT_W);
             if (i >= 0 && i < SECTIONS.length && secLast[i] >= 0) host.onTab(secLast[i]);
             return;
         }
-        if (y <= Pal.HEAD) {
+        if (y <= Pal.HEAD && (!p.fills() || onHeader(x, y))) {
             if (quickTap(x, y)) return;
             if (songR.contains(x, y)) { host.onSong(songR.left + 10, songR.right - 10); return; }   // the song card
             if (eqR.contains(x, y) && car.music != null) { car.music.playPause(); return; }      // play / pause
@@ -720,7 +749,6 @@ final class DashView extends View {
             if (x >= 16 && x <= clockX1) { host.onClock(); return; }   // the clock: day / night look
             return;
         }
-        Page p = pages.get(current);
         if (!p.hasView() && p.tap(x / Pal.PS, (y - Pal.PTY) / Pal.PS)) invalidate();
     }
 

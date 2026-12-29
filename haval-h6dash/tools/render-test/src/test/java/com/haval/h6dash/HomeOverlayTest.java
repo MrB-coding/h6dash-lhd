@@ -38,7 +38,9 @@ public class HomeOverlayTest {
     private TyreWatch tw;
     private boolean ready = true;
     private double pad;
-    private int pans;
+    private int pans, hPx = 458;
+    private double zoom, tilt, bearing;
+    private String roadName = "Sheikh Zayed Road";
 
     @Before public void open() throws Exception {
         for (Class<?> k : new Class<?>[]{RoadWatch.class, TyreWatch.class}) { Field f = k.getDeclaredField("instance"); f.setAccessible(true); f.set(null, null); }
@@ -57,10 +59,10 @@ public class HomeOverlayTest {
             switch (m.getName()) {
                 case "ready": return ready;
                 case "problem": return ready ? "" : "No map on the car yet";
-                case "roadAt": return "Sheikh Zayed Road";
-                case "heightPx": return 458; case "widthPx": return 1188;
+                case "roadAt": return roadName;
+                case "heightPx": return hPx; case "widthPx": return 1188;
                 case "bearing": return 0.0;
-                case "follow": pad = (Float) v[4]; return null;
+                case "follow": bearing = (Double) v[2]; zoom = (Double) v[3]; pad = (Float) v[4]; tilt = (Double) v[6]; return null;
                 case "panBy": pans++; return null;
                 case "toView": return new float[]{594, 230};
                 default: return null;
@@ -188,11 +190,142 @@ public class HomeOverlayTest {
         assertTrue(rect("openB").isEmpty());
     }
 
+    /** The whole screen is map: header, music, climate and the rest only float on it; the bottom bar comes when asked. */
+    @Test public void maxedOutMap() throws Exception {
+        car.outsideC = 31; car.speedKmh = 82; car.lat = 25.2; car.lon = 55.3; car.headingDeg = 0; car.gpsFix = true; car.fixAt = car.lastFixMs = System.currentTimeMillis();
+        car.music.title = "Blinding Lights"; car.music.artist = "The Weeknd"; car.music.playing = true;
+        screen("fm-card"); double z = zoom;
+        tap(rect("fullB")); hPx = 720; screen("fm-day");
+        RectF hole = rect("hole");
+        assertTrue(hole.toString(), hole.left <= 0 && hole.top <= 0 && hole.right >= 1920 && hole.bottom >= 720);
+        assertTrue("remembered", car.prefs.getBoolean(HomePage.K_FULL, false));
+        assertTrue("same scale, more around: " + z + " / " + zoom, Math.abs(z - zoom) < 0.1);
+        String[] all = {"menuB", "roadR", "playBtn", "nextBtn", "tDown", "tUp", "fDown", "fUp", "searchB", "navBtn", "upB", "fullB"};
+        for (int i = 0; i < all.length; i++) {
+            RectF r = rect(all[i]);
+            assertTrue(all[i] + r, !r.isEmpty() && hole.contains(r));
+            assertFalse(all[i] + " is no drag", home.dragStart(r.centerX(), r.centerY()));
+            for (int k = 0; k < i; k++) assertFalse(all[i] + " on " + all[k], RectF.intersects(r, rect(all[k])));
+        }
+        // the header's own things still work; between them it's the map
+        DashView dash = (DashView) get(a, "dash");
+        java.lang.reflect.Method on = DashView.class.getDeclaredMethod("onHeader", float.class, float.class); on.setAccessible(true);
+        assertEquals(true, on.invoke(dash, 60f, 40f));
+        RectF vol = (RectF) get(dash, "qvPlus");
+        assertEquals(false, on.invoke(dash, 1100f, 40f));
+        assertEquals(true, on.invoke(dash, ((RectF) get(dash, "appsR")).centerX(), 40f));
+        // the bottom bar: away, so a tap there is the page's; the menu button brings it, the next tap puts it away
+        dash.tapAt(rect("searchB").left - 6, 700);
+        assertEquals(Car.TAB_HOME, get(dash, "current"));
+        RectF menu = rect("menuB");
+        dash.tapAt(menu.centerX(), menu.centerY()); screen("fm-bar");
+        assertTrue(home.barUp()); assertTrue("nothing under the bar", rect("menuB").isEmpty() && rect("playBtn").isEmpty());
+        dash.tapAt(900, 300); assertFalse(home.barUp());
+        dash.tapAt(menu.centerX(), menu.centerY()); screen(null);
+        float[] go = DashView.railItem(1); dash.tapAt(go[0], go[1]);
+        assertNotEquals("the bar changes page", Car.TAB_HOME, get(dash, "current"));
+        assertFalse(home.barUp());
+        dash.setCurrent(Car.TAB_HOME);
+        // everything at once, a route, and night
+        rw.beltOff = 1; tyre(1); Auto.leaveAt = System.currentTimeMillis() + 60000; car.winPos[0] = Car.POS_UP + 1; car.androidAuto = 1;
+        car.prefs.edit().putBoolean(Features.K_POTHOLES, true).commit();
+        pump(400); screen("fm-busy");
+        for (RectF n : notes()) for (String b : all) assertFalse(b, RectF.intersects(n, rect(b)));
+        tap(rect("moreB")); screen("fm-busy-all");
+        for (RectF n : notes()) for (String b : all) assertFalse(b, RectF.intersects(n, rect(b)));
+        tap(rect("openB")); screen("fm-busy-open"); tap(rect("leaveB"));
+        car.prefs.edit().putInt("theme", Car.THEME_NIGHT).commit(); Pal.apply(true);
+        rw.beltOff = 0; tw.alert[1] = null; Auto.leaveAt = 0; car.music.title = null; screen("fm-night");
+        tap(rect("fullB")); screen("fm-back");
+        assertFalse(home.fills()); assertFalse(rect("musicR").isEmpty());
+        // no map: never a full screen without a way out
+        car.prefs.edit().putBoolean(HomePage.K_FULL, true).commit(); ready = false; screen(null);
+        assertFalse(home.fills());
+    }
+
+    /** Real values everywhere, a route on, the longest names: nothing lies on anything else. */
+    @Test public void maxedOutMapFullOfThings() throws Exception {
+        car.outsideC = 41; car.speedKmh = 118; car.lat = 25.2; car.lon = 55.3; car.headingDeg = 0; car.gpsFix = true; car.fixAt = car.lastFixMs = System.currentTimeMillis();
+        car.tDriver = 22.5; car.fan = 3; car.mediaVol = 14; car.driveMode = 0; car.androidAuto = 1;
+        car.winPos[0] = Car.POS_UP + 1; car.winPos[1] = Car.POS_UP + 1; rw.beltOff = 1; tyre(1);
+        car.music.title = "A very long song title that goes on and on (Remastered 2019)"; car.music.artist = "Somebody and the Somebodies"; car.music.playing = true;
+        roadName = "Sheikh Mohammed Bin Rashid Al Maktoum Boulevard";
+        car.prefs.edit().putBoolean(HomePage.K_FULL, true).putBoolean(Features.K_POTHOLES, true).commit();
+        hPx = 720; screen("fm-long"); apart();
+        assertFalse("volume is up there", ((RectF) get(get(a, "dash"), "qvPlus")).isEmpty());
+        try {
+            MapNav.dest = new MapNav.Place("Dubai International Airport Terminal 3", "", 25.25, 55.36, 9000);
+            MapNav.progress = new MapNav.Progress(ClusterBridge.RIGHT, 350, "Turn right", "Al Khail Road", 9000, 700, false, false);
+            screen("fm-route"); apart();
+            assertFalse(rect("stopNavB").isEmpty());
+            // the lanes: worked out with the exit's sign, then painted arrows; gone when alerts or the open windows need the place
+            turn(900, new LaneGuide.Lanes(6, 0b110000, null, "43 · Al Barsha · Umm Suqeim Street"));
+            screen("fm-lanes"); apart(); assertFalse(rect("laneR").isEmpty());
+            turn(1500, MapNav.progress.lanes); screen(null); assertTrue("too far off yet", rect("laneR").isEmpty());
+            turn(180, new LaneGuide.Lanes(5, 0b00011, new int[]{LaneGuide.REVERSE | LaneGuide.LEFT, LaneGuide.LEFT, LaneGuide.THROUGH, LaneGuide.THROUGH | LaneGuide.SLIGHT_RIGHT, LaneGuide.RIGHT}, ""));
+            screen("fm-lanes-arrows"); apart(); assertFalse(rect("laneR").isEmpty());
+            slide((View) get(a, "dash"), 1100, 420); screen("fm-lanes-recentre"); assertFalse(rect("recB").isEmpty()); apart(); tap(rect("recB")); screen(null);
+            tap(rect("openB")); screen(null); assertTrue("the windows' box is there", rect("laneR").isEmpty()); tap(rect("leaveB"));
+            Auto.leaveAt = System.currentTimeMillis() + 60000; screen(null); tap(rect("moreB")); screen("fm-lanes-alerts"); apart();
+            Auto.leaveAt = 0;
+            car.prefs.edit().putBoolean(HomePage.K_FULL, false).commit(); hPx = 458; screen("fm-lanes-small"); apart();
+            assertFalse("the lanes hide the car", RectF.intersects(rect("laneR"), rect("carAt")));
+            car.prefs.edit().putBoolean(HomePage.K_FULL, true).commit(); hPx = 720; screen(null);
+        } finally { MapNav.stop(); }
+        // a slide between the header's pills moves the map, one on a pill doesn't
+        pans = 0; DashView dash = (DashView) get(a, "dash");
+        slide(dash, 1250, 40); assertTrue("the map moved", pans > 0);
+        pans = 0; RectF m = rect("musicR"); slide(dash, m.centerX(), m.centerY()); assertEquals(0, pans);
+    }
+    private static void turn(double m, LaneGuide.Lanes l) { MapNav.progress = new MapNav.Progress(l.use == 3 ? ClusterBridge.LEFT : ClusterBridge.RIGHT, m, l.use == 3 ? "Turn left" : "Exit right", "Al Khail Road", 9000, 700, false, false, l); }
+    private void slide(View v, float x, float y) {
+        float s = 1820 / 1920f, oy = (720 - 720 * s) / 2; long t = android.os.SystemClock.uptimeMillis();
+        float[] dx = {0, 40, 80, 80}; int[] what = {0, 2, 2, 1};
+        for (int i = 0; i < 4; i++) {
+            android.view.MotionEvent e = android.view.MotionEvent.obtain(t, t + i * 20, what[i], x * s + dx[i], y * s + oy, 0);
+            v.dispatchTouchEvent(e); e.recycle();
+        }
+    }
+    private void apart() throws Exception {
+        String[] all = {"menuB", "roadR", "musicR", "climR", "addB", "searchB", "navBtn", "stopNavB", "upB", "fullB", "openB", "recB", "laneR"};
+        for (int i = 0; i < all.length; i++) {
+            RectF r = rect(all[i]); if (r.isEmpty()) continue;
+            for (int k = 0; k < i; k++) { RectF q = new RectF(rect(all[k])); q.inset(6, 6); assertFalse(all[i] + " on " + all[k], RectF.intersects(r, q)); }
+            for (RectF n : notes()) assertFalse("alert on " + all[i], RectF.intersects(n, r));
+        }
+    }
+
     @Test public void aFingerOnAnAlertDoesNotMoveTheMap() throws Exception {
         rw.beltOff = 1; draw(null);
         RectF n = notes().get(0);
         assertFalse(home.dragStart(n.centerX(), n.centerY()));
         assertTrue("beside it: the map", home.dragStart(rect("hole").centerX(), n.top - 60));
+    }
+
+    /** The round button: 3D driving view, north up, the road ahead up; the first leans and zooms by speed, the others never. */
+    @Test public void drivingViewLeansAndZooms() throws Exception {
+        car.lat = 25.2; car.lon = 55.3; car.headingDeg = 90; car.gpsFix = true;
+        fixes(0, 1); double parked = zoom;
+        assertEquals("flat when parked", 0, tilt, 0.01); assertEquals(90, bearing, 0);
+        fixes(110, 6);
+        assertTrue("leans: " + tilt, tilt > 30); assertTrue("shows more: " + parked + " / " + zoom, zoom < parked - 0.7);
+        assertTrue("the car sits low", pad > 0);
+        car.headingDeg = 0; draw("ov-3d");   // pictures with the arrow pointing up
+        Pal.apply(true); draw("ov-3d-night"); Pal.apply(false); car.headingDeg = 90;
+        tap(rect("upB")); draw(null); double own = zoom;
+        assertEquals("north up", 0, bearing, 0); assertEquals("flat", 0, tilt, 0);
+        fixes(20, 2); assertEquals("its own zoom, whatever the speed", own, zoom, 0.001);
+        tap(rect("upB")); draw("ov-ahead"); assertEquals(90, bearing, 0); assertEquals(0, tilt, 0); assertEquals(own, zoom, 0.001);
+        tap(rect("upB")); draw(null); assertTrue("back to 3D", tilt > 20);
+        // a pinch in 3D is kept for 3D only
+        RectF h = rect("hole"); double before = zoom;
+        assertTrue(home.pinchStart(h.centerX() - 50, h.centerY(), h.centerX() + 50, h.centerY()));
+        home.pinchMove(1.5f, h.centerX(), h.centerY()); home.pinchEnd(); draw(null);
+        assertTrue("closer", zoom > before + 0.4);
+        assertEquals(400, car.prefs.getFloat(HomePage.K_DRIVE_SPAN, 0), 1); assertFalse(car.prefs.contains(HomePage.K_SPAN));
+    }
+    private void fixes(double kmh, int n) throws Exception {
+        for (int i = 0; i < n; i++) { car.speedKmh = kmh; car.fixAt = car.lastFixMs = System.currentTimeMillis(); draw(null); if (n > 1) Thread.sleep(1000); }
     }
 
     @Test public void potholesOnlyWhenSwitchedOn() throws Exception {
@@ -246,6 +379,27 @@ public class HomeOverlayTest {
         assertFalse(rect("recB").isEmpty());
     }
 
+    @Test public void aPinchWithOneFingerStillKeepsFollowing() throws Exception {
+        car.lat = 25.2; car.lon = 55.3; car.gpsFix = true; fixes(0, 1); double before = zoom;
+        touch(DOWN, 1200, 300); touch(DOWN2, 1200, 300, 1300, 300);
+        for (int i = 1; i <= 6; i++) touch(MOVE, 1200, 300, 1300 + i * 40, 300);
+        touch(UP2, 1200, 300, 1540, 300); touch(UP, 1200, 300);
+        draw(null);
+        assertEquals("not dragged", 0, pans); assertTrue("still follows", rect("recB").isEmpty());
+        assertTrue("closer", zoom > before + 0.5);
+    }
+
+    /** In the driving view: a dragged map stays where it was put while the car drives on, and Re-centre leans it back over the car. */
+    @Test public void recentreInTheDrivingView() throws Exception {
+        car.lat = 25.2; car.lon = 55.3; car.headingDeg = 0; car.gpsFix = true;
+        fixes(80, 4); assertTrue("leans", tilt > 20);
+        touch(DOWN, 1200, 300); touch(MOVE, 1250, 320); touch(MOVE, 1300, 340); touch(UP, 1300, 340);
+        zoom = -1; fixes(80, 2);
+        assertEquals("the camera is left alone", -1, zoom, 0); assertFalse(rect("recB").isEmpty());
+        tap(rect("recB")); draw(null);
+        assertTrue("over the car again, leaning", zoom > 0 && tilt > 20); assertTrue(rect("recB").isEmpty());
+    }
+
     @Test public void recentreAtNight() throws Exception {
         car.prefs.edit().putInt("theme", Car.THEME_NIGHT).commit(); Pal.apply(true); draw(null);
         touch(DOWN, 1200, 300); touch(MOVE, 1300, 340); touch(UP, 1300, 340);
@@ -271,6 +425,21 @@ public class HomeOverlayTest {
         if (name == null) return;
         File dir = new File(System.getProperty("out.dir", "/tmp/work/renders")); dir.mkdirs();
         try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+    /** The window as on the car, header and bar too, over a make-believe map. */
+    private void screen(String name) throws Exception {
+        View dash = (View) get(a, "dash");
+        Bitmap b = Bitmap.createBitmap(1820, 720, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.saveLayer(0, 0, 1820, 720, null); dash.draw(c); c.restore();
+        if (name == null) return;
+        Bitmap o = Bitmap.createBitmap(1820, 720, Bitmap.Config.ARGB_8888); Canvas oc = new Canvas(o);
+        oc.drawColor(Pal.night ? 0xFF1B2420 : 0xFFDDE6D5);
+        android.graphics.Paint p = new android.graphics.Paint(1); p.setColor(Pal.night ? 0xFF3A4A44 : 0xFFFFFFFF); p.setStrokeWidth(14);
+        for (int i = -4; i < 14; i++) { oc.drawLine(i * 160, 0, i * 160 + 300, 720, p); oc.drawLine(0, i * 110, 1820, i * 110 - 160, p); }
+        oc.drawBitmap(b, 0, 0, null);
+        File dir = new File(System.getProperty("out.dir", "/tmp/work/renders")); dir.mkdirs();
+        try (FileOutputStream f = new FileOutputStream(new File(dir, name + ".png"))) { o.compress(Bitmap.CompressFormat.PNG, 100, f); }
     }
     private static void pump(long ms) throws Exception {
         for (long t = 0; t < ms; t += 100) { Thread.sleep(100); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); }

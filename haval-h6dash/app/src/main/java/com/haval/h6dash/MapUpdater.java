@@ -99,6 +99,11 @@ final class MapUpdater {
             fetch(lim, new File(d, "limits.part"), new File(d, SpeedLimits.FILE), "speed limits");
             got = true;
         }
+        JSONObject lanes = j.optJSONObject("lanes");   // not in the lists made before 27 Dec 2026
+        if (lanes != null && lanes.getInt("date") > LaneGuide.date(LaneGuide.file(c))) {
+            fetch(lanes, new File(d, "lanes.part"), LaneGuide.file(c), "lanes");
+            got = true;
+        }
         File cur = new File(d, MAP), next = new File(d, NEXT);
         int have = Math.max(mapDate(cur), mapDate(next)), there = map.getInt("date");
         if (there > have && (all || days(there) - days(have) >= MAP_DAYS)) {

@@ -27,6 +27,13 @@ abstract class Page {
     boolean animating() { return false; }
     /** The part of the page the map shows through (page units), or null. */
     android.graphics.RectF mapHole() { return null; }
+    /** The page has the whole screen: the header floats over it and the bottom bar is away until barUp() (Home's full map). */
+    boolean fills() { return false; }
+    /** With fills(): whether the bottom bar is out now; barAway() puts it away. */
+    boolean barUp() { return false; }
+    void barAway() {}
+    /** How far the screen goes on past the 1920 x 720 page, left / right and top / bottom (page units); DashView sets it. */
+    float bleedX, bleedY;
     /** The page shows the road alerts itself, so the header leaves them out. */
     boolean showsAlerts() { return false; }
     String headerButton() { return null; }

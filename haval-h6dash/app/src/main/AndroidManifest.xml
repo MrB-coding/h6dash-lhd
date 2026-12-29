@@ -24,6 +24,7 @@
     <uses-permission android:name="android.car.permission.CAR_CLIMATE" />
     <!-- Trail page: GPS altitude/heading. Camera page: preview on request. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- OBD backup: talk to a paired Bluetooth ELM327 dongle (mode 01 reads only). -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
@@ -35,9 +36,18 @@
     <!-- Comfort › Sound: the equaliser and loudness on the output mix (2026-12-19). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />   <!-- the Wi-Fi button switches it on first -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.SET_TIME" />   <!-- PhoneClock -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />   <!-- switches EngineerFill on and off -->
+
+    <!-- Phone calls in H6 Dash (2026-12-27): hear about calls, the caller's name, and come back over the car's call screen. -->
+    <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+    <uses-permission android:name="android.permission.REAL_GET_TASKS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
@@ -68,6 +78,12 @@
             </intent-filter>
         </activity>
         <service android:name=".AutoService" android:exported="false" />
+        <!-- phone calls: Android itself starts this when there's a call (CallService) -->
+        <service android:name=".CallService" android:exported="true" android:permission="android.permission.BIND_INCALL_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
         <!-- fills in the owner's password in the car's Engineer Mode; on for a few seconds, only when asked (EngineerFill) -->
         <service android:name=".EngineerFill" android:exported="true" android:label="H6 Dash password"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

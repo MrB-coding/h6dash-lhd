@@ -299,7 +299,7 @@ final class Car {
     private long tick;
     /** The tab on screen (MainActivity sets it). Values only that tab shows are read less often elsewhere. */
     volatile int tab = 0;
-    static final int TAB_DRIVE = 0, TAB_TRAIL = 2, TAB_CLIMATE = 3, TAB_PERF = 6, TAB_CABIN = 7, TAB_HEALTH = 12, TAB_FUEL = 13, TAB_RUN = 14, TAB_ROAD = 15, TAB_AUTO = 9, TAB_SETTINGS = 11, TAB_CONNECTIONS = 16, TAB_MAP = 22, TAB_FEATURES = 23, TAB_VEHICLE = 4, TAB_DATA = 5, TAB_OFFROAD = 8, TAB_TEST = 10, TAB_SOUND = 19, TAB_GUIDE = 20, TAB_EXTRAS = 21, TAB_AUTOCLIM = 17, TAB_HOME = 18;
+    static final int TAB_DRIVE = 0, TAB_TRAIL = 2, TAB_CLIMATE = 3, TAB_PERF = 6, TAB_CABIN = 7, TAB_HEALTH = 12, TAB_FUEL = 13, TAB_RUN = 14, TAB_ROAD = 15, TAB_AUTO = 9, TAB_SETTINGS = 11, TAB_CONNECTIONS = 16, TAB_MAP = 22, TAB_FEATURES = 23, TAB_PHONE = 24, TAB_CAMERA = 25, TAB_VEHICLE = 4, TAB_DATA = 5, TAB_OFFROAD = 8, TAB_TEST = 10, TAB_SOUND = 19, TAB_GUIDE = 20, TAB_EXTRAS = 21, TAB_AUTOCLIM = 17, TAB_HOME = 18;
     private volatile long lastData;
 
     Car(Context c) {
@@ -323,6 +323,7 @@ final class Car {
         for (Trip t : trips) t.load(prefs);
         demoTrips();
         sprint.load(prefs);
+        range = new RangeLearn(prefs);
         driveLog = new DriveLog(ctx);
         peaks.since = System.currentTimeMillis();
         demoPerf();
@@ -357,6 +358,22 @@ final class Car {
     /** L/100 km over the last few hundred km of logbook drives (set by the logbook), NaN until known. */
     volatile double recentPer100 = Double.NaN;
 
+    /** Works out the range, as the car doesn't give the cluster's own. Set up with the preferences. */
+    RangeLearn range;
+    /**
+     * The car's own odometer in whole km (vendor 0x2170181b, checked against the dash); the standard one reads 0 on
+     * this car. Only the range uses it: it isn't shown anywhere.
+     */
+    static final int P_V_ODO = 0x2170181b;
+    volatile double carOdoKm = Double.NaN;
+    /** The driver typed what the cluster shows. */
+    boolean matchRange(double km) {
+        if (!range.match(km, fuelL, !Double.isNaN(carOdoKm) ? carOdoKm : odoKm > 0 ? odoKm : Double.NaN)) return false;
+        rangeEst = false; rangeKm = range.range(fuelL);
+        return true;
+    }
+    static double carOdo(long raw) { return raw <= 0 || raw > 999999 ? Double.NaN : raw; }
+
     private void readGwm() {
         if (demo) { fuelObd = false; return; }
         fuelL = sane(obd.gwm(Elm.G_FUEL_L), 0, 200);
@@ -368,10 +385,8 @@ final class Car {
         double km = t.km(), used = t.litres(tankL);
         per100Used = km >= 30 && used >= 2 ? sane(used / km * 100, 3, 40) : Double.NaN;
         if (haveL && Double.isNaN(clusterRangeKm(aptiv.live(F_CLUSTER_RANGE)))) {
-            // this tank's own consumption once it has 30 km; before that, the last few hundred km of drives
-            double recent = Double.isNaN(per100Used) ? recentPer100 : Double.NaN;
-            rangeEst = Double.isNaN(per100Used) && Double.isNaN(recent);
-            rangeKm = fuelL * 100 / (!Double.isNaN(per100Used) ? per100Used : !Double.isNaN(recent) ? recent : DEFAULT_PER100);
+            rangeEst = range.guess();
+            rangeKm = range.range(fuelL);
         } else rangeEst = false;
         double tg = obd.gwm(Elm.G_BOOST_TGT), baro = !Double.isNaN(baroKpa) ? baroKpa : obd.value(Elm.PID_BARO);
         if (Double.isNaN(baro)) baro = 100;
@@ -437,11 +452,12 @@ final class Car {
         if (demo) { headFuelL = 16.0; serviceKm = 14146; return; }
         byte[] f = bytes(P_V_FUEL), sv = bytes(P_V_SERVICE), od = bytes(P_V_OVERDUE);
         headFuelL = fuelLitres(le(f, 4));
+        carOdoKm = carOdo(le(bytes(P_V_ODO), 4));
         readTank();
         if (!Double.isNaN(headFuelL) && !prefs.getBoolean(K_FUEL_LITRES, false)) prefs.edit().putBoolean(K_FUEL_LITRES, true).apply();
         long s = le(sv, 4), d = le(od, 4);
         overdueKm = d <= 0 || d > 100000 ? null : Integer.valueOf((int) d);
-        serviceKm = serviceFrom(s, overdueKm != null, odoKm);
+        serviceKm = serviceFrom(s, overdueKm != null, !Double.isNaN(carOdoKm) ? carOdoKm : odoKm);
     }
 
     static final String K_SVC_KM = "svc.km", K_SVC_ODO = "svc.odo";
@@ -450,18 +466,20 @@ final class Car {
      * The car sends its service countdown now and then (an on-change value): until it does after a start,
      * reading it gives 0 (driver, 2026-12-20: "km to service shows 0 now"). So the last real reading is kept
      * with the odometer at the time, and a 0 without "overdue" counts down from that instead.
+     * An odometer of 0 is no reading (the standard one on this car): it stood still, so the countdown did too.
      */
     Integer serviceFrom(long s, boolean overdue, double odo) {
         if (s < 0 || s > 100000) return null;
+        if (odo <= 0) odo = Double.NaN;
         if (s > 0) {
-            if (!Double.isNaN(odo) && (prefs.getInt(K_SVC_KM, -1) != (int) s))
+            if (!Double.isNaN(odo) && (prefs.getInt(K_SVC_KM, -1) != (int) s || prefs.getFloat(K_SVC_ODO, 0) <= 0))
                 prefs.edit().putInt(K_SVC_KM, (int) s).putFloat(K_SVC_ODO, (float) odo).apply();
             return (int) s;
         }
         if (overdue) return 0;
         int km = prefs.getInt(K_SVC_KM, -1);
         float at = prefs.getFloat(K_SVC_ODO, Float.NaN);
-        if (km <= 0 || Float.isNaN(at) || Double.isNaN(odo)) return null;   // nothing known yet: "not reported"
+        if (km <= 0 || Float.isNaN(at) || at <= 0 || Double.isNaN(odo)) return null;   // nothing known yet: "not reported"
         long left = Math.round(km - Math.max(0, odo - at));
         return left > 0 ? Integer.valueOf((int) left) : 0;
     }
@@ -627,6 +645,7 @@ final class Car {
         fuelWasSettled = trusted;
         smoothFuel(now);
         boolean settled = fuelSettled(now);
+        if (settled && !demo) range.step(fuelL, !Double.isNaN(carOdoKm) ? carOdoKm : odoKm > 0 ? odoKm : Double.NaN, Double.isNaN(speedKmh) || speedKmh < 3);
         double odo = odoKm, fuel = settled ? fuelPctSmooth : Double.NaN, sp = speedKmh;
         boolean haveAny = !Double.isNaN(odo) || !Double.isNaN(sp);
         if (!haveAny) return;
@@ -673,6 +692,7 @@ final class Car {
     private volatile int gen;
 
     void start() {
+        MapNav.restore(this);   // the app was closed on the way: carry on with the directions
         Auto.claim(this);
         if (running) return;
         if (!demo) for (Trip t : trips) t.load(prefs);   // the background car counted while this one was away
@@ -961,6 +981,8 @@ final class Car {
         if (slow && Auto.owns(this)) { try { controls.holdClusterTheme(); } catch (Throwable t) { L.w("cluster theme: " + t); } }
         if (slow && Auto.owns(this)) { try { CarSound.tick(this); } catch (Throwable t) { L.w("car sound: " + t); } }
         if (slow && Auto.owns(this)) { try { WindowAuto.tick(this); } catch (Throwable t) { L.w("window auto: " + t); } }
+        if (slow && Auto.owns(this)) { try { MusicAuto.tick(this); } catch (Throwable t) { L.w("music auto: " + t); } }
+        if (slow && Auto.owns(this)) { try { PhoneKey.tick(this); } catch (Throwable t) { L.w("phone key: " + t); } }
         if (slow && Auto.owns(this)) { try { KeepAdb.tick(this); } catch (Throwable t) { L.w("keep adb: " + t); } }
         long nowT = System.currentTimeMillis();
         if (slow && Auto.owns(this)) { try { clusterSong.step(this, nowT); } catch (Throwable t) { L.w("cluster song: " + t); } }
@@ -1333,7 +1355,7 @@ final class Car {
     private void readSlots(boolean slow) {
         for (int i = 0; i < Slots.KEYS.length; i++) {
             Slots.Map m = Slots.get(prefs, i);
-            slotMapped[i] = m != null || i == 1 || (i == 0 && coolantSeen);
+            slotMapped[i] = m != null || (i == 0 && coolantSeen);
             double v;
             if (m != null) {
                 double raw = "p".equals(m.src) ? bridge.num(m.id, m.area) : intToD(aptiv.value(m.id));
@@ -1344,12 +1366,11 @@ final class Car {
                 v = sane(bridge.num(P_COOLANT, 0), -40, 160);      // absent on the test unit, kept in case
                 if (!Double.isNaN(v)) { coolantSeen = true; slotMapped[i] = true; }
             } else if (i == 1) {
-                // ENGINE_OIL_TEMP is off on this H6 (ZA, 2026-12-16: 101 against the engine ECU's 93):
-                // the dongle's reading goes first, the car's only when there's no dongle.
+                // Only the plug's reading. The car's own ENGINE_OIL_TEMP (P_OIL) is a fixed 101, cold or hot, on the
+                // author's H6 and on this one (2026-12-27), so it's never shown: it also made a cold engine look warm.
                 v = demo ? Double.NaN : obd.slot(1, baroKpa);
                 oilObd = !Double.isNaN(v);
                 if (oilObd) slotMapped[i] = true;
-                else v = sane(bridge.num(P_OIL, 0), -40, 180);
             } else {
                 v = Double.NaN;
             }
@@ -1896,7 +1917,9 @@ final class Car {
     private volatile long ggaAltMs;
     private final LocationListener locL = new LocationListener() {
         public void onLocationChanged(Location l) {
+            if (l.isFromMockProvider()) return;
             long now = System.currentTimeMillis();
+            MockGps.clear(ctx);
             gpsFix = true; lastFixMs = now; lastNativeFixMs = now;
             // Location altitude is height above the WGS84 ellipsoid (what Engineering Mode shows).
             // Prefer the sea-level figure from the NMEA GGA sentence when we have a recent one.
@@ -1928,6 +1951,7 @@ final class Car {
             }
         }
         if (sats > 0) satsUsed = sats;
+        if (MockGps.on(prefs)) MockGps.push(ctx, latitude, longitude, altM, speedKmhVal, heading);
     }
 
     /** True while the car's own built-in GPS has a fresh fix. */

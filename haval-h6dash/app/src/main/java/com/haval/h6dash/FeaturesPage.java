@@ -12,6 +12,7 @@ final class FeaturesPage extends Page {
         Row(String name, String key, int page) { this.name = name; this.key = key; this.page = page; }
     }
     private final Car car;
+    private final RectF reset = new RectF();
     private final HomePage.Go go;
     private final String[] titles = {"DRIVING", "TRIPS AND OFF-ROAD", "SOUND AND TOOLS"};
     private final Row[][] rows = {{
@@ -20,6 +21,8 @@ final class FeaturesPage extends Page {
             new Row("Recirculate on dusty roads", ClimateAuto.K_DUST, Car.TAB_AUTOCLIM),
             new Row("Saved recirculation spots", null, Car.TAB_AUTOCLIM),
             new Row("Jolt and hard brake records", Features.K_JOLTS, Car.TAB_ROAD),
+            new Row("Floating \"H6 Dash\" button", DashReturn.K_ON, NONE),
+            new Row("Camera and music", null, Car.TAB_CAMERA),
     }, {
             new Row("Trail log", Features.K_TRAIL_LOG, Car.TAB_RUN),
             new Row("Way back to tar", null, Car.TAB_RUN),
@@ -41,6 +44,7 @@ final class FeaturesPage extends Page {
 
     @Override boolean tap(float x, float y) {
         SharedPreferences p = car.prefs;
+        if (reset.contains(x, y)) { DashReturn.resetPlace(p); return true; }
         for (Row[] g : rows) for (Row r : g) {
             if (r.sw.contains(x, y)) {
                 boolean on = !p.getBoolean(r.key, false);
@@ -76,7 +80,10 @@ final class FeaturesPage extends Page {
                     SettingsPage.toggle(c, d, sx, y + 33.5f, car.prefs.getBoolean(r.key, false), r.sw);
                     r.sw.set(sx - 100, y, sx + 8, y + 67);
                 }
-                d.textFit(c, x + 24, y + 41, r.name, 21, w - 48 - (r.key != null ? 150 : 40), Pal.TEXT, Draw.MED, Draw.L);
+                boolean place = DashReturn.K_ON.equals(r.key);
+                if (place && DashReturn.moved(car.prefs)) TrailPage.flatButton(c, d, right - 36 - 72 - 16 - 156, y + 9, 156, 50, "Reset position", false, reset);
+                else if (place) { reset.setEmpty(); d.text(c, right - 36 - 72 - 20, y + 40, "Hold to move it", 18, Pal.SILVER, Draw.MED, Draw.R); }
+                d.textFit(c, x + 24, y + 41, r.name, 21, w - 48 - (place ? 292 : r.key != null ? 150 : 40), Pal.TEXT, Draw.MED, Draw.L);
             }
         }
     }

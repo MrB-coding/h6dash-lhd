@@ -49,7 +49,7 @@ public class LayoutTest {
             shown.add(dash.tabOf(i));
         }
         assertEquals("13 pages, and Performance", 14, shown.size());
-        assertEquals(24, pages().size());
+        assertEquals(26, pages().size());
     }
 
     /** Each row of Extra features opens its page, which leads back there. */

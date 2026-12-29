@@ -94,6 +94,12 @@ final class CameraBridge {
 
     /** Calls a method on the 360 manager by name; returns its result, or an error string. Logged. */
     Object avm(String name, Object... args) {
+        Object r = quiet(name, args);
+        if (avm != null) L.i("camera: avm." + name + Arrays.toString(args) + " -> " + r);
+        return r;
+    }
+    /** The same without a log line, for values read every few seconds. */
+    Object quiet(String name, Object... args) {
         if (avm == null) return "not connected";
         Object r;
         try {
@@ -102,7 +108,6 @@ final class CameraBridge {
                 if (x.getName().equals(name) && x.getParameterTypes().length == args.length) { m = x; break; }
             r = m == null ? "no such method" : m.invoke(avm, args);
         } catch (Throwable t) { r = "error " + (t.getCause() != null ? t.getCause() : t); }
-        L.i("camera: avm." + name + Arrays.toString(args) + " -> " + r);
         return r;
     }
 

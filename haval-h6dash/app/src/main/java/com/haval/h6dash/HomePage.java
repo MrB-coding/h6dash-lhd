@@ -11,6 +11,8 @@ import android.graphics.RectF;
  * Alerts take no room of their own (driver, 2026-12-27): they lie over the bottom of the map while there are any.
  * Open windows are only a small "2 open" button; nothing closes unless Close all behind it is tapped.
  * Tapping a card opens its full page.
+ * The expand button (driver, 2026-12-27: "maxed out so I can see as much as possible") gives the map the whole screen:
+ * no card, the header floats, music and climate are small pills in a row at the bottom, the bottom bar is behind the menu button.
  */
 final class HomePage extends Page {
     interface Go { void to(int page); }
@@ -42,17 +44,18 @@ final class HomePage extends Page {
 
     @Override void draw(Canvas c, Draw d, Car car) {
         // only what's drawn this time can be tapped
-        for (RectF r : new RectF[]{speedR, fuelR, climR, musicR, bumpB, holeB, askR, moreB, addB, openB, boxR, closeAllBtn, leaveB, prevBtn, playBtn, nextBtn, tempZone, fanZone}) r.setEmpty();
+        for (RectF r : new RectF[]{speedR, fuelR, climR, musicR, bumpB, holeB, askR, moreB, addB, openB, boxR, closeAllBtn, leaveB, prevBtn, playBtn, nextBtn, tempZone, fanZone, menuB, roadR, tDown, tUp, fDown, fUp}) r.setEmpty();
         for (RectF r : acBtn) r.setEmpty();
         noteR.clear(); noteGo.clear();
         holeOn = false;
-        boolean m = mapOn(), full = m && mapFull;
+        boolean m = mapOn(), full = fills();
         long now = System.currentTimeMillis();
         if (picked != null && (!m || !potholesOn() || now - pickedAt > 10000 || !RoadWatch.get(car.context()).potholes.contains(picked))) picked = null;
         findOpen();
-        float x = full ? 32 : 668, w = 1888 - x;   // the expand button: the map fills the page
-        pickNotes(now, x + 28);
-        if (m) map(c, d, x, 80, w, 532);
+        float x = 668, w = 1888 - x;
+        noteY = full ? 720 + bleedY - DOCK - NOTE_GAP - NOTE_H : NOTE_Y;
+        pickNotes(now, full ? 16 : x + 28, full);
+        if (m) map(c, d, x, 80, w, 532, full);
         else {
             float cw = (w - 20) / 2;
             speed(c, d, x, 80, cw, 532);
@@ -64,7 +67,7 @@ final class HomePage extends Page {
             quickAc(c, d, 32, 350, 616, 262);
         }
         notes(c, d, now);
-        openings(c, d, m ? x + 104 : x + w - 24 - OPEN_W, m ? 150 : 94, m, now);
+        openings(c, d, full ? 92 : m ? x + 104 : x + w - 24 - OPEN_W, full ? FULL_TOP : m ? 150 : 94, m, now);
     }
 
     @Override boolean tap(float x, float y) {
@@ -96,7 +99,7 @@ final class HomePage extends Page {
         // a finger on the map (not on its buttons) pans it; Re-centre follows the car again
         if (holeOn && hole.contains(x, y) && !onNotes(x, y) && !upB.contains(x, y)
                 && !fullB.contains(x, y) && !recB.contains(x, y) && !navBtn.contains(x, y) && !searchB.contains(x, y)
-                && !stopNavB.contains(x, y) && !dropB.contains(x, y) && !keepB.contains(x, y) && MapHost.CURRENT[0] != null) {
+                && !stopNavB.contains(x, y) && !onDock(x, y) && !dropB.contains(x, y) && !keepB.contains(x, y) && MapHost.CURRENT[0] != null) {
             mapDrag = true; followed = follow; dragAt = System.currentTimeMillis(); follow = false; dragX = x; dragY = y;
             return true;
         }
@@ -117,6 +120,7 @@ final class HomePage extends Page {
         if (mapDrag && followed && System.currentTimeMillis() - dragAt < 400) { follow = true; camDirty = true; }
         mapDrag = false;
         dragX = pinchX = (x0 + x1) / 2; dragY = pinchY = (y0 + y1) / 2;
+        pinchGap0 = pinchGap = Math.max(20, (float) Math.hypot(x1 - x0, y1 - y0));
         span = span();
         return true;
     }
@@ -126,15 +130,18 @@ final class HomePage extends Page {
         float to = clampSpan(span / scale);
         double by = Math.log(span / to) / Math.log(2);
         span = to;
-        // two fingers that travel together drag the map, like one finger does; a pinch only wobbles a little
-        if (follow && Math.hypot(midX - pinchX, midY - pinchY) > 50) { follow = false; dragX = midX; dragY = midY; }
+        pinchGap *= scale;
+        // two fingers that travel together drag the map, like one finger does. In a pinch with one finger still, the middle
+        // travels half of what the gap changes: that's only a zoom, so keep following the car
+        double went = Math.hypot(midX - pinchX, midY - pinchY);
+        if (follow && went > 50 && went > Math.abs(pinchGap - pinchGap0)) { follow = false; dragX = midX; dragY = midY; }
         if (follow) { camDirty = true; return; }   // around the car
         panMap(midX, midY);                        // around the fingers, and with them
         float s = mh.heightPx() / hole.height();
         if (by != 0) mh.zoomBy(by, (midX - hole.left) * s, (midY - hole.top) * s);
     }
     @Override void pinchEnd() {
-        if (!Float.isNaN(span)) car.prefs.edit().putFloat(K_SPAN, span).apply();
+        if (!Float.isNaN(span)) car.prefs.edit().putFloat(spanKey(), span).apply();
         span = Float.NaN;
     }
 
@@ -256,7 +263,7 @@ final class HomePage extends Page {
         openB.set(x - 6, y - 6, x + OPEN_W + 6, y + h + 6);
         if (boxAt == 0) return;
         boolean both = openN > 0 && unreadN > 0;
-        float bw = 460, bh = both ? 218 : 190, bx = m ? x : x + OPEN_W - bw, by = y + 96, ty = by + 40;
+        float bw = 460, bh = both ? 218 : 190, bx = m ? x : x + OPEN_W - bw, by = y + (fills() ? 74 : 96), ty = by + 40;
         boxR.set(bx, by, bx + bw, by + bh);
         d.rect(c, bx, by, bw, bh, 16, Pal.CARD);
         d.rectS(c, bx, by, bw, bh, 16, 0, Pal.EDGE, 2);
@@ -280,9 +287,16 @@ final class HomePage extends Page {
     /**
      * The offline map: the map and where you are (directions stay with the phone). Header button Map: on, it
      * takes all but music and climate (the speed shows on it); off, Speed and Fuel are there. The expand button on the
-     * map fills the page with it. Zoom by pinching; the distance from top to bottom of the map is kept.
+     * map gives it the whole screen, and that is remembered. Zoom by pinching; the scale is kept: on the whole screen you see further around.
      */
-    static final String K_MAP_ON = "map.on", K_ZSTEP = "map.zstep", K_SPAN = "map.span", K_UP = "map.up";
+    static final String K_MAP_ON = "map.on", K_ZSTEP = "map.zstep", K_SPAN = "map.span", K_DRIVE_SPAN = "map.span.drive", K_VIEW = "map.view", K_FULL = "map.full";
+    /**
+     * The round button at the top left goes through these (driver, 2026-12-29): the driving view (the road ahead up,
+     * leaning back, zoom by speed, see DriveView), north up, and the road ahead up but flat. The driving view has its own pinched scale.
+     */
+    static final int VIEW_DRIVE = 0, VIEW_NORTH = 1, VIEW_AHEAD = 2;
+    private static final float DRIVE_SPAN = 600;
+    private final DriveView drive = new DriveView();
     /** The set distances of the old + and − buttons: what was chosen there is the first zoom. */
     static final int[] STEPS = {200, 500, 1000, 2000, 5000, 10000, 20000, 50000};
     private static final android.graphics.Paint CLEAR = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -291,7 +305,7 @@ final class HomePage extends Page {
     private final android.graphics.Paint mpaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     /** The map's see-through part (page units) while it shows, for DashView to put the map there. */
     private final RectF hole = new RectF();
-    private boolean holeOn, mapFull, follow = true, camDirty = true, mapDrag, followed;
+    private boolean holeOn, follow = true, camDirty = true, mapDrag, followed;
     private long dragAt;
     /** Metres from top to bottom of the map during a pinch (NaN: none, the saved one counts). */
     private float span = Float.NaN;
@@ -299,9 +313,10 @@ final class HomePage extends Page {
     /** The Directions button: Android Auto, or CarPlay's navigation screen when Android Auto is switched off. */
     private final RectF navBtn = new RectF(), searchB = new RectF(), stopNavB = new RectF();
     private long lastFixAt, roadAt;
-    private double lastHead;
+    private double lastHead, camTilt;
     private String road;
-    private float dragX, dragY, pinchX, pinchY, lastPad = Float.NaN;
+    private static final float REC_W = 200;
+    private float dragX, dragY, pinchX, pinchY, pinchGap0, pinchGap, lastPad = Float.NaN;
     /** The drive so far, lon / lat pairs, a point every 15 m or so. */
     private final double[] trail = new double[2 * 800];
     private int trailN;
@@ -317,30 +332,48 @@ final class HomePage extends Page {
     private double[] trailOut = new double[0];
 
     boolean mapOn() { return car.prefs.getBoolean(K_MAP_ON, true); }
-    private boolean headingUp() { return car.prefs.getBoolean(K_UP, false); }
+    private int view() { return car.prefs.getInt(K_VIEW, VIEW_DRIVE); }
+    private String spanKey() { return view() == VIEW_DRIVE ? K_DRIVE_SPAN : K_SPAN; }
     private int zstep() { return Math.max(0, Math.min(STEPS.length - 1, car.prefs.getInt(K_ZSTEP, 2))); }
     private static float clampSpan(float m) { return Math.max(STEPS[0], Math.min(STEPS[STEPS.length - 1], m)); }
-    private float span() { return !Float.isNaN(span) ? span : clampSpan(car.prefs.getFloat(K_SPAN, STEPS[zstep()])); }
+    private float span() { return !Float.isNaN(span) ? span : clampSpan(car.prefs.getFloat(spanKey(), view() == VIEW_DRIVE ? DRIVE_SPAN : STEPS[zstep()])); }
 
-    @Override String headerButton() { return "Map"; }
+    /** The map has the whole screen. Not while there's no map to show: then the page is as always, with the bottom bar. */
+    @Override boolean fills() {
+        MapHost mh = MapHost.CURRENT[0];
+        return mapOn() && car.prefs.getBoolean(K_FULL, false) && mh != null && "".equals(mh.problem());
+    }
+    /** How long the bottom bar stays over the whole-screen map when nobody touches it. */
+    private static final long BAR_MS = 8000;
+    private long barAt;
+    @Override boolean barUp() { return barAt > 0 && System.currentTimeMillis() - barAt < BAR_MS; }
+    @Override void barAway() { barAt = 0; }
+    @Override void onHide() { barAt = 0; }
+
+    @Override String headerButton() { return fills() ? null : "Map"; }   // the whole screen: only what's needed
     @Override boolean headerLit() { return mapOn(); }
-    @Override void headerTap() { car.prefs.edit().putBoolean(K_MAP_ON, !mapOn()).apply(); mapFull = false; camDirty = true; }
+    @Override void headerTap() { car.prefs.edit().putBoolean(K_MAP_ON, !mapOn()).apply(); camDirty = true; }
     @Override android.graphics.RectF mapHole() { return holeOn ? hole : null; }
 
     /** The zoom at which the map's height covers the chosen distance (512 px tiles, as MapLibre). */
     private double zoomFor(double lat, int heightPx) {
-        return Math.log(40075016.686 * Math.cos(Math.toRadians(lat)) * Math.max(100, heightPx) / (512.0 * span())) / Math.log(2);
+        float m = view() == VIEW_DRIVE ? clampSpan((float) (span() * drive.shows())) : span();
+        return Math.log(40075016.686 * Math.cos(Math.toRadians(lat)) * Math.max(100, heightPx) / (512.0 * m)) / Math.log(2);   // on the whole screen: the height the card's map would have
     }
 
-    private void map(Canvas c, Draw d, float x, float y, float w, float h) {
+    private void map(Canvas c, Draw d, float x, float y, float w, float h, boolean full) {
         MapHost mh = MapHost.CURRENT[0];
         String sub = car.phoneGpsActive() ? "PHONE GPS · © OPENSTREETMAP"
                 : car.gpsFix ? "© OPENSTREETMAP" : "NO GPS FIX · © OPENSTREETMAP";
-        d.card(c, x, y, w, h, "MAP", sub, 0);
+        if (!full) d.card(c, x, y, w, h, "MAP", sub, 0);
         float mx = x + 16, my = y + 58, mw = w - 32, mH = h - 74;
+        float cardH = mH;
+        if (full) { mx = -bleedX; my = -bleedY; mw = 1920 + 2 * bleedX; mH = 720 + 2 * bleedY; }   // every edge of the screen
+        // where the overlays start: left, right and top (below the floating header)
+        float lx = full ? 16 : mx + 12, rx = full ? 1904 : mx + mw - 12, ty = full ? FULL_TOP : my + 12;
         hole.set(mx, my, mx + mw, my + mH);
         holeOn = mh != null;
-        upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); searchB.setEmpty(); stopNavB.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
+        laneR.setEmpty(); upB.setEmpty(); fullB.setEmpty(); recB.setEmpty(); navBtn.setEmpty(); searchB.setEmpty(); stopNavB.setEmpty(); dropB.setEmpty(); keepB.setEmpty();
         if (mh == null || !mh.ready()) {
             d.rect(c, mx, my, mw, mH, 14, Pal.CARD2);
             String why = mh == null ? "The map isn't in this build" : mh.problem();
@@ -351,10 +384,12 @@ final class HomePage extends Page {
             return;
         }
         // see-through: the map, drawn underneath, shows here
-        c.drawRoundRect(hole, 14, 14, CLEAR);
+        if (full) c.drawRect(hole, CLEAR); else c.drawRoundRect(hole, 14, 14, CLEAR);
         int hPx = mh.heightPx();
         float s = hPx / mH;   // screen pixels per page unit
-        boolean up = headingUp();
+        if (hPx != lastHPx) { lastHPx = hPx; camDirty = true; }   // the map takes a moment to get its new size: zoom for that one
+        int view = view();
+        boolean up = view != VIEW_NORTH;
 
         // where we are: the GPS fix, else the last place the car stood, else the middle of Dubai
         double lat = car.lat, lon = car.lon;
@@ -366,7 +401,7 @@ final class HomePage extends Page {
         if (!Double.isNaN(car.headingDeg)) lastHead = car.headingDeg;
         float pad = up ? hPx * 0.32f : 0;
         // alerts over the map: the car moves up so they never lie on it (driver, 2026-12-27)
-        if (noteTop < my + mH && noteRight > mx + mw / 2 - 36) pad = Math.min(pad, hPx * (2 * Math.max(50, noteTop - 36 - my) / mH - 1));
+        if (noteTop < my + mH && noteRight > mx + mw / 2 - 42) pad = Math.min(pad, hPx * (2 * Math.max(50, noteTop - 46 - my) / mH - 1));
         boolean moved = pad != lastPad;
         lastPad = pad;
         if (follow && (camDirty || moved || (fix && car.fixAt != lastFixAt))) {
@@ -375,7 +410,8 @@ final class HomePage extends Page {
             double[] tip = glideTip(System.currentTimeMillis());
             glideFromLat = tip == null || ms == 0 ? lat : tip[0]; glideFromLon = tip == null || ms == 0 ? lon : tip[1];
             glideToLat = lat; glideToLon = lon; glideAt = System.currentTimeMillis(); glideMs = ms;
-            mh.follow(lat, lon, up ? lastHead : 0, zoomFor(lat, hPx), pad, ms);
+            drive.step(car.speedOrGps(), glideAt);
+            mh.follow(lat, lon, up ? lastHead : 0, zoomFor(lat, Math.round(s * cardH)), pad, ms, camTilt = view == VIEW_DRIVE ? drive.tilt() : 0);
             lastFixAt = car.fixAt; camDirty = false;
         }
         if (fix) addTrail(lat, lon);
@@ -386,6 +422,7 @@ final class HomePage extends Page {
 
         // the car: at the camera's focus while following, else wherever it is on the map
         float cx, cy;
+        carAt.setEmpty();
         if (follow) { cx = mx + mw / 2; cy = my + (pad + (hPx - pad) / 2) / s; }
         else {
             float[] v = mh.toView(lat, lon);
@@ -395,6 +432,7 @@ final class HomePage extends Page {
             c.save();
             c.clipRect(hole);
             carArrow(c, d, cx, cy, (float) (lastHead - mh.bearing()), fix);
+            carAt.set(cx - 38, cy - 38, cx + 38, cy + 38);
             c.restore();
             long now = System.currentTimeMillis();
             if (now - roadAt > 2000) { roadAt = now; road = mh.roadAt((cx - mx) * s, (cy - my) * s); }
@@ -408,7 +446,7 @@ final class HomePage extends Page {
                 d.ring(c, mx + v[0] / s, my + v[1] / s, 24, Pal.RED, 4);
                 c.restore();
             }
-            float px = mx + 88, py = my + mH - 84 - 84, pw = Math.min(520, mw - 100);
+            float px = full ? 16 : mx + 88, py = full ? noteY + 5 : my + mH - 84 - 84, pw = Math.min(520, mw - 100);
             d.rect(c, px, py, pw, 74, 14, Pal.CARD);
             d.rectS(c, px, py, pw, 74, 14, 0, Pal.RED, 2);
             d.text(c, px + 16, py + 33, picked.name(), 20, Pal.TEXT, Draw.BOLD, Draw.L);
@@ -417,32 +455,35 @@ final class HomePage extends Page {
             TrailPage.flatButton(c, d, px + pw - 8 - 110, py + 7, 110, 60, "Keep", false, keepB);
         }
 
-        // left: north / heading up, full map
-        float bx = mx + 12 + 32;
-        mapBtn(c, d, bx, my + 44, upB);
-        if (up) arrowUp(c, d, bx, my + 44); else d.text(c, bx, my + 53, "N", 26, Pal.TEXT, Draw.BOLD, Draw.C);
+        // left: 3D driving view / north up / road ahead up, full map
+        float bx = lx + 32;
+        mapBtn(c, d, bx, ty + 32, upB);
+        if (view == VIEW_DRIVE) d.text(c, bx, ty + 40, "3D", 23, Pal.TEXT, Draw.BOLD, Draw.C);
+        else if (up) arrowUp(c, d, bx, ty + 32);
+        else d.text(c, bx, ty + 41, "N", 26, Pal.TEXT, Draw.BOLD, Draw.C);
         if (mH >= 420) {
-            mapBtn(c, d, bx, my + 120, fullB);
-            expandIcon(c, d, bx, my + 120, mapFull);
+            mapBtn(c, d, bx, ty + 108, fullB);
+            expandIcon(c, d, bx, ty + 108, full);
         }
-        float warnX1 = mx + 88 + (openN > 0 || unreadN > 0 ? OPEN_W + 12 : 0);   // right of the "2 open" button
+        float warnX1 = lx + 76 + (openN > 0 || unreadN > 0 ? OPEN_W + 12 : 0);   // right of the "2 open" button
         double sp = car.speedOrGps();
         String st = Double.isNaN(sp) ? Draw.DASH : Draw.f0(sp);
         float nw = d.width(st, 64, Draw.COND), uw = d.width("km/h", 18, Draw.MED), bw = Math.max(120, nw + uw + 44);
-        float sx = mx + mw - 12 - bw;
-        d.rect(c, sx, my + 12, bw, 84, 14, Pal.CARD);
-        d.rectS(c, sx, my + 12, bw, 84, 14, 0, Pal.EDGE, 1);
+        float sx = rx - bw;
+        d.rect(c, sx, ty, bw, 84, 14, Pal.CARD);
+        d.rectS(c, sx, ty, bw, 84, 14, 0, Pal.EDGE, 1);
         d.snap = true;
-        d.text(c, sx + (bw - nw - uw - 6) / 2, my + 78, st, 64, Pal.TEXT, Draw.COND, Draw.L);
+        d.text(c, sx + (bw - nw - uw - 6) / 2, ty + 66, st, 64, Pal.TEXT, Draw.COND, Draw.L);
         d.snap = false;
-        d.text(c, sx + (bw + nw - uw + 6) / 2, my + 78, "km/h", 18, Pal.SILVER, Draw.MED, Draw.L);
+        d.text(c, sx + (bw + nw - uw + 6) / 2, ty + 66, "km/h", 18, Pal.SILVER, Draw.MED, Draw.L);
         // the speed limit, under the speed (LHD build, 2026-12-26)
         int lim = SpeedLimits.get(car.context()).limit(car);
-        SpeedLimits.sign(c, d, mx + mw - 12 - 44, my + 108 + 44, 44, lim);
+        SpeedLimits.sign(c, d, rx - 44, ty + 96 + 44, 44, lim);
         // lit: a plain button has no edge and is nearly the map's own colour, so it was missed (driver, 2026-12-27)
-        if (!follow) TrailPage.flatButton(c, d, mx + mw - 12 - 200, my + (lim > 0 ? 208 : 108), 200, 64, "Re-centre", true, recB);
+        if (!follow) TrailPage.flatButton(c, d, rx - REC_W, ty + (lim > 0 ? 196 : 96), REC_W, 64, "Re-centre", true, recB);
         boolean navOn = MapNav.on();
-        if (navOn) navBanner(c, d, warnX1, my + 12, sx - 12 - warnX1);
+        if (navOn) { navBanner(c, d, warnX1, ty, sx - 12 - warnX1); lanes(c, d, warnX1, ty + 96, rx - REC_W - 12 - warnX1); }
+        if (full) { dock(c, d, fix, navOn); return; }
         // bottom: route summary or road/heading, plus Search and Stop / Android Auto / CarPlay
         float barY = my + mH - 84;
         d.rect(c, mx + 12, barY, mw - 24, 72, 14, Pal.CARD);
@@ -477,6 +518,133 @@ final class HomePage extends Page {
             float textMaxW = btnX - 14 - (mx + 32);
             d.textFit(c, mx + 32, barY + 45, where + head, 23, textMaxW, Pal.TEXT, Draw.MED, Draw.L);
         }
+    }
+
+    // ------------------------------------------------------------------ the whole-screen map's bottom row (driver, 2026-12-27)
+    /** The row's height with its margin, a pill's height, and where the overlays below the header start. */
+    private static final float DOCK = 84, PILL = 72, FULL_TOP = 84;
+    private final RectF menuB = new RectF(), roadR = new RectF();
+    /** The climate pill's steps: temperature (both sides) and fan. */
+    private final RectF tDown = new RectF(), tUp = new RectF(), fDown = new RectF(), fUp = new RectF();
+    private float noteY = NOTE_Y;
+    private int lastHPx;
+
+    private static void pill(Canvas c, Draw d, float x, float y, float w) {
+        d.rect(c, x, y, w, PILL, PILL / 2, Pal.CARD);
+        d.rectS(c, x, y, w, PILL, PILL / 2, 0, Pal.EDGE, 1);
+    }
+
+    /** Menu, the road (or the route), what's playing, climate, Search and directions: one row of pills, map in between. */
+    private void dock(Canvas c, Draw d, boolean fix, boolean navOn) {
+        float y = hole.bottom - DOCK, cy = y + PILL / 2, rx = 1904;
+        // the map's makers have to be named on it
+        String by = "© OpenStreetMap";
+        float bw = d.width(by, 16, Draw.MED) + 20;
+        float by0 = barUp() ? Pal.RAIL_Y - 14 : y;
+        d.rect(c, rx - bw, by0 - 34, bw, 26, 13, (Pal.CARD & 0xFFFFFF) | 0xB0000000);
+        d.text(c, rx - bw / 2, by0 - 15, by, 16, Pal.SILVER, Draw.MED, Draw.C);
+        if (barUp()) return;   // the bottom bar lies here now
+        mapBtn(c, d, 16 + 36, cy, menuB);
+        for (int i = -1; i <= 1; i++) d.line(c, 52 - 12, cy + i * 9, 52 + 12, cy + i * 9, Pal.TEXT, 3);
+        // right end
+        float r = rx;
+        if (navOn) { dockBtn(c, d, r -= 126, y, 126, "Stop", true, stopNavB); r -= 12; }
+        else {
+            boolean aa = car.androidAuto != null && car.androidAuto == 1;
+            dockBtn(c, d, r -= 180, y, 180, aa ? "Android Auto" : "CarPlay", false, navBtn); r -= 12;
+        }
+        dockBtn(c, d, r -= 126, y, 126, "Search", !navOn, searchB); r -= 12;
+        if (potholesOn()) { addButton(c, d, r -= ADD_W, y + 6); r -= 12; }
+        climatePill(c, d, r -= CLIM_W, y); r -= 12;
+        // left: the road, as wide as its name, then the song in what's left
+        float x = 100;
+        NowPlaying m = car.music;
+        String line = m == null ? null : m.line();
+        float maxRoad = r - x - (line == null ? 0 : 332);
+        if (navOn) {
+            MapNav.Place dp = MapNav.dest;
+            MapNav.Progress pr = MapNav.progress;
+            String name = dp != null ? dp.name : "Route";
+            String meta = pr != null ? MapNav.distText(pr.remainingM) + " · " + MapNav.etaText(pr.remainingSec) : !MapNav.status.isEmpty() ? MapNav.status : "Routing…";
+            float w = Math.min(Math.min(440, maxRoad), Math.max(d.width(name, 22, Draw.BOLD), d.width(meta, 18, Draw.MED)) + 58);
+            pill(c, d, x, y, w); roadR.set(x, y, x + w, y + PILL);
+            d.textFit(c, x + 28, y + 32, name, 22, w - 54, Pal.TEXT, Draw.BOLD, Draw.L);
+            d.textFit(c, x + 28, y + 56, meta, 18, w - 54, Pal.AMB2, Draw.MED, Draw.L);
+            x += w + 12;
+        } else {
+            String where = road == null ? (fix ? "Off road" : "Waiting for GPS") : road.isEmpty() ? "Unnamed road" : road;
+            String t = where + (Double.isNaN(lastHead) || !fix ? "" : "  ·  " + compass(lastHead));
+            float w = Math.min(Math.min(440, maxRoad), d.width(t, 23, Draw.MED) + 58);
+            pill(c, d, x, y, w); roadR.set(x, y, x + w, y + PILL);
+            d.textFit(c, x + 28, y + 44, t, 23, w - 54, Pal.TEXT, Draw.MED, Draw.L);
+            x += w + 12;
+        }
+        panning = false;
+        if (line != null) musicPill(c, d, r - Math.min(460, r - x), y, Math.min(460, r - x), m, line);
+    }
+
+    private static void dockBtn(Canvas c, Draw d, float x, float y, float w, String label, boolean lit, RectF out) {
+        d.rect(c, x, y, w, PILL, PILL / 2, lit ? Pal.AMB_FILL : Pal.CARD);
+        d.rectS(c, x, y, w, PILL, PILL / 2, 0, lit ? Pal.AMB : Pal.EDGE, lit ? 1.5f : 1);
+        d.pressed(c, x, y, w, PILL, PILL / 2);
+        d.textFit(c, x + w / 2, y + 44, label, 22, w - 24, Pal.TEXT, Draw.MED, Draw.C);
+        out.set(x - 4, y - 4, x + w + 4, y + PILL + 4);
+    }
+
+    /** The song, play / pause and next; the rest of the pill opens Sound. */
+    private void musicPill(Canvas c, Draw d, float x, float y, float w, NowPlaying m, String line) {
+        pill(c, d, x, y, w);
+        musicR.set(x, y, x + w, y + PILL);
+        float cy = y + PILL / 2, nx = x + w - 42, px = nx - 80, tx = x + 28, tw = px - 44 - tx;
+        boolean two = m.title != null && m.artist != null && !m.artist.isEmpty();
+        c.save();
+        c.clipRect(tx, y, tx + tw, y + PILL);
+        panning = d.marquee(c, "dock.title", tx, two ? y + 34 : y + 44, m.title != null ? m.title : line, 23, tw, m.playing ? Pal.TEXT : Pal.DIM, Draw.MED);
+        if (two) panning |= d.marquee(c, "dock.artist", tx, y + 58, m.artist, 18, tw, Pal.SILVER, Draw.MED);
+        c.restore();
+        roundBtn(c, d, px, cy, 28, Pal.AMB, playBtn);
+        roundBtn(c, d, nx, cy, 28, Pal.CARD2, nextBtn);
+        playBtn.right = nextBtn.left = (px + nx) / 2;
+        mpaint.setStyle(android.graphics.Paint.Style.FILL);
+        mpaint.setColor(Pal.TEXT);
+        skip(c, mpaint, nx, cy, 1);
+        mpaint.setColor(0xFFFFFFFF);
+        playIcon(c, mpaint, px, cy, m.playing);
+    }
+
+    private static final float CLIM_W = 470;
+    /** Temperature for both sides and the fan, a step at a time; the numbers open Climate. */
+    private void climatePill(Canvas c, Draw d, float x, float y) {
+        pill(c, d, x, y, CLIM_W);
+        climR.set(x, y, x + CLIM_W, y + PILL);
+        double t = car.quick.temp(), f = car.quick.fan();
+        float cy = y + PILL / 2;
+        step(c, d, x + 38, cy, "−", tDown);
+        d.text(c, x + 114, cy + 13, Double.isNaN(t) ? Draw.DASH : String.format(java.util.Locale.US, "%.1f°", t), 36, Double.isNaN(t) ? Pal.FAINT : ClimatePage.tempColour(t), Draw.COND, Draw.C);
+        step(c, d, x + 190, cy, "+", tUp);
+        step(c, d, x + 280, cy, "−", fDown);
+        d.text(c, x + 356, y + 27, "Fan", 18, Pal.SILVER, Draw.MED, Draw.C);
+        d.text(c, x + 356, y + 58, Double.isNaN(f) ? Draw.DASH : f <= 0 ? "off" : String.valueOf(Math.round(f)), 30, Double.isNaN(f) ? Pal.FAINT : Pal.TEXT, Draw.COND, Draw.C);
+        step(c, d, x + 432, cy, "+", fUp);
+    }
+    private void step(Canvas c, Draw d, float cx, float cy, String s, RectF out) {
+        d.circle(c, cx, cy, 28, Pal.CARD2);
+        d.pressed(c, cx - 28, cy - 28, 56, 56, 28);
+        d.text(c, cx, cy + 10, s, 30, car.controls.enabled() ? Pal.TEXT : Pal.FAINT, Draw.MED, Draw.C);
+        out.set(cx - 38, cy - 38, cx + 38, cy + 38);
+    }
+
+    private boolean onDock(float x, float y) {
+        return menuB.contains(x, y) || roadR.contains(x, y) || holeOn && (musicR.contains(x, y) || climR.contains(x, y));
+    }
+
+    private boolean dockTap(float x, float y) {
+        if (menuB.contains(x, y)) { barAt = System.currentTimeMillis(); return true; }
+        boolean td = tDown.contains(x, y), tu = tUp.contains(x, y), fd = fDown.contains(x, y), fu = fUp.contains(x, y);
+        if (!td && !tu && !fd && !fu) return roadR.contains(x, y);
+        if (!car.controls.enabled()) H6Dialog.toast(car.context(), "Controls are switched off on Car › Settings", false);
+        else if (td || tu) car.quick.stepTemp(tu); else car.quick.stepFan(fu);
+        return true;
     }
 
     /** Sends the active navigation route polyline and destination pin to MapHost when it changes (and every 10 s for style reloads). */
@@ -519,10 +687,74 @@ final class HomePage extends Page {
         float lw = x + w - 16 - ax;
         if (lw > 40) {
             String top = !st.isEmpty() ? st : pr.instruction;
-            String bot = !pr.road.isEmpty() ? pr.road : (MapNav.dest != null ? MapNav.dest.name : "");
+            boolean sign = pr.lanes != null && !pr.lanes.sign.isEmpty() && !pr.offRoute;
+            String bot = sign ? pr.lanes.sign : !pr.road.isEmpty() ? pr.road : (MapNav.dest != null ? MapNav.dest.name : "");
             d.textFit(c, ax, y + 38, top, 20, lw, !st.isEmpty() ? Pal.AMB2 : Pal.TEXT, Draw.BOLD, Draw.L);
             if (!bot.isEmpty()) d.textFit(c, ax, y + 64, bot, 16, lw, Pal.SILVER, Draw.MED, Draw.L);
         }
+    }
+
+    /** Where the lanes were drawn, empty while there's nothing to say. */
+    private final RectF laneR = new RectF(), carAt = new RectF();
+    static final float LANES_H = 60;
+
+    /** Under the turn, once it's near: the lanes that lead there lit, the others dim. Alerts and the open windows go first. */
+    private void lanes(Canvas c, Draw d, float x, float y, float maxW) {
+        MapNav.Progress pr = MapNav.progress;
+        if (pr == null || pr.lanes == null || pr.offRoute || pr.arrived || !MapNav.status.isEmpty()) return;
+        LaneGuide.Lanes l = pr.lanes;
+        if (!l.useful() || !LaneGuide.near(pr.turnM, car.speedOrGps())) return;
+        String say = l.text();
+        float cell = l.arrows == null ? 26 : 44, lw = l.count * cell, tw = d.width(say, 22, Draw.MED), w = 16 + lw + 14 + tw + 20;
+        if (w > maxW || carAt.intersects(x, y, x + w, y + LANES_H)) { tw = 0; w = 16 + lw + 16; }   // only the lanes
+        if (w > maxW || boxAt > 0 || y + LANES_H > noteTop - 8 && x < noteRight && x + w > noteX) return;
+        laneR.set(x, y, x + w, y + LANES_H);
+        d.rect(c, x, y, w, LANES_H, 14, Pal.CARD);
+        d.rectS(c, x, y, w, LANES_H, 14, 0, Pal.EDGE, 1);
+        for (int i = 0; i < l.count; i++) {
+            boolean use = (l.use >> i & 1) != 0;
+            float cx = x + 16 + (i + 0.5f) * cell, cy = y + LANES_H / 2;
+            if (l.arrows == null) d.rect(c, cx - 9, cy - 19, 18, 38, 5, use ? Pal.BLUE : Pal.EDGE);
+            else {
+                int ways = l.arrows[i], back = LaneGuide.REVERSE;
+                if ((ways & back) != 0 && ways != back) ways = use && pr.arrow == ClusterBridge.U_TURN ? back : ways & ~back;   // both don't fit in one lane
+                if (use) d.rect(c, cx - cell / 2 + 2, y + 6, cell - 4, LANES_H - 12, 8, Pal.BLUE);
+                laneArrow(c, cx, cy, ways, use ? Pal.CARD : Pal.DIM & 0xFFFFFF | 0x80000000, use);
+            }
+        }
+        if (tw > 0) d.text(c, x + 16 + lw + 14, y + 38, say, 22, Pal.TEXT, Draw.MED, Draw.L);
+    }
+
+    /** A lane's painted arrow: one stem, a head for each way it goes. */
+    private void laneArrow(Canvas c, float cx, float cy, int ways, int col, boolean use) {
+        android.graphics.Paint p = mpaint;
+        p.setStyle(android.graphics.Paint.Style.STROKE);
+        p.setStrokeWidth(use ? 4.5f : 3.5f);
+        p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        p.setColor(col);
+        if ((ways & (LaneGuide.LEFT | LaneGuide.SLIGHT_LEFT | LaneGuide.SHARP_LEFT | LaneGuide.REVERSE)) != 0) cx += 6;   // the head to the side: the whole arrow in the middle
+        if ((ways & (LaneGuide.RIGHT | LaneGuide.SLIGHT_RIGHT | LaneGuide.SHARP_RIGHT)) != 0) cx -= 6;
+        mp.reset();
+        if (ways == 0) { mp.moveTo(cx, cy + 18); mp.lineTo(cx, cy - 18); }   // a lane without an arrow
+        for (int bit = 1; bit <= LaneGuide.REVERSE; bit <<= 1) {
+            if ((ways & bit) == 0) continue;
+            float s = (bit & (LaneGuide.RIGHT | LaneGuide.SLIGHT_RIGHT | LaneGuide.SHARP_RIGHT)) != 0 ? 1 : -1;
+            float x0 = cx, y0, x1, y1;    // the last stretch, whose end gets the head
+            mp.moveTo(cx, cy + 18);
+            if (bit == LaneGuide.THROUGH) { y0 = cy; x1 = cx; y1 = cy - 18; }
+            else if (bit == LaneGuide.REVERSE) {
+                mp.lineTo(cx, cy - 8); mp.quadTo(cx, cy - 16, cx - 7, cy - 16); mp.quadTo(cx - 14, cy - 16, cx - 14, cy - 8);
+                x0 = x1 = cx - 14; y0 = cy - 8; y1 = cy + 6;
+            }
+            else if (bit == LaneGuide.SLIGHT_LEFT || bit == LaneGuide.SLIGHT_RIGHT) { y0 = cy + 2; x1 = cx + s * 13; y1 = cy - 14; }
+            else if (bit == LaneGuide.SHARP_LEFT || bit == LaneGuide.SHARP_RIGHT) { y0 = cy - 10; x1 = cx + s * 14; y1 = cy + 4; }
+            else { y0 = cy - 4; x1 = cx + s * 15; y1 = cy - 4; }
+            mp.lineTo(x0, y0); mp.lineTo(x1, y1);
+            double a = Math.atan2(y1 - y0, x1 - x0);
+            for (int k = -1; k <= 1; k += 2) { mp.moveTo(x1, y1); mp.lineTo(x1 - 8 * (float) Math.cos(a + k * 0.75), y1 - 8 * (float) Math.sin(a + k * 0.75)); }
+        }
+        c.drawPath(mp, p);
     }
 
     /** Crisp vector turn arrow for the map's navigation banner. */
@@ -544,7 +776,7 @@ final class HomePage extends Page {
             c.drawPath(mp, p);
             c.drawLine(cx + 4, cy - 10, cx + 12, cy - 2, p);
             c.drawLine(cx + 4, cy + 6, cx + 12, cy - 2, p);
-        } else if (arrow == ClusterBridge.U_TURN) {
+        } else if (arrow == ClusterBridge.U_TURN || arrow == ClusterBridge.U_TURN_ROUNDABOUT) {
             mp.moveTo(cx + 8, cy + 16); mp.lineTo(cx + 8, cy - 6);
             mp.quadTo(cx + 8, cy - 16, cx, cy - 16);
             mp.quadTo(cx - 8, cy - 16, cx - 8, cy - 6);
@@ -552,7 +784,38 @@ final class HomePage extends Page {
             c.drawPath(mp, p);
             c.drawLine(cx - 15, cy + 2, cx - 8, cy + 10, p);
             c.drawLine(cx - 1, cy + 2, cx - 8, cy + 10, p);
-        } else if (arrow == ClusterBridge.ARRIVE) {
+        } else if (arrow == ClusterBridge.ENTER_ROUNDABOUT || arrow == ClusterBridge.EXIT_ROUNDABOUT || ClusterBridge.roundaboutExitOf(arrow) > 0) {
+            int ex = ClusterBridge.roundaboutExitOf(arrow);
+            c.drawCircle(cx, cy - 2, 13, p);
+            c.drawLine(cx, cy + 11, cx, cy + 18, p);
+            if (ex > 0) {
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                p.setTextSize(18);
+                p.setTypeface(Draw.BOLD);
+                c.drawText(String.valueOf(ex), cx, cy + 4, p);
+            }
+        } else if (arrow == ClusterBridge.SLIGHT_LEFT || arrow == ClusterBridge.KEEP_LEFT || arrow == ClusterBridge.OFF_RAMP_LEFT) {
+            mp.moveTo(cx + 6, cy + 16); mp.lineTo(cx + 6, cy + 2); mp.lineTo(cx - 10, cy - 14);
+            c.drawPath(mp, p);
+            c.drawLine(cx - 10, cy - 4, cx - 10, cy - 14, p);
+            c.drawLine(cx, cy - 14, cx - 10, cy - 14, p);
+        } else if (arrow == ClusterBridge.SLIGHT_RIGHT || arrow == ClusterBridge.KEEP_RIGHT || arrow == ClusterBridge.OFF_RAMP_RIGHT) {
+            mp.moveTo(cx - 6, cy + 16); mp.lineTo(cx - 6, cy + 2); mp.lineTo(cx + 10, cy - 14);
+            c.drawPath(mp, p);
+            c.drawLine(cx + 10, cy - 4, cx + 10, cy - 14, p);
+            c.drawLine(cx, cy - 14, cx + 10, cy - 14, p);
+        } else if (arrow == ClusterBridge.SHARP_LEFT) {
+            mp.moveTo(cx + 8, cy + 16); mp.lineTo(cx + 8, cy - 10); mp.lineTo(cx - 12, cy + 6);
+            c.drawPath(mp, p);
+            c.drawLine(cx - 12, cy - 4, cx - 12, cy + 6, p);
+            c.drawLine(cx - 2, cy + 6, cx - 12, cy + 6, p);
+        } else if (arrow == ClusterBridge.SHARP_RIGHT) {
+            mp.moveTo(cx - 8, cy + 16); mp.lineTo(cx - 8, cy - 10); mp.lineTo(cx + 12, cy + 6);
+            c.drawPath(mp, p);
+            c.drawLine(cx + 12, cy - 4, cx + 12, cy + 6, p);
+            c.drawLine(cx + 2, cy + 6, cx + 12, cy + 6, p);
+        } else if (arrow == ClusterBridge.ARRIVE || arrow == ClusterBridge.ARRIVE_LEFT || arrow == ClusterBridge.ARRIVE_RIGHT) {
             c.drawCircle(cx, cy, 13, p);
             p.setStyle(android.graphics.Paint.Style.FILL);
             c.drawCircle(cx, cy, 5, p);
@@ -639,19 +902,35 @@ final class HomePage extends Page {
             d.line(c, px, py, px, py + sy * o, Pal.TEXT, 2.6f);
         }
     }
-    /** Where you are: a soft ring and the arrow, turned to the heading on the map as it's drawn. */
+    /**
+     * Where you are: a big arrow, turned to the heading and lying down with the map (driver, 2026-12-29, in place of
+     * a small red circle). Black with a white edge, at night the other way round: the driven line is red, the route
+     * blue and motorways red too, so neither colour would stand out. Grey without a GPS fix.
+     */
     private void carArrow(Canvas c, Draw d, float cx, float cy, float rot, boolean fix) {
-        int col = fix ? Pal.AMB : Pal.DIM;
+        int edge = Pal.night ? 0xFF0B0B0D : 0xFFFFFFFF;
+        int left = !fix ? 0xFF8A8D92 : Pal.night ? 0xFFFFFFFF : 0xFF3A3A40, right = !fix ? 0xFF75787D : Pal.night ? 0xFFC9CCD2 : 0xFF101012;
         android.graphics.Paint p = mpaint;
-        p.setStyle(android.graphics.Paint.Style.FILL);
-        p.setColor((col & 0x00ffffff) | 0x30000000); c.drawCircle(cx, cy, 30, p);
-        p.setColor(Pal.CARD); c.drawCircle(cx, cy, 18, p);
-        p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(col); c.drawCircle(cx, cy, 18, p);
-        p.setStyle(android.graphics.Paint.Style.FILL);
-        c.save(); c.rotate(rot, cx, cy);
-        mp.reset(); mp.moveTo(cx, cy - 12); mp.lineTo(cx + 9, cy + 9); mp.lineTo(cx, cy + 4); mp.lineTo(cx - 9, cy + 9); mp.close();
-        c.drawPath(mp, p);
+        c.save();
+        c.translate(cx, cy);
+        c.scale(1, (float) Math.cos(Math.toRadians(camTilt * 0.8)));   // a little less than the map, so it stays easy to see
+        c.save(); c.translate(0, 5); c.rotate(rot); arrowPath(0);
+        p.setStyle(android.graphics.Paint.Style.FILL_AND_STROKE); p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        p.setStrokeWidth(12); p.setColor(0x38000000); c.drawPath(mp, p);   // its shadow on the road
         c.restore();
+        c.rotate(rot);
+        p.setStrokeWidth(10); p.setColor(edge); arrowPath(0); c.drawPath(mp, p);
+        p.setStyle(android.graphics.Paint.Style.FILL);
+        p.setColor(right); c.drawPath(mp, p);
+        p.setColor(left); arrowPath(-1); c.drawPath(mp, p);
+        c.restore();
+        p.setStrokeJoin(android.graphics.Paint.Join.MITER);
+    }
+    /** The arrow around 0,0 pointing up; half -1: only its left side. */
+    private void arrowPath(int half) {
+        mp.reset(); mp.moveTo(0, -31);
+        if (half == 0) mp.lineTo(24, 25);
+        mp.lineTo(0, 14); mp.lineTo(-24, 25); mp.close();
     }
 
     private RoadWatch.Pothole picked;
@@ -679,13 +958,14 @@ final class HomePage extends Page {
         MapHost mh = MapHost.CURRENT[0];
         if (dropB.contains(x, y)) { if (picked != null) RoadWatch.get(car.context()).forget(picked); picked = null; return true; }
         if (keepB.contains(x, y)) { picked = null; return true; }
-        if (upB.contains(x, y)) { car.prefs.edit().putBoolean(K_UP, !headingUp()).apply(); follow = true; camDirty = true; return true; }
-        if (fullB.contains(x, y)) { mapFull = !mapFull; camDirty = true; return true; }
+        if (upB.contains(x, y)) { car.prefs.edit().putInt(K_VIEW, (view() + 1) % 3).apply(); follow = true; camDirty = true; return true; }
+        if (fullB.contains(x, y)) { car.prefs.edit().putBoolean(K_FULL, !fills()).apply(); barAt = 0; camDirty = true; return true; }
+        if (dockTap(x, y)) return true;
         if (recB.contains(x, y)) { follow = true; camDirty = true; return true; }
         if (searchB.contains(x, y)) { go.to(TO_SEARCH); return true; }
         if (stopNavB.contains(x, y)) { MapNav.stop(); return true; }
         if (navBtn.contains(x, y)) { go.to(TO_PHONE_MAPS); return true; }
-        if (!hole.contains(x, y)) return false;
+        if (!hole.contains(x, y) || onDock(x, y)) return false;   // the song and climate pills: tap() has them
         picked = potholesOn() ? potholeAt(mh, x, y) : null; pickedAt = System.currentTimeMillis();   // the rest of the map: nothing (a drag pans it)
         return true;
     }
@@ -718,7 +998,7 @@ final class HomePage extends Page {
     @Override boolean showsAlerts() { return true; }
 
     /** What to show now, and where: before the map is drawn, which keeps the car clear of it. */
-    private void pickNotes(long now, float x) {
+    private void pickNotes(long now, float x, boolean full) {
         java.util.List<Alerts.Item> l = Alerts.now(car, now);
         for (java.util.Iterator<Alerts.Item> it = l.iterator(); it.hasNext(); ) {   // news goes by itself
             final Alerts.Item i = it.next();
@@ -745,8 +1025,8 @@ final class HomePage extends Page {
         moreLabel = to < n ? "+" + (n - to) + " more" : notePage > 1 ? "Back" : null;
         int rows = shown.size() + low;
         notesOn = askOn || !shown.isEmpty();
-        noteX = rows > 2 ? x + 76 : x;   // a third one would lie on the map's own buttons
-        noteTop = rows == 0 ? Float.MAX_VALUE : NOTE_Y - (rows - 1) * (NOTE_H + NOTE_GAP);
+        noteX = rows > 2 && !full ? x + 76 : x;   // a third one would lie on the map's own buttons
+        noteTop = rows == 0 ? Float.MAX_VALUE : noteY - (rows - 1) * (NOTE_H + NOTE_GAP);
         noteRight = noteX + NOTE_W;
     }
 
@@ -755,7 +1035,7 @@ final class HomePage extends Page {
         float y = noteTop;
         for (Alerts.Item i : shown) { note(c, d, noteX, y, i, now); y += NOTE_H + NOTE_GAP; }
         if (moreLabel != null) {
-            float bx = noteRight + NOTE_GAP, by = NOTE_Y + 10;
+            float bx = noteRight + NOTE_GAP, by = noteY + 10;
             d.rect(c, bx, by, 130, 64, 32, Pal.CARD);
             d.rectS(c, bx, by, 130, 64, 32, 0, Pal.EDGE, 2);
             d.pressed(c, bx, by, 130, 64, 32);
@@ -763,7 +1043,7 @@ final class HomePage extends Page {
             moreB.set(bx - 6, by - 6, bx + 136, by + 70);
         }
         if (!askOn) return;
-        float x = noteX, qy = NOTE_Y;
+        float x = noteX, qy = noteY;
         long left = asked == null ? 16000 : asked.at + RoadWatch.ASK_MS - now;   // then it goes away
         askR.set(x, qy, x + NOTE_W, qy + NOTE_H);
         d.rect(c, x, qy, NOTE_W, NOTE_H, 14, Pal.WARN_ROW);
@@ -869,12 +1149,16 @@ final class HomePage extends Page {
         skip(c, p, cx - gap, cy, -1);
         skip(c, p, cx + gap, cy, 1);
         p.setColor(0xFFFFFFFF);
-        if (m.playing) { c.drawRect(cx - 9, cy - 11, cx - 3, cy + 11, p); c.drawRect(cx + 3, cy - 11, cx + 9, cy + 11, p); }
-        else { icon.reset(); icon.moveTo(cx - 7, cy - 12); icon.lineTo(cx + 12, cy); icon.lineTo(cx - 7, cy + 12); icon.close(); c.drawPath(icon, p); }
+        playIcon(c, p, cx, cy, m.playing);
         if (dur > 0 && pos >= 0) {
             d.text(c, tx, cy + 8, SongCard.time(pos), 18, Pal.DIM, Draw.MED, Draw.L);
             d.text(c, x + w - 24, cy + 8, SongCard.time(dur), 18, Pal.DIM, Draw.MED, Draw.R);
         }
+    }
+
+    private void playIcon(Canvas c, android.graphics.Paint p, float cx, float cy, boolean playing) {
+        if (playing) { c.drawRect(cx - 9, cy - 11, cx - 3, cy + 11, p); c.drawRect(cx + 3, cy - 11, cx + 9, cy + 11, p); }
+        else { icon.reset(); icon.moveTo(cx - 7, cy - 12); icon.lineTo(cx + 12, cy); icon.lineTo(cx - 7, cy + 12); icon.close(); c.drawPath(icon, p); }
     }
 
     /** A round button with a 76 px target. */
