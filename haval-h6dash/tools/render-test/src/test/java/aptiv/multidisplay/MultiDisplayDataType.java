@@ -7,11 +7,12 @@ public class MultiDisplayDataType {
         @Override public String toString() { return "status " + app + "," + status; }
     }
     public static class NaviTurnByTurnInformation {
-        private int app = 127, arrow, metres; private String road = "", dist = ""; private int unit;
+        private int app = 127, arrow, metres, rb; private String road = "", dist = ""; private int unit;
         public void setNaviApp(int a) { app = a; } public void setNextArrowIcon(int a) { arrow = a; }
         public void setNextRoadName(String s) { road = s; } public void setDistanceToNextArrowNumber(int m) { metres = m; }
         public void setDistanceToNextArrow(String s) { dist = s; } public void setDistanceToNextArrowUnit(int u) { unit = u; }
-        @Override public String toString() { return "arrow " + app + "," + arrow + "," + road + "," + (dist.isEmpty() ? "" + metres : dist + " unit " + unit); }
+        public void setRoundaboutNumber(int n) { rb = n; }
+        @Override public String toString() { return "arrow " + app + "," + arrow + "," + road + "," + (dist.isEmpty() ? "" + metres : dist + " unit " + unit) + (rb > 0 ? " rb " + rb : ""); }
     }
     public static class InfotainmentCurrentSource {
         private int src = 127, action = 127;

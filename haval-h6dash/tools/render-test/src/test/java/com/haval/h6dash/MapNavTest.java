@@ -93,9 +93,22 @@ public class MapNavTest {
         assertEquals(500, r.steps.get(0).at, 15);
         assertEquals(ClusterBridge.ARRIVE, r.steps.get(1).arrow);
 
-        assertEquals(ClusterBridge.LEFT, MapNav.osrmArrow("turn", "slight left"));
+        assertEquals(ClusterBridge.SLIGHT_LEFT, MapNav.osrmArrow("turn", "slight left"));
+        assertEquals(ClusterBridge.SHARP_RIGHT, MapNav.osrmArrow("turn", "sharp right"));
+        assertEquals(ClusterBridge.OFF_RAMP_RIGHT, MapNav.osrmArrow("off ramp", "slight right"));
+        assertEquals(ClusterBridge.KEEP_LEFT, MapNav.osrmArrow("fork", "slight left"));
         assertEquals(ClusterBridge.U_TURN, MapNav.osrmArrow("turn", "uturn"));
+        assertEquals(ClusterBridge.ROUNDABOUT_EXIT_1, MapNav.osrmArrow("roundabout", "right", 1));
+        assertEquals(ClusterBridge.ROUNDABOUT_EXIT_1 + 1, MapNav.osrmArrow("roundabout", "straight", 2));
+        assertEquals(ClusterBridge.ROUNDABOUT_EXIT_1 + 2, MapNav.osrmArrow("rotary", "left", 3));
+        assertEquals(ClusterBridge.ENTER_ROUNDABOUT, MapNav.osrmArrow("roundabout", "right", 0));
+        assertEquals(ClusterBridge.ROUNDABOUT_EXIT_1 + 1, MapNav.googleArrow("ROUNDABOUT_RIGHT", "At the roundabout, take the 2nd exit onto Al Wasl Rd"));
+        assertEquals(ClusterBridge.ROUNDABOUT_EXIT_1 + 2, MapNav.googleArrow("ROUNDABOUT_LEFT", "Take the 3rd exit"));
+        assertEquals(ClusterBridge.OFF_RAMP_RIGHT, MapNav.googleArrow("RAMP_RIGHT", "Take exit 42"));
+        assertEquals(ClusterBridge.SLIGHT_LEFT, MapNav.googleArrow("TURN_SLIGHT_LEFT", ""));
         assertEquals("Roundabout · exit 2", MapNav.osrmText("roundabout", "right", 2));
+        MapNav.Step rbStep = new MapNav.Step(200, ClusterBridge.roundaboutExit(2), "Roundabout · exit 2", "Al Wasl Rd", 200, 15, 25.2, 55.27);
+        assertEquals("Exit 2 · Al Wasl Rd", rbStep.hud());
     }
 
     @Test public void searchFallsBackToNominatim() throws Exception {

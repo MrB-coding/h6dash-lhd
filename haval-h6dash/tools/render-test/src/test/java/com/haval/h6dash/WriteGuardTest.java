@@ -40,7 +40,7 @@ public class WriteGuardTest {
         "setAvmStartByKey", "setAvmExit", "setViewAngleSwitchMode", "setDMode"));
     /** Filling in a cluster message (a picture on the cluster or HUD), in ClusterBridge only (driver's picks 2026-12-22). */
     static final java.util.Set<String> CLUSTER = new java.util.HashSet<String>(java.util.Arrays.asList(
-        "setNaviApp", "setNaviStatus", "setNextRoadName", "setNextArrowIcon",
+        "setNaviApp", "setNaviStatus", "setNextRoadName", "setNextArrowIcon", "setRoundaboutNumber",
         "setDistanceToNextArrow", "setDistanceToNextArrowUnit",
         // the song on the driver's screen (owner's ask 2026-12-26)
         "setCurrentSource", "setSourceAction", "setSourceType", "setDeviceStatus", "setPlayStatus", "setSongName", "setArtistName",

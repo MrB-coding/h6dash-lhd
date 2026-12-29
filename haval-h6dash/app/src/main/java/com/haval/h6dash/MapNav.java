@@ -102,7 +102,10 @@ final class MapNav {
             this.distM = distM; this.durSec = durSec; this.lat = lat; this.lon = lon;
         }
         String hud() {
-            String s = !road.isEmpty() ? road : instruction;
+            int rb = ClusterBridge.roundaboutExitOf(arrow);
+            String s;
+            if (rb > 0) s = !road.isEmpty() ? "Exit " + rb + " · " + road : "Exit " + rb;
+            else s = !road.isEmpty() ? road : instruction;
             return s.length() > 24 ? s.substring(0, 24) : s;
         }
     }
@@ -676,7 +679,7 @@ final class MapNav {
                     }
                     searchFrom = bestIdx;
                     double at = cum[bestIdx];
-                    int arrow = googleArrow(man);
+                    int arrow = googleArrow(man, instrRaw);
                     // Clean first line of instruction (Google sometimes includes "\nDestination will be on the right")
                     int nl = instrRaw.indexOf('\n');
                     String clean = nl > 0 ? instrRaw.substring(0, nl).trim() : instrRaw;
@@ -704,12 +707,42 @@ final class MapNav {
         try { return Double.parseDouble(t); } catch (NumberFormatException e) { return 0; }
     }
 
-    static int googleArrow(String man) {
+    static int googleArrow(String man) { return googleArrow(man, ""); }
+
+    static int googleArrow(String man, String instr) {
         if (man == null) return ClusterBridge.STRAIGHT;
+        if (man.contains("ROUNDABOUT")) {
+            int ex = parseRoundaboutExit(instr);
+            return ex > 0 ? ClusterBridge.roundaboutExit(ex) : ClusterBridge.ENTER_ROUNDABOUT;
+        }
         if (man.contains("UTURN")) return ClusterBridge.U_TURN;
+        if (man.contains("RAMP_LEFT")) return ClusterBridge.OFF_RAMP_LEFT;
+        if (man.contains("RAMP_RIGHT")) return ClusterBridge.OFF_RAMP_RIGHT;
+        if (man.contains("FORK_LEFT") || man.contains("KEEP_LEFT") || man.contains("MERGE")) {
+            if (man.contains("LEFT")) return ClusterBridge.KEEP_LEFT;
+            if (man.contains("RIGHT")) return ClusterBridge.KEEP_RIGHT;
+            return ClusterBridge.STRAIGHT;
+        }
+        if (man.contains("FORK_RIGHT") || man.contains("KEEP_RIGHT")) return ClusterBridge.KEEP_RIGHT;
+        if (man.contains("SHARP_LEFT")) return ClusterBridge.SHARP_LEFT;
+        if (man.contains("SHARP_RIGHT")) return ClusterBridge.SHARP_RIGHT;
+        if (man.contains("SLIGHT_LEFT")) return ClusterBridge.SLIGHT_LEFT;
+        if (man.contains("SLIGHT_RIGHT")) return ClusterBridge.SLIGHT_RIGHT;
         if (man.contains("LEFT")) return ClusterBridge.LEFT;
         if (man.contains("RIGHT")) return ClusterBridge.RIGHT;
         return ClusterBridge.STRAIGHT;
+    }
+
+    /** Extracts a roundabout exit number (1..19) from Google instruction text like "Take the 2nd exit" or "exit 3". */
+    static int parseRoundaboutExit(String instr) {
+        if (instr == null || instr.isEmpty()) return 0;
+        String s = instr.toLowerCase(Locale.US);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d{1,2})(?:st|nd|rd|th)\\s+exit\\b|\\bexit\\s+(\\d{1,2})\\b").matcher(s);
+        if (m.find()) {
+            String g = m.group(1) != null ? m.group(1) : m.group(2);
+            try { int n = Integer.parseInt(g); if (n >= 1 && n <= 19) return n; } catch (NumberFormatException ignore) {}
+        }
+        return 0;
     }
 
     static String googleText(String man) {
@@ -808,7 +841,7 @@ final class MapNav {
                     String name = st.optString("name", "").trim();
                     String ref = st.optString("ref", "").trim();
                     String road = !name.isEmpty() ? name : ref;
-                    int arrow = osrmArrow(type, mod);
+                    int arrow = osrmArrow(type, mod, exit);
                     String instr = osrmText(type, mod, exit);
                     steps.add(new Step(at, arrow, instr, road, st.optDouble("distance", 0), st.optDouble("duration", 0), mLat, mLon));
                 }
@@ -817,10 +850,25 @@ final class MapNav {
         return new NavRoute(lat, lon, cum, polyTotal, totalDur, steps);
     }
 
-    static int osrmArrow(String type, String mod) {
+    static int osrmArrow(String type, String mod) { return osrmArrow(type, mod, 0); }
+
+    static int osrmArrow(String type, String mod, int exit) {
         if ("arrive".equals(type)) return ClusterBridge.ARRIVE;
+        if ("roundabout".equals(type) || "rotary".equals(type)) return ClusterBridge.roundaboutExit(exit);
+        if ("exit roundabout".equals(type) || "exit rotary".equals(type)) return ClusterBridge.EXIT_ROUNDABOUT;
         String m = mod == null ? "" : mod.toLowerCase(Locale.US);
         if (m.contains("uturn")) return ClusterBridge.U_TURN;
+        if ("off ramp".equals(type)) return m.contains("left") ? ClusterBridge.OFF_RAMP_LEFT : m.contains("right") ? ClusterBridge.OFF_RAMP_RIGHT : ClusterBridge.OFF_RAMP;
+        if ("on ramp".equals(type)) return ClusterBridge.ON_RAMP;
+        if ("fork".equals(type) || "merge".equals(type)) {
+            if (m.contains("left")) return ClusterBridge.KEEP_LEFT;
+            if (m.contains("right")) return ClusterBridge.KEEP_RIGHT;
+            return ClusterBridge.STRAIGHT;
+        }
+        if (m.equals("sharp left")) return ClusterBridge.SHARP_LEFT;
+        if (m.equals("sharp right")) return ClusterBridge.SHARP_RIGHT;
+        if (m.equals("slight left")) return ClusterBridge.SLIGHT_LEFT;
+        if (m.equals("slight right")) return ClusterBridge.SLIGHT_RIGHT;
         if (m.contains("left")) return ClusterBridge.LEFT;
         if (m.contains("right")) return ClusterBridge.RIGHT;
         return ClusterBridge.STRAIGHT;

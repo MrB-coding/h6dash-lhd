@@ -755,7 +755,7 @@ final class HomePage extends Page {
             c.drawPath(mp, p);
             c.drawLine(cx + 4, cy - 10, cx + 12, cy - 2, p);
             c.drawLine(cx + 4, cy + 6, cx + 12, cy - 2, p);
-        } else if (arrow == ClusterBridge.U_TURN) {
+        } else if (arrow == ClusterBridge.U_TURN || arrow == ClusterBridge.U_TURN_ROUNDABOUT) {
             mp.moveTo(cx + 8, cy + 16); mp.lineTo(cx + 8, cy - 6);
             mp.quadTo(cx + 8, cy - 16, cx, cy - 16);
             mp.quadTo(cx - 8, cy - 16, cx - 8, cy - 6);
@@ -763,7 +763,38 @@ final class HomePage extends Page {
             c.drawPath(mp, p);
             c.drawLine(cx - 15, cy + 2, cx - 8, cy + 10, p);
             c.drawLine(cx - 1, cy + 2, cx - 8, cy + 10, p);
-        } else if (arrow == ClusterBridge.ARRIVE) {
+        } else if (arrow == ClusterBridge.ENTER_ROUNDABOUT || arrow == ClusterBridge.EXIT_ROUNDABOUT || ClusterBridge.roundaboutExitOf(arrow) > 0) {
+            int ex = ClusterBridge.roundaboutExitOf(arrow);
+            c.drawCircle(cx, cy - 2, 13, p);
+            c.drawLine(cx, cy + 11, cx, cy + 18, p);
+            if (ex > 0) {
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                p.setTextSize(18);
+                p.setTypeface(Draw.BOLD);
+                c.drawText(String.valueOf(ex), cx, cy + 4, p);
+            }
+        } else if (arrow == ClusterBridge.SLIGHT_LEFT || arrow == ClusterBridge.KEEP_LEFT || arrow == ClusterBridge.OFF_RAMP_LEFT) {
+            mp.moveTo(cx + 6, cy + 16); mp.lineTo(cx + 6, cy + 2); mp.lineTo(cx - 10, cy - 14);
+            c.drawPath(mp, p);
+            c.drawLine(cx - 10, cy - 4, cx - 10, cy - 14, p);
+            c.drawLine(cx, cy - 14, cx - 10, cy - 14, p);
+        } else if (arrow == ClusterBridge.SLIGHT_RIGHT || arrow == ClusterBridge.KEEP_RIGHT || arrow == ClusterBridge.OFF_RAMP_RIGHT) {
+            mp.moveTo(cx - 6, cy + 16); mp.lineTo(cx - 6, cy + 2); mp.lineTo(cx + 10, cy - 14);
+            c.drawPath(mp, p);
+            c.drawLine(cx + 10, cy - 4, cx + 10, cy - 14, p);
+            c.drawLine(cx, cy - 14, cx + 10, cy - 14, p);
+        } else if (arrow == ClusterBridge.SHARP_LEFT) {
+            mp.moveTo(cx + 8, cy + 16); mp.lineTo(cx + 8, cy - 10); mp.lineTo(cx - 12, cy + 6);
+            c.drawPath(mp, p);
+            c.drawLine(cx - 12, cy - 4, cx - 12, cy + 6, p);
+            c.drawLine(cx - 2, cy + 6, cx - 12, cy + 6, p);
+        } else if (arrow == ClusterBridge.SHARP_RIGHT) {
+            mp.moveTo(cx - 8, cy + 16); mp.lineTo(cx - 8, cy - 10); mp.lineTo(cx + 12, cy + 6);
+            c.drawPath(mp, p);
+            c.drawLine(cx + 12, cy - 4, cx + 12, cy + 6, p);
+            c.drawLine(cx + 2, cy + 6, cx + 12, cy + 6, p);
+        } else if (arrow == ClusterBridge.ARRIVE || arrow == ClusterBridge.ARRIVE_LEFT || arrow == ClusterBridge.ARRIVE_RIGHT) {
             c.drawCircle(cx, cy, 13, p);
             p.setStyle(android.graphics.Paint.Style.FILL);
             c.drawCircle(cx, cy, 5, p);

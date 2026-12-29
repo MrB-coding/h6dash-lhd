@@ -71,12 +71,12 @@ public class HudWazeTest {
 
         // Parked: Show icon 28, step +1 -> 29, then Stop
         HudIconTest.show(c, 28);
-        waitFor(() -> disp.contains("64 status 1,1") && disp.contains("65 arrow 1,28,Icon 28,200 unit 2"));
+        waitFor(() -> disp.contains("64 status 1,1") && disp.contains("65 arrow 1,28,Icon 28,200 unit 2 rb 1"));
         assertTrue(HudIconTest.showing());
 
         HudIconTest.step(c, 1);
         assertEquals(29, HudIconTest.icon);
-        waitFor(() -> disp.contains("65 arrow 1,29,Icon 29,200 unit 2"));
+        waitFor(() -> disp.contains("65 arrow 1,29,Icon 29,200 unit 2 rb 2"));
 
         HudIconTest.stop("Stopped.");
         waitFor(() -> disp.contains("64 status 1,0"));
@@ -128,7 +128,7 @@ public class HudWazeTest {
 
             // Start HudIconTest: ClusterGuide must NOT overwrite the test icon
             HudIconTest.show(c, 28);
-            waitFor(() -> disp.contains("65 arrow 1,28,Icon 28,200 unit 2"));
+            waitFor(() -> disp.contains("65 arrow 1,28,Icon 28,200 unit 2 rb 1"));
             disp.clear();
             long t1 = System.currentTimeMillis();
             c.fixAt = t1;
