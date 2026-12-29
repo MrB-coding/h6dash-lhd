@@ -116,7 +116,7 @@ final class HomePage extends Page {
         // the first finger moved a little before the second came down: that wasn't a drag, so keep following the car
         if (mapDrag && followed && System.currentTimeMillis() - dragAt < 400) { follow = true; camDirty = true; }
         mapDrag = false;
-        dragX = (x0 + x1) / 2; dragY = (y0 + y1) / 2;
+        dragX = pinchX = (x0 + x1) / 2; dragY = pinchY = (y0 + y1) / 2;
         span = span();
         return true;
     }
@@ -126,6 +126,8 @@ final class HomePage extends Page {
         float to = clampSpan(span / scale);
         double by = Math.log(span / to) / Math.log(2);
         span = to;
+        // two fingers that travel together drag the map, like one finger does; a pinch only wobbles a little
+        if (follow && Math.hypot(midX - pinchX, midY - pinchY) > 50) { follow = false; dragX = midX; dragY = midY; }
         if (follow) { camDirty = true; return; }   // around the car
         panMap(midX, midY);                        // around the fingers, and with them
         float s = mh.heightPx() / hole.height();
@@ -299,7 +301,7 @@ final class HomePage extends Page {
     private long lastFixAt, roadAt;
     private double lastHead;
     private String road;
-    private float dragX, dragY, lastPad = Float.NaN;
+    private float dragX, dragY, pinchX, pinchY, lastPad = Float.NaN;
     /** The drive so far, lon / lat pairs, a point every 15 m or so. */
     private final double[] trail = new double[2 * 800];
     private int trailN;
@@ -437,7 +439,8 @@ final class HomePage extends Page {
         // the speed limit, under the speed (LHD build, 2026-12-26)
         int lim = SpeedLimits.get(car.context()).limit(car);
         SpeedLimits.sign(c, d, mx + mw - 12 - 44, my + 108 + 44, 44, lim);
-        if (!follow) TrailPage.flatButton(c, d, mx + mw - 12 - 180, my + (lim > 0 ? 208 : 108), 180, 60, "Re-centre", false, recB);
+        // lit: a plain button has no edge and is nearly the map's own colour, so it was missed (driver, 2026-12-27)
+        if (!follow) TrailPage.flatButton(c, d, mx + mw - 12 - 200, my + (lim > 0 ? 208 : 108), 200, 64, "Re-centre", true, recB);
         boolean navOn = MapNav.on();
         if (navOn) navBanner(c, d, warnX1, my + 12, sx - 12 - warnX1);
         // bottom: route summary or road/heading, plus Search and Stop / Android Auto / CarPlay

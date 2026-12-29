@@ -207,6 +207,52 @@ public class HomeOverlayTest {
         assertEquals(1, rw.potholes.size()); assertTrue(rw.potholes.get(0).bump);
     }
 
+    /** Finger events through the whole screen, in screen pixels: what the driver's finger does. */
+    private void touch(int action, float... xy) throws Exception {
+        View dv = (View) get(a, "dash");
+        int n = xy.length / 2;
+        android.view.MotionEvent.PointerProperties[] pp = new android.view.MotionEvent.PointerProperties[n];
+        android.view.MotionEvent.PointerCoords[] pc = new android.view.MotionEvent.PointerCoords[n];
+        float s = (Float) get(dv, "s"), ox = (Float) get(dv, "ox"), oy = (Float) get(dv, "oy");
+        for (int i = 0; i < n; i++) {
+            pp[i] = new android.view.MotionEvent.PointerProperties(); pp[i].id = i;
+            pc[i] = new android.view.MotionEvent.PointerCoords();
+            pc[i].x = ox + xy[i * 2] * Pal.PS * s; pc[i].y = oy + (Pal.PTY + xy[i * 2 + 1] * Pal.PS) * s; pc[i].pressure = 1;
+        }
+        android.view.MotionEvent e = android.view.MotionEvent.obtain(0, 0, action, n, pp, pc, 0, 0, 1, 1, 0, 0, 0, 0);
+        dv.dispatchTouchEvent(e); e.recycle();
+    }
+    private static final int DOWN = android.view.MotionEvent.ACTION_DOWN, MOVE = android.view.MotionEvent.ACTION_MOVE, UP = android.view.MotionEvent.ACTION_UP,
+            DOWN2 = android.view.MotionEvent.ACTION_POINTER_DOWN | 1 << android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT,
+            UP2 = android.view.MotionEvent.ACTION_POINTER_UP | 1 << android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+
+    @Test public void draggingShowsRecentre() throws Exception {
+        draw(null);
+        assertTrue("not while it follows the car", rect("recB").isEmpty());
+        touch(DOWN, 1200, 300); touch(MOVE, 1250, 320); touch(MOVE, 1300, 340); touch(UP, 1300, 340);
+        draw("ov-recentre");
+        assertTrue("the map moved", pans > 0);
+        tap(rect("recB")); draw(null);
+        assertTrue("follows again", rect("recB").isEmpty());
+    }
+
+    @Test public void draggingWithTwoFingersShowsRecentre() throws Exception {
+        draw(null);
+        touch(DOWN, 1200, 300); touch(DOWN2, 1200, 300, 1300, 300);
+        for (int i = 1; i <= 6; i++) touch(MOVE, 1200 + i * 20, 300, 1300 + i * 20, 300);
+        touch(UP2, 1320, 300, 1420, 300); touch(UP, 1320, 300);
+        draw(null);
+        assertTrue("the map moved", pans > 0);
+        assertFalse(rect("recB").isEmpty());
+    }
+
+    @Test public void recentreAtNight() throws Exception {
+        car.prefs.edit().putInt("theme", Car.THEME_NIGHT).commit(); Pal.apply(true); draw(null);
+        touch(DOWN, 1200, 300); touch(MOVE, 1300, 340); touch(UP, 1300, 340);
+        draw("ov-recentre-night");
+        assertFalse(rect("recB").isEmpty());
+    }
+
     @Test public void night() throws Exception {
         car.prefs.edit().putInt("theme", Car.THEME_NIGHT).commit(); Pal.apply(true);
         car.winPos[0] = Car.POS_UP + 1; rw.beltOff = 1; tyre(0); draw(null);
