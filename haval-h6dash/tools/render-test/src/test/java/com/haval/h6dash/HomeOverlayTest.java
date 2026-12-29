@@ -309,7 +309,8 @@ public class HomeOverlayTest {
         fixes(110, 6);
         assertTrue("leans: " + tilt, tilt > 30); assertTrue("shows more: " + parked + " / " + zoom, zoom < parked - 0.7);
         assertTrue("the car sits low", pad > 0);
-        draw("ov-3d");
+        car.headingDeg = 0; draw("ov-3d");   // pictures with the arrow pointing up
+        Pal.apply(true); draw("ov-3d-night"); Pal.apply(false); car.headingDeg = 90;
         tap(rect("upB")); draw(null); double own = zoom;
         assertEquals("north up", 0, bearing, 0); assertEquals("flat", 0, tilt, 0);
         fixes(20, 2); assertEquals("its own zoom, whatever the speed", own, zoom, 0.001);

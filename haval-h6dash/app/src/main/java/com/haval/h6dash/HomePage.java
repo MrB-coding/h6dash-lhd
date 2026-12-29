@@ -307,7 +307,7 @@ final class HomePage extends Page {
     /** The Directions button: Android Auto, or CarPlay's navigation screen when Android Auto is switched off. */
     private final RectF navBtn = new RectF(), searchB = new RectF(), stopNavB = new RectF();
     private long lastFixAt, roadAt;
-    private double lastHead;
+    private double lastHead, camTilt;
     private String road;
     private float dragX, dragY, lastPad = Float.NaN;
     /** The drive so far, lon / lat pairs, a point every 15 m or so. */
@@ -394,7 +394,7 @@ final class HomePage extends Page {
         if (!Double.isNaN(car.headingDeg)) lastHead = car.headingDeg;
         float pad = up ? hPx * 0.32f : 0;
         // alerts over the map: the car moves up so they never lie on it (driver, 2026-12-27)
-        if (noteTop < my + mH && noteRight > mx + mw / 2 - 36) pad = Math.min(pad, hPx * (2 * Math.max(50, noteTop - 36 - my) / mH - 1));
+        if (noteTop < my + mH && noteRight > mx + mw / 2 - 42) pad = Math.min(pad, hPx * (2 * Math.max(50, noteTop - 46 - my) / mH - 1));
         boolean moved = pad != lastPad;
         lastPad = pad;
         if (follow && (camDirty || moved || (fix && car.fixAt != lastFixAt))) {
@@ -404,7 +404,7 @@ final class HomePage extends Page {
             glideFromLat = tip == null || ms == 0 ? lat : tip[0]; glideFromLon = tip == null || ms == 0 ? lon : tip[1];
             glideToLat = lat; glideToLon = lon; glideAt = System.currentTimeMillis(); glideMs = ms;
             drive.step(car.speedOrGps(), glideAt);
-            mh.follow(lat, lon, up ? lastHead : 0, zoomFor(lat, Math.round(s * cardH)), pad, ms, view == VIEW_DRIVE ? drive.tilt() : 0);
+            mh.follow(lat, lon, up ? lastHead : 0, zoomFor(lat, Math.round(s * cardH)), pad, ms, camTilt = view == VIEW_DRIVE ? drive.tilt() : 0);
             lastFixAt = car.fixAt; camDirty = false;
         }
         if (fix) addTrail(lat, lon);
@@ -425,7 +425,7 @@ final class HomePage extends Page {
             c.save();
             c.clipRect(hole);
             carArrow(c, d, cx, cy, (float) (lastHead - mh.bearing()), fix);
-            carAt.set(cx - 30, cy - 30, cx + 30, cy + 30);
+            carAt.set(cx - 38, cy - 38, cx + 38, cy + 38);
             c.restore();
             long now = System.currentTimeMillis();
             if (now - roadAt > 2000) { roadAt = now; road = mh.roadAt((cx - mx) * s, (cy - my) * s); }
@@ -894,19 +894,35 @@ final class HomePage extends Page {
             d.line(c, px, py, px, py + sy * o, Pal.TEXT, 2.6f);
         }
     }
-    /** Where you are: a soft ring and the arrow, turned to the heading on the map as it's drawn. */
+    /**
+     * Where you are: a big arrow, turned to the heading and lying down with the map (driver, 2026-12-29, in place of
+     * a small red circle). Black with a white edge, at night the other way round: the driven line is red, the route
+     * blue and motorways red too, so neither colour would stand out. Grey without a GPS fix.
+     */
     private void carArrow(Canvas c, Draw d, float cx, float cy, float rot, boolean fix) {
-        int col = fix ? Pal.AMB : Pal.DIM;
+        int edge = Pal.night ? 0xFF0B0B0D : 0xFFFFFFFF;
+        int left = !fix ? 0xFF8A8D92 : Pal.night ? 0xFFFFFFFF : 0xFF3A3A40, right = !fix ? 0xFF75787D : Pal.night ? 0xFFC9CCD2 : 0xFF101012;
         android.graphics.Paint p = mpaint;
-        p.setStyle(android.graphics.Paint.Style.FILL);
-        p.setColor((col & 0x00ffffff) | 0x30000000); c.drawCircle(cx, cy, 30, p);
-        p.setColor(Pal.CARD); c.drawCircle(cx, cy, 18, p);
-        p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(col); c.drawCircle(cx, cy, 18, p);
-        p.setStyle(android.graphics.Paint.Style.FILL);
-        c.save(); c.rotate(rot, cx, cy);
-        mp.reset(); mp.moveTo(cx, cy - 12); mp.lineTo(cx + 9, cy + 9); mp.lineTo(cx, cy + 4); mp.lineTo(cx - 9, cy + 9); mp.close();
-        c.drawPath(mp, p);
+        c.save();
+        c.translate(cx, cy);
+        c.scale(1, (float) Math.cos(Math.toRadians(camTilt * 0.8)));   // a little less than the map, so it stays easy to see
+        c.save(); c.translate(0, 5); c.rotate(rot); arrowPath(0);
+        p.setStyle(android.graphics.Paint.Style.FILL_AND_STROKE); p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        p.setStrokeWidth(12); p.setColor(0x38000000); c.drawPath(mp, p);   // its shadow on the road
         c.restore();
+        c.rotate(rot);
+        p.setStrokeWidth(10); p.setColor(edge); arrowPath(0); c.drawPath(mp, p);
+        p.setStyle(android.graphics.Paint.Style.FILL);
+        p.setColor(right); c.drawPath(mp, p);
+        p.setColor(left); arrowPath(-1); c.drawPath(mp, p);
+        c.restore();
+        p.setStrokeJoin(android.graphics.Paint.Join.MITER);
+    }
+    /** The arrow around 0,0 pointing up; half -1: only its left side. */
+    private void arrowPath(int half) {
+        mp.reset(); mp.moveTo(0, -31);
+        if (half == 0) mp.lineTo(24, 25);
+        mp.lineTo(0, 14); mp.lineTo(-24, 25); mp.close();
     }
 
     private RoadWatch.Pothole picked;
