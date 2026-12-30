@@ -218,7 +218,7 @@ public class MainActivity extends Activity implements DashView.Host {
     }};
 
     @Override protected void onStart() {
-        super.onStart(); AutoService.screenUp = true; car.start(); AutoService.kick(this);
+        super.onStart(); AutoService.screenUp = true; car.start(); car.startSensors(); AutoService.kick(this);
         if (car.music == null) car.music = new NowPlaying(this, new Runnable() { public void run() { if (dash != null) dash.invalidate(); } });
         if (!car.demo) car.music.start();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].start();
@@ -230,6 +230,7 @@ public class MainActivity extends Activity implements DashView.Host {
         ScreenTest.stop("");
         HudIconTest.stop("");
         if (!car.demo && Auto.running(car)) AutoService.openDone(car.prefs, true);   // left with the car on: stay away until the next start
+        car.stopSensors();
         car.stop(); AutoService.screenUp = false; AutoService.kick(this);
         if (car.music != null) car.music.stop();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].stop();
@@ -267,7 +268,6 @@ public class MainActivity extends Activity implements DashView.Host {
         callsChanged();
         if (!car.demo) popupGuard().engage();
         immersive();
-        car.startSensors();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].resume();
         if (current >= 0) pages.get(current).onShow();
     }
@@ -279,7 +279,6 @@ public class MainActivity extends Activity implements DashView.Host {
         callPanel.front(false);
         if (Calls.on(car.prefs)) { callReturn.paused(); if (!car.demo) phoneKey.paused(); }
         popupGuard().release();
-        car.stopSensors();
         if (MapHost.CURRENT[0] != null) MapHost.CURRENT[0].pause();
         if (current >= 0) pages.get(current).onHide();   // closes any camera preview
     }

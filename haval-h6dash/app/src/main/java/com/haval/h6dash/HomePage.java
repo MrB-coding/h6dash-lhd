@@ -329,6 +329,7 @@ final class HomePage extends Page {
     private long glideAt, trailSentAt;
     private int glideMs;
     private boolean trailDirty, lastIsFix;
+    private int carTrailVer = -1;
     private double[] trailOut = new double[0];
 
     boolean mapOn() { return car.prefs.getBoolean(K_MAP_ON, true); }
@@ -348,6 +349,12 @@ final class HomePage extends Page {
     private long barAt;
     @Override boolean barUp() { return barAt > 0 && System.currentTimeMillis() - barAt < BAR_MS; }
     @Override void barAway() { barAt = 0; }
+    @Override void onShow() {
+        camDirty = true;
+        routeVerSent = -1;
+        trailDirty = true;
+        glideFromLat = Double.NaN;
+    }
     @Override void onHide() { barAt = 0; }
 
     @Override String headerButton() { return fills() ? null : "Map"; }   // the whole screen: only what's needed
@@ -848,6 +855,16 @@ final class HomePage extends Page {
     }
 
     private void addTrail(double lat, double lon) {
+        int cv = Car.trailVersion();
+        if (cv != carTrailVer) {
+            carTrailVer = cv;
+            int n = Car.trailCopy(trail);
+            if (n > 0) {
+                trailN = n;
+                lastIsFix = trail[(trailN - 1) * 2] == lon && trail[(trailN - 1) * 2 + 1] == lat;
+                trailDirty = true;
+            }
+        }
         if (trailN > 0) {
             double plon = trail[(trailN - 1) * 2], plat = trail[(trailN - 1) * 2 + 1];
             if (plon == lon && plat == lat) return;
