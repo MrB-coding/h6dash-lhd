@@ -37,8 +37,8 @@ final class ClusterBridge {
     static final int[] THEME = {1, 2, 3, 4, 8}, THEME_LAYOUT = {1, 2, 3, 4, 3};
     static final String[] THEME_PKG = {"com.gwmv3.skinsample", "com.gwmv3.theme0201", "com.gwmv3.theme0301", "com.gwmv3.theme0401", "com.gwmv3.theme0302"};
     static int themeAt(int id) { for (int i = 0; i < THEME.length; i++) if (THEME[i] == id) return i; return -1; }
-    /** CarPlay's number in the car's list of navigation apps. */
-    static final int APP = 1;
+    /** Android Auto's number in the car's list of navigation apps (uses androidauto_0<id> in both Cluster & HUD). */
+    static final int APP = 3;
     /** Arrow numbers as the phone gives them to CarPlay (vendor.aptiv.hardware.iap.V1_1.Maneuver_Type_Tag). */
     static final int LEFT = 1, RIGHT = 2, STRAIGHT = 3, U_TURN = 4,
             ENTER_ROUNDABOUT = 6, EXIT_ROUNDABOUT = 7, OFF_RAMP = 8, ON_RAMP = 9, ARRIVE = 12,
@@ -172,20 +172,60 @@ final class ClusterBridge {
         } catch (Throwable t) { return CarBridge.why(t); }
     }
 
-    /** One arrow with a name and the metres to it. */
+    /** Maps internal maneuver code to TBT_AndroidAuto (androidauto_0<id>) used by both Cluster and HUD. */
+    static int toAaIcon(int arrow) {
+        int rb = roundaboutExitOf(arrow);
+        if (rb > 0) {
+            if (rb == 1) return 51;      // LHD roundabout right (androidauto_051)
+            if (rb == 2) return 53;      // LHD roundabout straight (androidauto_053)
+            if (rb == 3) return 55;      // LHD roundabout left (androidauto_055)
+            return 57;                   // LHD roundabout U-turn (androidauto_057)
+        }
+        switch (arrow) {
+            case NONE: return 0;
+            case LEFT: return 24;
+            case RIGHT: return 4;
+            case STRAIGHT: return 2;
+            case U_TURN: return 26;
+            case ENTER_ROUNDABOUT: return 11;
+            case EXIT_ROUNDABOUT: return 12;
+            case OFF_RAMP: case OFF_RAMP_RIGHT: return 8;
+            case OFF_RAMP_LEFT: return 28;
+            case ON_RAMP: return 7;
+            case ARRIVE: return 214;
+            case ARRIVE_LEFT: return 39;
+            case ARRIVE_RIGHT: return 19;
+            case KEEP_LEFT: return 29;
+            case KEEP_RIGHT: return 9;
+            case U_TURN_ROUNDABOUT: return 57;
+            case SHARP_LEFT: return 25;
+            case SHARP_RIGHT: return 5;
+            case SLIGHT_LEFT: return 23;
+            case SLIGHT_RIGHT: return 3;
+            default: return arrow;
+        }
+    }
+
+    /** One arrow with a name and the metres to it (mapped to Android Auto androidauto_0<id> for Cluster & HUD). */
     String sendArrow(int arrow, String name, int metres) {
+        return sendRawArrow(toAaIcon(arrow), roundaboutExitOf(arrow), name, metres);
+    }
+
+    /** Sends a raw APP=3 (androidauto_0<id>) icon number directly (used by parked HudIconTest). */
+    String sendRawArrow(int rawIcon, int rbExit, String name, int metres) {
         try {
             Object m = manager();
             if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
             Object t = message("NaviTurnByTurnInformation");
             put(t, "setNaviApp", int.class, APP);
             put(t, "setNextRoadName", String.class, name);
-            put(t, "setNextArrowIcon", int.class, arrow);
-            int rbExit = roundaboutExitOf(arrow);
+            put(t, "setNextArrowIcon", int.class, rawIcon);
             if (rbExit > 0) put(t, "setRoundaboutNumber", int.class, rbExit);
-            boolean km = metres >= 1000;
-            put(t, "setDistanceToNextArrow", String.class, km ? String.format(Locale.US, "%.1f", metres / 1000.0) : String.valueOf(metres));
+            int clamped = Math.max(0, metres);
+            boolean km = clamped >= 1000;
+            put(t, "setDistanceToNextArrow", String.class, km ? String.format(Locale.US, "%.1f", clamped / 1000.0) : String.valueOf(clamped));
             put(t, "setDistanceToNextArrowUnit", int.class, km ? UNIT_KM : UNIT_METRE);
+            put(t, "setDistanceToNextArrowNumber", int.class, clamped);
             send(m, MSG_TURN, t);
             return null;
         } catch (Throwable t) { return CarBridge.why(t); }

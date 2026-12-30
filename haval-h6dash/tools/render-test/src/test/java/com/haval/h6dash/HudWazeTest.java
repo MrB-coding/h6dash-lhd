@@ -69,17 +69,17 @@ public class HudWazeTest {
         Car c = (Car) get(ac.get(), "car");
         waitFor(() -> !Double.isNaN(c.speedKmh));
 
-        // Parked: Show icon 28, step +1 -> 29, then Stop
-        HudIconTest.show(c, 28);
-        waitFor(() -> disp.contains("64 status 1,1") && disp.contains("65 arrow 1,28,Icon 28,200 unit 2 rb 1"));
+        // Parked: Show icon 51 (LHD roundabout right), step +1 -> 52, then Stop
+        HudIconTest.show(c, 51);
+        waitFor(() -> disp.contains("64 status 3,1") && disp.contains("65 arrow 3,51,Icon 51,200 unit 2"));
         assertTrue(HudIconTest.showing());
 
         HudIconTest.step(c, 1);
-        assertEquals(29, HudIconTest.icon);
-        waitFor(() -> disp.contains("65 arrow 1,29,Icon 29,200 unit 2 rb 2"));
+        assertEquals(52, HudIconTest.icon);
+        waitFor(() -> disp.contains("65 arrow 3,52,Icon 52,200 unit 2"));
 
         HudIconTest.stop("Stopped.");
-        waitFor(() -> disp.contains("64 status 1,0"));
+        waitFor(() -> disp.contains("64 status 3,0"));
         assertFalse(HudIconTest.showing());
 
         // Moving: refuses to send
@@ -124,11 +124,11 @@ public class HudWazeTest {
             ClusterGuide cg = new ClusterGuide();
             disp.clear();
             cg.step(c, System.currentTimeMillis());
-            waitFor(() -> disp.contains("64 status 1,1") && disp.contains("65 arrow 1,2,Kahraba N W,390 unit 2"));
+            waitFor(() -> disp.contains("64 status 3,1") && disp.contains("65 arrow 3,4,Kahraba N W,390 unit 2"));
 
             // Start HudIconTest: ClusterGuide must NOT overwrite the test icon
-            HudIconTest.show(c, 28);
-            waitFor(() -> disp.contains("65 arrow 1,28,Icon 28,200 unit 2 rb 1"));
+            HudIconTest.show(c, 51);
+            waitFor(() -> disp.contains("65 arrow 3,51,Icon 51,200 unit 2"));
             disp.clear();
             long t1 = System.currentTimeMillis();
             c.fixAt = t1;
@@ -138,12 +138,12 @@ public class HudWazeTest {
 
             // Stop HudIconTest: ClusterGuide cleanly re-asserts navigating + live arrow
             HudIconTest.stop("Stopped.");
-            waitFor(() -> disp.contains("64 status 1,0"));
+            waitFor(() -> disp.contains("64 status 3,0"));
             disp.clear();
             long t2 = System.currentTimeMillis();
             c.fixAt = t2;
             cg.step(c, t2);
-            waitFor(() -> disp.contains("64 status 1,1") && disp.contains("65 arrow 1,2,Kahraba N W,390 unit 2"));
+            waitFor(() -> disp.contains("64 status 3,1") && disp.contains("65 arrow 3,4,Kahraba N W,390 unit 2"));
         } finally {
             MapNav.forget();
         }

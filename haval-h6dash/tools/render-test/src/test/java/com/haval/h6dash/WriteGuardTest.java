@@ -41,7 +41,7 @@ public class WriteGuardTest {
     /** Filling in a cluster message (a picture on the cluster or HUD), in ClusterBridge only (driver's picks 2026-12-22). */
     static final java.util.Set<String> CLUSTER = new java.util.HashSet<String>(java.util.Arrays.asList(
         "setNaviApp", "setNaviStatus", "setNextRoadName", "setNextArrowIcon", "setRoundaboutNumber",
-        "setDistanceToNextArrow", "setDistanceToNextArrowUnit",
+        "setDistanceToNextArrow", "setDistanceToNextArrowUnit", "setDistanceToNextArrowNumber",
         // native cluster nav extras (2026-12-30): Msg 66 lanes, Msg 67 traffic bar, Msg 68 compass, Msg 70/73 map handshake
         "setDriveWayEnable", "setDriveWayList", "setNumber", "setIcon",
         "setBearing", "setAccuracy",
@@ -191,7 +191,7 @@ public class WriteGuardTest {
     }
 
     /** Only Controls calls the bridge's send methods, so every write passes its allow-list. */
-    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|Lanes|Compass|Traffic|MapStatus|MapActive|Tilt|ClusterTheme|Tuning|Delay|Sound|UsbMode|Source|Track|Picture|PlayTime|Play)|setMediaVolume)\\(");
+    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|RawArrow|Lanes|Compass|Traffic|MapStatus|MapActive|Tilt|ClusterTheme|Tuning|Delay|Sound|UsbMode|Source|Track|Picture|PlayTime|Play)|setMediaVolume)\\(");
 
     @Test public void onlyControlsSends() throws Exception {
         StringBuilder bad = new StringBuilder();

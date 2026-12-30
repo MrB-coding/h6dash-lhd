@@ -81,6 +81,23 @@ public class ClusterNavExtrasTest {
     }
 
     @Test
+    public void toAaIconMapsDirectionalLhdRoundaboutsAndTurns() {
+        assertEquals(24, ClusterBridge.toAaIcon(ClusterBridge.LEFT));
+        assertEquals(4, ClusterBridge.toAaIcon(ClusterBridge.RIGHT));
+        assertEquals(2, ClusterBridge.toAaIcon(ClusterBridge.STRAIGHT));
+        assertEquals(26, ClusterBridge.toAaIcon(ClusterBridge.U_TURN));
+        assertEquals(214, ClusterBridge.toAaIcon(ClusterBridge.ARRIVE));
+        assertEquals(51, ClusterBridge.toAaIcon(ClusterBridge.roundaboutExit(1))); // right
+        assertEquals(53, ClusterBridge.toAaIcon(ClusterBridge.roundaboutExit(2))); // straight
+        assertEquals(55, ClusterBridge.toAaIcon(ClusterBridge.roundaboutExit(3))); // left
+        assertEquals(57, ClusterBridge.toAaIcon(ClusterBridge.roundaboutExit(4))); // U-turn
+
+        ClusterBridge b = new ClusterBridge(RuntimeEnvironment.getApplication());
+        assertNull(b.sendArrow(ClusterBridge.roundaboutExit(3), "Exit 3", 150));
+        assertEquals("65 arrow 3,55,Exit 3,150 unit 2 rb 3", AptivMultiDisplayManager.SENT.get(0));
+    }
+
+    @Test
     public void googleRouteParsesTrafficAndBuildsNormalizedBar() throws Exception {
         // Simple 4-point straight route (~333 m) with NORMAL, SLOW, TRAFFIC_JAM intervals
         String json = "{"
