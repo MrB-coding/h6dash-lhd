@@ -63,7 +63,9 @@ final class Obd {
         String t = "obd dump " + label + " ";
         long t0 = System.currentTimeMillis();
         int n = 0;
-        askDump(l, "ATSH7DF", 1500);   // mode 01 only answers on the functional address
+        L.i(t + "ATI = " + askDump(l, "ATI", 1500).replace("\n", " | "));
+        L.i(t + "ATDPN = " + askDump(l, "ATDPN", 1500).replace("\n", " | "));
+        L.i(t + "ATSH7DF = " + askDump(l, "ATSH7DF", 1500).replace("\n", " | "));   // mode 01 only answers on the functional address
         askDump(l, "ATH1", 1500);
         boolean[] sup = new boolean[0x100];
         sup[0] = true;
@@ -93,8 +95,23 @@ final class Obd {
             L.i(t + "7DF " + cmd + " = " + askDump(l, cmd, 3000).replace("\n", " | "));
             n++;
         }
+        // Test both ATSH7E0 (no space) and ATSH 7E0 (spaced): some clones reject ATSH without a space or ignore it entirely.
+        boolean spaceHdr = false;
+        L.i(t + "probe ATSH7E0 = " + askDump(l, "ATSH7E0", 1500).replace("\n", " | "));
+        String pNoSpace = askDump(l, "0100", 2500);
+        L.i(t + "probe ATSH7E0 0100 = " + pNoSpace.replace("\n", " | "));
+        n++;
+        L.i(t + "probe ATSH 7E0 = " + askDump(l, "ATSH 7E0", 1500).replace("\n", " | "));
+        String pSpaced = askDump(l, "0100", 2500);
+        L.i(t + "probe ATSH 7E0 0100 = " + pSpaced.replace("\n", " | "));
+        n++;
+        if (pNoSpace.contains("7E9") && !pSpaced.isEmpty() && !pSpaced.contains("7E9")) {
+            spaceHdr = true;
+            L.i(t + "using spaced ATSH headers");
+        }
         for (String[] ecu : Elm.GWM_22) {
-            askDump(l, "ATSH" + ecu[0], 1500);
+            String sh = (spaceHdr ? "ATSH " : "ATSH") + ecu[0];
+            L.i(t + sh + " = " + askDump(l, sh, 1500).replace("\n", " | "));
             // A standard question to this ECU alone. Any answer, a refusal (7F) too, means the plug can reach it, so
             // silence to the 22s below is the car's doing; silence here as well leaves it open.
             L.i(t + ecu[0] + " 0100 = " + askDump(l, "0100", 2500).replace("\n", " | "));

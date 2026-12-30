@@ -41,7 +41,8 @@ public class ObdTest {
     static final class FakeElm implements Obd.Link {
         final List<String> sent = Collections.synchronizedList(new ArrayList<String>());
         final Map<Integer, String> pids = new HashMap<Integer, String>();
-        volatile boolean carOn = true, dead, closed;
+        volatile boolean carOn = true, dead, closed, needsSpacedHdr;
+        private boolean hdrSpaced;
         /** Answers to the fault-code reads: none stored, none pending (CAN, headers off). */
         volatile String dtc03 = "43 00", dtc07 = "47 00";
         private String pending = "";
@@ -62,8 +63,13 @@ public class ObdTest {
             if (dead) throw new IOException("link lost");
             String c = cmd.trim();
             sent.add(c);
-            if (c.equals("ATZ")) pending = "\r\rELM327 v1.5";
+            if (c.equals("ATZ")) { hdrSpaced = false; pending = "\r\rELM327 v1.5"; }
+            else if (c.equals("ATI")) pending = "ELM327 v1.5";
             else if (c.equals("ATDPN")) pending = "A6";
+            else if (c.equals("ATSH7E0") && needsSpacedHdr) { hdrSpaced = false; pending = "?"; }
+            else if (c.equals("ATSH 7E0") && needsSpacedHdr) { hdrSpaced = true; pending = "OK"; }
+            else if (c.startsWith("ATSH ") && needsSpacedHdr) { hdrSpaced = true; pending = "OK"; }
+            else if (c.startsWith("ATSH") && needsSpacedHdr) { hdrSpaced = false; pending = "?"; }
             else if (c.startsWith("AT")) pending = "OK";
             else if (!carOn) pending = c.equals("0100") ? "SEARCHING...\rUNABLE TO CONNECT" : "NO DATA";
             else if (c.equals("03")) pending = dtc03;
@@ -72,7 +78,10 @@ public class ObdTest {
                 int base = Integer.parseInt(c.substring(2), 16);
                 Set<Integer> have = new HashSet<Integer>(pids.keySet());
                 have.add(0x20); have.add(0x40);
-                pending = (c.equals("0100") ? "SEARCHING...\r" : "") + "41 " + c.substring(2) + " " + bits(base, have);
+                String body = "41 " + c.substring(2) + " " + bits(base, have);
+                pending = needsSpacedHdr && c.equals("0100")
+                        ? (hdrSpaced ? "7E8 06 " + body : "7E8 06 " + body + "\r7E9 06 " + body)
+                        : (c.equals("0100") ? "SEARCHING...\r" : "") + body;
             } else if (c.equals("220107")) pending = oil22 == null ? "NO DATA" : "62 01 07 " + oil22;
             else if (c.startsWith("01")) {
                 String p2 = c.substring(2, 4);   // a trailing "1" (expect one answer) changes nothing here
@@ -488,8 +497,21 @@ public class ObdTest {
         until = System.currentTimeMillis() + 20000;
         while (System.currentTimeMillis() < until && !fc.elm.sent.contains("22A019")) Thread.sleep(20);
         List<String> sent = new ArrayList<String>(fc.elm.sent);
+        assertTrue(sent.contains("ATI"));
+        assertTrue(sent.contains("ATDPN"));
+        assertTrue(sent.contains("ATSH7E0"));
+        assertTrue(sent.contains("ATSH 7E0"));
         for (String ecu : new String[]{"7E0", "7E1", "76C", "782", "763"}) assertEquals(ecu, "0100", sent.get(sent.lastIndexOf("ATSH" + ecu) + 1));
         for (String c : sent) assertTrue(c, Elm.allowedDump(c));
+        // if a dongle ignores ATSH7E0 (both 7E8 and 7E9 answer) but honours ATSH 7E0, the dump switches to spaced headers
+        fc.elm.needsSpacedHdr = true;
+        fc.elm.sent.clear();
+        o.requestDump("spaced");
+        until = System.currentTimeMillis() + 20000;
+        while (System.currentTimeMillis() < until && !fc.elm.sent.contains("22A019")) Thread.sleep(20);
+        List<String> spacedSent = new ArrayList<String>(fc.elm.sent);
+        for (String ecu : new String[]{"7E0", "7E1", "76C", "782", "763"}) assertEquals(ecu, "0100", spacedSent.get(spacedSent.lastIndexOf("ATSH " + ecu) + 1));
+        for (String c : spacedSent) assertTrue(c, Elm.allowedDump(c));
         o.stop();
         assertFalse("nothing is ruled out with the plug away", o.gwmNone(Elm.G_AC));
     }
