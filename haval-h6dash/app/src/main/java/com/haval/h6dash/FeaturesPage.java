@@ -38,8 +38,8 @@ final class FeaturesPage extends Page {
             new Row("All data", null, Car.TAB_DATA),
             new Row("Test", null, Car.TAB_TEST),
             new Row("Car settings list", null, Car.TAB_VEHICLE),
-            new Row("QNX live telemetry", QnxLink.K_ON, NONE),
-            new Row("Cluster map stream", ClusterStream.K_ON, NONE),
+            new Row("QNX live telemetry", QnxLink.K_ON, Car.TAB_CLUSTER),
+            new Row("Cluster map stream", ClusterStream.K_ON, Car.TAB_CLUSTER),
     }};
 
     FeaturesPage(Car car, HomePage.Go go) { super("Features"); this.car = car; this.go = go; }

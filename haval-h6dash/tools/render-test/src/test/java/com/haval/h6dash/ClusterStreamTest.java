@@ -75,4 +75,34 @@ public class ClusterStreamTest {
         assertEquals("→", ClusterStream.arrowGlyph(ClusterBridge.RIGHT));
         assertEquals("↑", ClusterStream.arrowGlyph(ClusterBridge.STRAIGHT));
     }
+
+    @Test
+    public void multiThemeCutoutsMatchKzbSpecs() {
+        // Theme 3 Orange City (live-verified on physical LCD)
+        ClusterStream.Cutout t3Left = ClusterStream.cutoutFor(ClusterStream.THEME_ORANGE, 1);
+        assertEquals(121, t3Left.x); assertEquals(165, t3Left.y);
+        assertEquals(504, t3Left.w); assertEquals(448, t3Left.h);
+        assertFalse(t3Left.circle); assertEquals(55, t3Left.mapStatusDataId);
+
+        ClusterStream.Cutout t3Right = ClusterStream.cutoutFor(ClusterStream.THEME_ORANGE, 3);
+        assertEquals(1295, t3Right.x); assertEquals(57, t3Right.mapStatusDataId);
+
+        // Theme 4 Classic: Right speedometer dial (default circle), Left dial, Center rect
+        ClusterStream.Cutout t4Def = ClusterStream.cutoutFor(ClusterStream.THEME_CLASSIC, -1);
+        assertTrue(t4Def.circle); assertEquals(1545 - 206, t4Def.x); assertEquals(412, t4Def.w);
+        assertEquals(57, t4Def.mapStatusDataId);
+
+        ClusterStream.Cutout t4Left = ClusterStream.cutoutFor(ClusterStream.THEME_CLASSIC, 1);
+        assertTrue(t4Left.circle); assertEquals(375 - 206, t4Left.x); assertEquals(55, t4Left.mapStatusDataId);
+
+        ClusterStream.Cutout t4Center = ClusterStream.cutoutFor(ClusterStream.THEME_CLASSIC, 2);
+        assertFalse(t4Center.circle); assertEquals(690, t4Center.x); assertEquals(56, t4Center.mapStatusDataId);
+
+        // Theme 1 Starry & Theme 2 Futuristic
+        ClusterStream.Cutout t1Left = ClusterStream.cutoutFor(ClusterStream.THEME_STARRY, 1);
+        assertEquals(123, t1Left.x); assertEquals(500, t1Left.w); assertEquals(451, t1Left.h);
+
+        ClusterStream.Cutout t2Left = ClusterStream.cutoutFor(ClusterStream.THEME_FUTURISTIC, 1);
+        assertEquals(130, t2Left.x); assertEquals(480, t2Left.w); assertEquals(282, t2Left.h);
+    }
 }

@@ -121,6 +121,7 @@ public class MainActivity extends Activity implements DashView.Host {
         pages.add(new FeaturesPage(car, open));        // 23: the rarely used ones, off until switched on
         pages.add(new PhonePage(car, new PhoneBook(this), launcher));   // 24: keypad, contacts, recent calls (LHD build)
         pages.add(new CameraPage(car));                // 25: camera opening by itself, music while it's open (LHD build)
+        pages.add(new ClusterPage(car, launcher));     // 26: Display 3 cluster map stream, theme cutouts, parked QNX helper (LHD build)
         SoundFx.apply(car.prefs);
 
         root = new FrameLayout(this);

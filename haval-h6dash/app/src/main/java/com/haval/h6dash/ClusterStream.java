@@ -27,14 +27,50 @@ import java.net.Socket;
 final class ClusterStream {
     static final String K_ON = "feat.cluster_stream";
     static final String K_HOST = "feat.cluster_stream_host";
+    static final String K_THEME = "feat.cluster_theme";
+    static final String K_HMI_DAYNIGHT = "feat.cluster_hmi_daynight";
     static final String DEFAULT_HOST = QnxLink.DEFAULT_HOST;
     static final int DEFAULT_PORT = 19878;
     static final int W = 1920, H = 720;
     // Live-verified Theme 3 Left Thumbnail cutout bbox (x=121..624, y=165..612)
     static final int THUMB_X = 121, THUMB_Y = 165, THUMB_W = 504, THUMB_H = 448;
+    static final int THEME_ORANGE = 0, THEME_STARRY = 1, THEME_FUTURISTIC = 2, THEME_CLASSIC = 3, THEME_BLUE = 4;
+    static final String[] THEME_NAMES = {"Orange 3", "Starry 1", "Futuristic 2", "Classic 4", "Blue 5"};
     static final int JPEG_QUALITY = 78;
     static final long FRAME_INTERVAL_MS = 200; // 5 fps
     static final long MAP_SNAP_FRESH_MS = 2500;
+
+    /** Exact .kzb-verified Thumbnail cutout geometry per theme & focus (1=Left, 2=Center, 3=Right). */
+    static final class Cutout {
+        final int x, y, w, h;
+        final boolean circle;
+        final int mapStatusDataId; // 55=Left, 56=Center, 57=Right
+
+        Cutout(int x, int y, int w, int h, boolean circle, int mapStatusDataId) {
+            this.x = x; this.y = y; this.w = w; this.h = h;
+            this.circle = circle; this.mapStatusDataId = mapStatusDataId;
+        }
+    }
+
+    static Cutout cutoutFor(int themeIdx, int focus) {
+        if (themeIdx == THEME_CLASSIC) {
+            if (focus == 2) return new Cutout(690, 170, 540, 390, false, 56);
+            if (focus == 1) return new Cutout(375 - 206, 380 - 206, 412, 412, true, 55);
+            return new Cutout(1545 - 206, 380 - 206, 412, 412, true, 57); // Classic default: Right speedometer dial
+        }
+        if (themeIdx == THEME_FUTURISTIC) {
+            if (focus == 2) return new Cutout(739, 155, 442, 350, false, 56);
+            if (focus == 3) return new Cutout(1310, 145, 480, 282, false, 57);
+            return new Cutout(130, 145, 480, 282, false, 55);
+        }
+        if (themeIdx == THEME_STARRY) {
+            if (focus == 3) return new Cutout(1297, 165, 500, 451, false, 57);
+            return new Cutout(123, 165, 500, 451, false, 55);
+        }
+        // THEME_ORANGE (live-verified on physical LCD) & THEME_BLUE
+        if (focus == 3) return new Cutout(1295, 165, 504, 448, false, 57);
+        return new Cutout(THUMB_X, THUMB_Y, THUMB_W, THUMB_H, false, 55);
+    }
 
     private final Car car;
     private final String fixedHost;
@@ -46,6 +82,7 @@ final class ClusterStream {
     private volatile Socket sock;
     private volatile Bitmap latestMapSnap;
     private volatile long latestMapSnapAt;
+    private volatile int lastSyncedHmiNight = -1;
     volatile int framesSent;
     volatile boolean lastNight;
     volatile boolean lastThumb;
@@ -133,13 +170,30 @@ final class ClusterStream {
         return "↑";
     }
 
+    /** Active Thumbnail cutout for the configured theme & QNX focus. */
+    Cutout activeCutout() {
+        int themeIdx = (car != null && car.prefs != null) ? car.prefs.getInt(K_THEME, THEME_ORANGE) : THEME_ORANGE;
+        int focus = (car != null && car.qnx != null) ? car.qnx.highlightFocus() : -1;
+        return cutoutFor(themeIdx, focus);
+    }
+
     /** Renders one 1920x720 cluster map/dash frame (Fullscreen or Thumbnail cutout), synced to Pal.night. */
     static void renderFrame(Canvas c, Car car, boolean night, float phase) {
         boolean thumb = car != null && car.qnx != null && car.qnx.wantsThumbnailMode();
-        renderFrame(c, car, night, thumb, phase, null, null);
+        Cutout cut = (car != null && car.clusterStream != null) ? car.clusterStream.activeCutout()
+                : cutoutFor(THEME_ORANGE, 1);
+        renderFrame(c, car, night, thumb, phase, null, null, cut);
     }
 
     static void renderFrame(Canvas c, Car car, boolean night, boolean thumb, float phase, Bitmap mapSnap, Route.Cue cue) {
+        Cutout cut = (car != null && car.clusterStream != null) ? car.clusterStream.activeCutout()
+                : cutoutFor(THEME_ORANGE, 1);
+        renderFrame(c, car, night, thumb, phase, mapSnap, cue, cut);
+    }
+
+    static void renderFrame(Canvas c, Car car, boolean night, boolean thumb, float phase,
+                            Bitmap mapSnap, Route.Cue cue, Cutout cut) {
+        if (cut == null) cut = cutoutFor(THEME_ORANGE, 1);
         int[] pal = palette(night);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -148,20 +202,28 @@ final class ClusterStream {
         p.setColor(pal[0]);
         c.drawRect(0, 0, W, H, p);
 
+        int save = c.save();
+        if (thumb && cut.circle) {
+            Path clip = new Path();
+            clip.addCircle(cut.x + cut.w / 2f, cut.y + cut.h / 2f, Math.min(cut.w, cut.h) / 2f, Path.Direction.CW);
+            c.clipPath(clip);
+        }
+
         if (mapSnap != null && !mapSnap.isRecycled() && mapSnap.getWidth() > 0 && mapSnap.getHeight() > 0) {
-            drawMapBitmap(c, mapSnap, thumb ? new Rect(THUMB_X, THUMB_Y, THUMB_X + THUMB_W, THUMB_Y + THUMB_H)
+            drawMapBitmap(c, mapSnap, thumb ? new Rect(cut.x, cut.y, cut.x + cut.w, cut.y + cut.h)
                     : new Rect(0, 0, W, H), p);
         } else {
-            drawVectorFallback(c, pal, thumb, phase, p);
+            drawVectorFallback(c, pal, thumb, cut, phase, p);
         }
 
         // H6 Dash car arrow (black/white, never red/blue)
-        float cx = thumb ? (THUMB_X + THUMB_W / 2f) : (W / 2f);
-        float ay = thumb ? (THUMB_Y + THUMB_H * 0.76f) : 515f;
+        float cx = thumb ? (cut.x + cut.w / 2f) : (W / 2f);
+        float ay = thumb ? (cut.y + cut.h * 0.76f) : 515f;
         drawCarArrow(c, cx, ay, pal, p);
 
         // Active TBT cue or compact telemetry card in safe clear zone
-        drawOverlayCard(c, car, cue, night, thumb, pal, p);
+        drawOverlayCard(c, car, cue, night, thumb, cut, pal, p);
+        c.restoreToCount(save);
     }
 
     private static void drawMapBitmap(Canvas c, Bitmap src, Rect dst, Paint p) {
@@ -182,10 +244,10 @@ final class ClusterStream {
         c.drawBitmap(src, crop, dst, p);
     }
 
-    private static void drawVectorFallback(Canvas c, int[] pal, boolean thumb, float phase, Paint p) {
-        float cx = thumb ? (THUMB_X + THUMB_W / 2f) : (W / 2f);
-        float topY = thumb ? (THUMB_Y + 45f) : 120f;
-        float botY = thumb ? (THUMB_Y + THUMB_H) : H;
+    private static void drawVectorFallback(Canvas c, int[] pal, boolean thumb, Cutout cut, float phase, Paint p) {
+        float cx = thumb ? (cut.x + cut.w / 2f) : (W / 2f);
+        float topY = thumb ? (cut.y + Math.min(45f, cut.h * 0.14f)) : 120f;
+        float botY = thumb ? (cut.y + cut.h) : H;
 
         p.setStyle(Paint.Style.FILL);
         p.setColor(pal[1]);
@@ -240,11 +302,14 @@ final class ClusterStream {
         c.drawPath(arrow, p);
     }
 
-    private static void drawOverlayCard(Canvas c, Car car, Route.Cue cue, boolean night, boolean thumb, int[] pal, Paint p) {
+    private static void drawOverlayCard(Canvas c, Car car, Route.Cue cue, boolean night, boolean thumb,
+                                        Cutout cut, int[] pal, Paint p) {
         if (car == null && cue == null) return;
-        float x = thumb ? (THUMB_X + 14f) : 420f;
-        float y = thumb ? (THUMB_Y + 12f) : 86f;
-        float w = thumb ? (THUMB_W - 28f) : 380f;
+        float padX = (thumb && cut.circle) ? 46f : 14f;
+        float padY = (thumb && cut.circle) ? 34f : 12f;
+        float x = thumb ? (cut.x + padX) : 420f;
+        float y = thumb ? (cut.y + padY) : 86f;
+        float w = thumb ? Math.max(180f, cut.w - padX * 2f) : 380f;
         float h = thumb ? 68f : 104f;
 
         p.setStyle(Paint.Style.FILL);
@@ -321,12 +386,23 @@ final class ClusterStream {
         boolean thumb = car != null && car.qnx != null && car.qnx.wantsThumbnailMode();
         lastNight = night;
         lastThumb = thumb;
+        maybeSyncHmiDayNight(night);
         requestMapSnapshot();
         Bitmap snap = (latestMapSnap != null && now - latestMapSnapAt <= MAP_SNAP_FRESH_MS) ? latestMapSnap : null;
-        renderFrame(canvas, car, night, thumb, phase, snap, currentCue(now));
+        renderFrame(canvas, car, night, thumb, phase, snap, currentCue(now), activeCutout());
         baos.reset();
         bmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, baos);
         return baos.toByteArray();
+    }
+
+    private void maybeSyncHmiDayNight(boolean night) {
+        if (car == null || car.prefs == null || car.qnxHelper == null) return;
+        if (!car.prefs.getBoolean(K_HMI_DAYNIGHT, false)) { lastSyncedHmiNight = -1; return; }
+        int want = night ? 1 : 0;
+        if (want != lastSyncedHmiNight) {
+            lastSyncedHmiNight = want;
+            car.qnxHelper.syncDayNightAsync(night);
+        }
     }
 
     private void loop(int g) {
