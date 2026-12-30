@@ -44,7 +44,7 @@ final class HomePage extends Page {
 
     @Override void draw(Canvas c, Draw d, Car car) {
         // only what's drawn this time can be tapped
-        for (RectF r : new RectF[]{speedR, fuelR, climR, musicR, bumpB, holeB, askR, moreB, addB, openB, boxR, closeAllBtn, leaveB, prevBtn, playBtn, nextBtn, tempZone, fanZone, menuB, roadR, tDown, tUp, fDown, fUp}) r.setEmpty();
+        for (RectF r : new RectF[]{speedR, fuelR, climR, musicR, bumpB, holeB, askR, moreB, addB, openB, boxR, closeAllBtn, leaveB, prevBtn, playBtn, nextBtn, tempZone, fanZone, menuB, phoneB, roadR, tDown, tUp, fDown, fUp}) r.setEmpty();
         for (RectF r : acBtn) r.setEmpty();
         noteR.clear(); noteGo.clear();
         holeOn = false;
@@ -530,9 +530,10 @@ final class HomePage extends Page {
     // ------------------------------------------------------------------ the whole-screen map's bottom row (driver, 2026-12-27)
     /** The row's height with its margin, a pill's height, and where the overlays below the header start. */
     private static final float DOCK = 84, PILL = 72, FULL_TOP = 84;
-    private final RectF menuB = new RectF(), roadR = new RectF();
+    private final RectF menuB = new RectF(), phoneB = new RectF(), roadR = new RectF();
     /** The climate pill's steps: temperature (both sides) and fan. */
     private final RectF tDown = new RectF(), tUp = new RectF(), fDown = new RectF(), fUp = new RectF();
+    private final android.graphics.Path handset = new android.graphics.Path();
     private float noteY = NOTE_Y;
     private int lastHPx;
 
@@ -541,7 +542,7 @@ final class HomePage extends Page {
         d.rectS(c, x, y, w, PILL, PILL / 2, 0, Pal.EDGE, 1);
     }
 
-    /** Menu, the road (or the route), what's playing, climate, Search and directions: one row of pills, map in between. */
+    /** Menu, phone, the road (or the route), what's playing, climate, Search and directions: one row of pills, map in between. */
     private void dock(Canvas c, Draw d, boolean fix, boolean navOn) {
         float y = hole.bottom - DOCK, cy = y + PILL / 2, rx = 1904;
         // the map's makers have to be named on it
@@ -553,6 +554,11 @@ final class HomePage extends Page {
         if (barUp()) return;   // the bottom bar lies here now
         mapBtn(c, d, 16 + 36, cy, menuB);
         for (int i = -1; i <= 1; i++) d.line(c, 52 - 12, cy + i * 9, 52 + 12, cy + i * 9, Pal.TEXT, 3);
+        mapBtn(c, d, 52 + 84, cy, phoneB);
+        handset.reset();
+        DashView.handset(handset, 136 - 16, cy - 16, 32 / 24f);
+        d.stroke.setColor(Pal.TEXT); d.stroke.setStrokeWidth(2.6f);
+        c.drawPath(handset, d.stroke);
         // right end
         float r = rx;
         if (navOn) { dockBtn(c, d, r -= 126, y, 126, "Stop", true, stopNavB); r -= 12; }
@@ -564,7 +570,7 @@ final class HomePage extends Page {
         if (potholesOn()) { addButton(c, d, r -= ADD_W, y + 6); r -= 12; }
         climatePill(c, d, r -= CLIM_W, y); r -= 12;
         // left: the road, as wide as its name, then the song in what's left
-        float x = 100;
+        float x = 184;
         NowPlaying m = car.music;
         String line = m == null ? null : m.line();
         float maxRoad = r - x - (line == null ? 0 : 332);
@@ -642,11 +648,12 @@ final class HomePage extends Page {
     }
 
     private boolean onDock(float x, float y) {
-        return menuB.contains(x, y) || roadR.contains(x, y) || holeOn && (musicR.contains(x, y) || climR.contains(x, y));
+        return menuB.contains(x, y) || phoneB.contains(x, y) || roadR.contains(x, y) || holeOn && (musicR.contains(x, y) || climR.contains(x, y));
     }
 
     private boolean dockTap(float x, float y) {
         if (menuB.contains(x, y)) { barAt = System.currentTimeMillis(); return true; }
+        if (phoneB.contains(x, y)) { go.to(Car.TAB_PHONE); return true; }
         boolean td = tDown.contains(x, y), tu = tUp.contains(x, y), fd = fDown.contains(x, y), fu = fUp.contains(x, y);
         if (!td && !tu && !fd && !fu) return roadR.contains(x, y);
         if (!car.controls.enabled()) H6Dialog.toast(car.context(), "Controls are switched off on Car › Settings", false);

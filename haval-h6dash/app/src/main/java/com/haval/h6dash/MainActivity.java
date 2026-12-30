@@ -21,7 +21,7 @@ import java.util.List;
  */
 public class MainActivity extends Activity implements DashView.Host {
     private Car car;
-    private DashView dash;
+    DashView dash;
     private TrailPage trail;
     private TrailCamera trailCam;
     private FrameLayout host, root;
@@ -161,6 +161,7 @@ public class MainActivity extends Activity implements DashView.Host {
         });
         phoneKey = new PhoneKey(this, new Runnable() { public void run() { select(Car.TAB_PHONE); } });
         Calls.listen(new Runnable() { public void run() { callsChanged(); } });
+        registerReceiver(carsCall, new android.content.IntentFilter(Calls.CARS_CALL));
         // The GWM system UI has an 80 px status bar on top and a 100 px rail on the left.
         // We ask for full screen; if the unit keeps its bars anyway, they report insets
         // here and the dashboard shrinks to the space left instead of drawing under them.
@@ -244,12 +245,18 @@ public class MainActivity extends Activity implements DashView.Host {
         dash.invalidate();
     }
 
+    /** The car's SOS or service call opened or closed its screen: the call card gives way. */
+    private final android.content.BroadcastReceiver carsCall = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) { Calls.carsCall(i); }
+    };
+
     private PopupGuard popupGuard;
     private PopupGuard popupGuard() { if (popupGuard == null) popupGuard = new PopupGuard(this, car.prefs); return popupGuard; }
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         Calls.listen(null);
+        try { unregisterReceiver(carsCall); } catch (Throwable ignore) {}
         Calls.endExample();
         callReturn.stop();
         phoneKey.stop();

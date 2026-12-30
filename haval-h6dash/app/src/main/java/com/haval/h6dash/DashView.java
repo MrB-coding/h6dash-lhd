@@ -38,19 +38,19 @@ final class DashView extends View {
             {"Home", "Home"},                                  // day-to-day at a glance (2026-12-19), nearest the driver
             {"Drive", "Drive", "Trip", "Fuel", "Trail", "Perf"},
             {"Comfort", "Climate", "Cabin", "Sound"},
+            {"Phone", "Phone"},                                // calls, contacts and the keypad (2026-12-30)
             {"Car", "Health", "Automations", "Settings", "Connections", "Features"},
     };
     /** Pages without a sub-tab of their own, and the page they open from (the new layout, 2026-12-27). */
     static final String[][] DETAILS = {
-            {"Home", "Phone"},
             {"Features", "Vehicle", "All data", "Off-road", "Test", "Run", "Road", "Auto climate", "Guide", "Extras", "Camera", "Cluster"},
             {"Connections", "Map"},
     };
     /** A section whose button flashes for attention (a fill-up to confirm), -1 none. */
     int flashSection = -1;
     static int sectionIndex(String label) { for (int k = 0; k < SECTIONS.length; k++) if (SECTIONS[k][0].equals(label)) return k; return -1; }
-    /** Rail icon per section: house, gauge, thermometer, car. */
-    static final int[] ICONS = {6, 0, 2, 4};
+    /** Rail icon per section: house, gauge, thermometer, handset, car. */
+    static final int[] ICONS = {6, 0, 2, 7, 4};
     /** Sub-tab label for a page name. */
     static String subLabel(String page) {
         switch (page) {
@@ -540,6 +540,25 @@ final class DashView extends View {
         d.text(c, HAVAL_W / 2, cy + 8, "HAVAL", 20, Pal.RAIL_TEXT, Draw.BOLD, Draw.C, 6);
     }
 
+    /** A telephone handset on a 24-unit grid, x and y its top left corner. */
+    static void handset(Path p, float x, float y, float k) {
+        p.moveTo(x + 6.6f * k, y + 10.8f * k);
+        p.cubicTo(x + 8.1f * k, y + 13.6f * k, x + 10.4f * k, y + 15.9f * k, x + 13.2f * k, y + 17.4f * k);
+        p.lineTo(x + 15.4f * k, y + 15.2f * k);
+        p.quadTo(x + 15.9f * k, y + 14.8f * k, x + 16.4f * k, y + 14.9f * k);
+        p.quadTo(x + 18.1f * k, y + 15.5f * k, x + 20 * k, y + 15.5f * k);
+        p.quadTo(x + 21 * k, y + 15.5f * k, x + 21 * k, y + 16.5f * k);
+        p.lineTo(x + 21 * k, y + 20 * k);
+        p.quadTo(x + 21 * k, y + 21 * k, x + 20 * k, y + 21 * k);
+        p.cubicTo(x + 10.6f * k, y + 21 * k, x + 3 * k, y + 13.4f * k, x + 3 * k, y + 4 * k);
+        p.quadTo(x + 3 * k, y + 3 * k, x + 4 * k, y + 3 * k);
+        p.lineTo(x + 7.5f * k, y + 3 * k);
+        p.quadTo(x + 8.5f * k, y + 3 * k, x + 8.5f * k, y + 4 * k);
+        p.quadTo(x + 8.5f * k, y + 5.9f * k, x + 9.1f * k, y + 7.6f * k);
+        p.quadTo(x + 9.2f * k, y + 8.1f * k, x + 8.8f * k, y + 8.6f * k);
+        p.close();
+    }
+
     /** Stroke icons drawn on a 24-unit grid, centred at cx, cy. */
     private void railIcon(Canvas c, int which, float cx, float cy, int col) {
         float k = 1.5f, ox = cx - 12 * k, oy = cy - 12 * k;
@@ -576,6 +595,9 @@ final class DashView extends View {
                 icon.lineTo(ox + 18 * k, oy + 7 * k); icon.lineTo(ox + 20 * k, oy + 12 * k); icon.lineTo(ox + 20 * k, oy + 16 * k); icon.close();
                 icon.addCircle(ox + 8 * k, oy + 16 * k, 1.6f * k, Path.Direction.CW);
                 icon.addCircle(ox + 16 * k, oy + 16 * k, 1.6f * k, Path.Direction.CW);
+                break;
+            case 7:   // handset
+                handset(icon, ox, oy, k);
                 break;
             default:  // bars
                 icon.moveTo(ox + 5 * k, oy + 20 * k); icon.lineTo(ox + 5 * k, oy + 10 * k);

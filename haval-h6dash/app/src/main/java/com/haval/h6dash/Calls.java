@@ -45,11 +45,26 @@ final class Calls {
     static boolean letGo;
     private static Runnable listener;
 
+    /** What the car's phone app sends when its SOS screen or its service call screen opens (1) and closes (0). These calls never come through Android. */
+    static final String CARS_CALL = "com.gwmv3.bluetooth.action.TboxCallState";
+    private static boolean sos, service, serviceSeen;
+
+    static void carsCall(android.content.Intent i) {
+        sos = i.getIntExtra("TBOX_ECALL_SCREEN", sos ? 1 : 0) == 1;
+        service = i.getIntExtra("TBOX_IBCALL_SCREEN", service ? 1 : 0) == 1;
+        // its screen can close with the call still going, in a small popup: then leave the corner free until our calls end
+        if (service) serviceSeen = true;
+        L.i("call: the car's own, sos " + sos + ", service " + service);
+        changed();
+    }
+    /** The car's SOS or service call needs the screen: no card. */
+    static boolean carsCall() { return sos || service || serviceSeen; }
+
     static boolean on(SharedPreferences p) { return p.getBoolean(K_ON, true); }
 
     static void listen(Runnable r) { listener = r; }
     static void changed() {
-        if (all.isEmpty()) { letGo = false; muted = false; }
+        if (all.isEmpty()) { letGo = false; muted = false; if (!service) serviceSeen = false; }
         if (listener != null) listener.run();
     }
     static void add(Line l) { if (!all.contains(l)) all.add(l); changed(); }

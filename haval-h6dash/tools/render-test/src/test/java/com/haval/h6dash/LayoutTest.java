@@ -48,7 +48,7 @@ public class LayoutTest {
             assertTrue(pages().get(i).name + " can't be reached", dash.sectionOf(i) >= 0);
             shown.add(dash.tabOf(i));
         }
-        assertEquals("13 pages, and Performance", 14, shown.size());
+        assertEquals("14 pages, and Performance", 15, shown.size());
         assertEquals(27, pages().size());
     }
 

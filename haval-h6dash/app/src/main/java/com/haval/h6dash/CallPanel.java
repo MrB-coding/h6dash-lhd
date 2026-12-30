@@ -17,8 +17,10 @@ import java.util.List;
  * also shows over H6 Dash's popups and camera view. Shown only while H6 Dash is in front, and not in reverse.
  *
  * The car's phone app draws a small call popup of its own at the top right (owner's photo, 2026-12-27) and there's no way
- * to switch it off. So the card sits at the right edge, in every size big enough to hide that popup, and goes back on top
- * of it: both windows are of the same kind, where the last one added is in front.
+ * to switch it off. So the card sits at the right edge, in every size big enough to hide that popup, in a kind of window
+ * that is always above it. The car has its own order of windows (read from its services.vdex, 2026-12-30): the popup's
+ * kind, 2007, is on layer 14, the camera view's, 2015, on 13, and 2010 on 26. Being that high it would also hide the
+ * car's SOS and service call screens, so it goes away for those (Calls.carsCall).
  */
 final class CallPanel extends View {
     interface Host {
@@ -32,17 +34,15 @@ final class CallPanel extends View {
     static final float TOP = 66, RIGHT = 1914;
     /** Where the car's own call popup is on the screen, measured from the owner's photo. */
     static final RectF CARS_POPUP = new RectF(1473, 76, 1896, 176);
-    /** After the car's screen went or the call changed, its popup turns up a little later; then a slow look in case. */
-    private static final long[] RAISE = {300, 1000, 2500};
-    static final long RAISE_EVERY = 5000, STILL_MS = 120;
+    /** TYPE_SYSTEM_ERROR: above the car's call popup, and it takes taps. */
+    static final int ABOVE_POPUP = 2010;
     private static final String[] KEYS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"};
 
     private final Host host;
     private final Draw d = new Draw();
     private final WindowManager wm;
-    private boolean front, added, folded, pad, touching;
-    private View still;
-    private int seen, raises;
+    private boolean front, added, folded, pad;
+    private int type = ABOVE_POPUP;
     private Calls.Line last;
     private String typed = "";
     private float w, h;
@@ -66,51 +66,14 @@ final class CallPanel extends View {
 
     /** A call came, changed or went. */
     void refresh() {
-        List<Calls.Line> l = front && !host.reversing() ? Calls.shown() : null;
+        List<Calls.Line> l = front && !host.reversing() && !Calls.carsCall() ? Calls.shown() : null;
         if (l == null || l.isEmpty()) { if (front) { last = null; folded = pad = false; typed = ""; } remove(); return; }
         Calls.Line top = l.get(0);
         if (top != last) { last = top; folded = pad = false; typed = ""; }
         if (top.state() == Calls.RINGING) folded = pad = false;
         size(top, l.size() > 1);
-        boolean fresh = !added;
         place();
         invalidate();
-        if (fresh || seen != top.state()) { seen = top.state(); raiseSoon(); }
-    }
-
-    private void raiseSoon() {
-        noRaise();
-        if (!Calls.real()) return;
-        for (long t : RAISE) ui.postDelayed(raise, t);
-        ui.postDelayed(slow, RAISE_EVERY);
-    }
-    private void noRaise() { ui.removeCallbacks(raise); ui.removeCallbacks(slow); }
-
-    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable raise = new Runnable() { public void run() { raise(); } };
-    private final Runnable slow = new Runnable() { public void run() { raise(); if (added) ui.postDelayed(this, RAISE_EVERY); } };
-    private final Runnable again = new Runnable() { public void run() {
-        if (added && !touching) {
-            try { wm.removeViewImmediate(CallPanel.this); wm.addView(CallPanel.this, params(put)); raises++; }
-            catch (Throwable t) { L.w("call card: " + t); added = isAttachedToWindow(); }
-        }
-        ui.postDelayed(unstill, STILL_MS);
-    }};
-    private final Runnable unstill = new Runnable() { public void run() { dropStill(); } };
-
-    /** Back on top of the car's popup. A copy of the card covers the moment it's out, so nothing blinks. */
-    private void raise() {
-        if (!added || touching || still != null) return;
-        View v = new View(getContext()) { @Override protected void onDraw(Canvas c) { CallPanel.this.onDraw(c); } };
-        try { wm.addView(v, params(put)); still = v; } catch (Throwable t) { L.w("call card: " + t); return; }
-        ui.postDelayed(again, STILL_MS);
-    }
-
-    private void dropStill() {
-        ui.removeCallbacks(again); ui.removeCallbacks(unstill);
-        if (still == null) return;
-        try { wm.removeViewImmediate(still); } catch (Throwable t) { L.w("call card: " + t); }
-        still = null;
     }
 
     private void size(Calls.Line top, boolean two) {
@@ -125,18 +88,22 @@ final class CallPanel extends View {
         float s = p[2] / 1000f;
         int[] now = {Math.round(p[0] + (RIGHT - w) * s), Math.round(p[1] + TOP * s), Math.round(w * s), Math.round(h * s)};
         if (added && java.util.Arrays.equals(now, put)) return;
-        dropStill();   // it has the old size
         WindowManager.LayoutParams lp = params(now);
         try {
             if (added) wm.updateViewLayout(this, lp);
             else { wm.addView(this, lp); added = true; }
             put = now;
-        } catch (Throwable t) { L.w("call card: " + t); }
+        } catch (Throwable t) {
+            L.w("call card: " + t);
+            if (added || type != ABOVE_POPUP) return;
+            type = TrailCamera.TYPE_SECURE_SYSTEM_OVERLAY;   // refused: a card under the car's popup is better than none
+            place();
+        }
     }
 
-    private static WindowManager.LayoutParams params(int[] now) {
+    private WindowManager.LayoutParams params(int[] now) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams();
-        lp.type = TrailCamera.TYPE_SECURE_SYSTEM_OVERLAY;   // as the camera view: only this is above it
+        lp.type = type;
         lp.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
         lp.format = PixelFormat.TRANSLUCENT;
@@ -147,10 +114,8 @@ final class CallPanel extends View {
     }
 
     void remove() {
-        noRaise();
-        dropStill();
         if (!added) return;
-        added = touching = false;
+        added = false;
         try { wm.removeViewImmediate(this); } catch (Throwable t) { L.w("call card: " + t); }
     }
 
@@ -158,7 +123,6 @@ final class CallPanel extends View {
         float s = getWidth() / w, x = e.getX() / s, y = e.getY() / s;
         Calls.Line l = last;
         int a = e.getActionMasked();
-        touching = a != MotionEvent.ACTION_UP && a != MotionEvent.ACTION_CANCEL;
         if (a == MotionEvent.ACTION_DOWN) {
             d.pressX = x; d.pressY = y;
             if (pad && l != null) for (int i = 0; i < 12; i++) if (keys[i].contains(x, y)) { l.key(KEYS[i].charAt(0)); typed += KEYS[i]; }

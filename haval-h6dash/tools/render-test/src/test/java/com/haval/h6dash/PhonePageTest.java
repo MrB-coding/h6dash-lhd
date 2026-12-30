@@ -188,6 +188,16 @@ public class PhonePageTest {
         }
     }
 
+    /** In the bottom bar on every page (owner, 2026-12-30: no way to get to it from H6 Dash). */
+    @Test public void opensFromTheBottomBar() {
+        int k = DashView.sectionIndex("Phone"); assertTrue(k >= 0);
+        a.onTab(Car.TAB_HEALTH); idle(50);
+        float[] r = DashView.railItem(k);
+        a.dash.tapAt(r[0], r[1]); idle(50);
+        assertEquals(Car.TAB_PHONE, a.currentTab());
+        assertEquals("lit in the bar", k, a.dash.sectionOf(a.currentTab()));
+    }
+
     // ------------------------------------------------------------------ the call button
     private void top(String screen) {
         List<ActivityManager.RunningTaskInfo> l = new ArrayList<ActivityManager.RunningTaskInfo>();

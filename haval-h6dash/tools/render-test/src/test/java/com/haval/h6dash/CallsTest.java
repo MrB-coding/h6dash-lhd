@@ -56,6 +56,7 @@ public class CallsTest {
     }
 
     @Before public void open() throws Exception {
+        Calls.all.clear(); Calls.carsCall(new Intent().putExtra("TBOX_ECALL_SCREEN", 0).putExtra("TBOX_IBCALL_SCREEN", 0));
         Calls.all.clear(); Calls.phone = null; Calls.muted = Calls.letGo = false;
         RuntimeEnvironment.getApplication().getSharedPreferences("h6dash", 0).edit().clear().putBoolean("demo", false).putInt("theme", Car.THEME_DAY).commit();
         ac = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("demo", false).putExtra("tab", Car.TAB_CONNECTIONS)).setup();
@@ -103,25 +104,49 @@ public class CallsTest {
     }
     private int[] p2() throws Exception { return ((CallPanel.Host) get(p, "host")).place(); }
 
-    @Test public void goesBackOnTopOfTheCarsPopup() throws Exception {
-        Fake f = new Fake("Sara", "1", Calls.ACTIVE);
-        Calls.add(f); idle(4000);
-        assertEquals("three times after a change", 3, get(p, "raises"));
-        assertTrue(p.showing()); assertNull("the copy is gone", get(p, "still")); assertTrue(p.isAttachedToWindow());
-        idle(5000); assertEquals("and a slow one", 4, get(p, "raises"));
-        draw(null);
-        p.onTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 2, 2, 0));
-        idle(11000); assertEquals("never under a finger", 4, get(p, "raises"));
-        p.onTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 2, 2, 0));
-        idle(5500); assertEquals(5, get(p, "raises"));
-        Calls.remove(f); idle(20000);
-        assertEquals("over with the call", 5, get(p, "raises")); assertFalse(p.isAttachedToWindow()); assertNull(get(p, "still"));
+    private int kind() { return ((android.view.WindowManager.LayoutParams) p.getLayoutParams()).type; }
+
+    /** Layers from the car's own services.vdex (2026-12-30): its popup is a 2007 on layer 14; a 2015 is on 13, so it lost. */
+    @Test public void isAKindOfWindowAboveTheCarsPopup() {
+        java.util.Map<Integer, Integer> layer = new java.util.HashMap<>();
+        layer.put(2007, 14); layer.put(2015, 13); layer.put(2010, 26); layer.put(2006, 9); layer.put(2038, 8);
+        Fake f = new Fake("Sara", "1", Calls.RINGING);
+        Calls.add(f); assertTrue(layer.get(kind()) > layer.get(2007));
+        int flags = ((android.view.WindowManager.LayoutParams) p.getLayoutParams()).flags;
+        assertEquals("takes taps", 0, flags & android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        f.answer(); assertTrue(layer.get(kind()) > layer.get(2007));
+        android.view.ViewParent root = p.getParent(); idle(20000);
+        assertSame("never taken out and put back", root, p.getParent()); assertTrue(p.isAttachedToWindow());
+        Calls.remove(f); assertFalse(p.showing()); assertFalse(p.isAttachedToWindow()); idle(20000); assertFalse(p.isAttachedToWindow());
     }
 
-    @Test public void endingWhileTheCopyIsUp() throws Exception {
+    /** If the car refuses that kind of window, the card still comes, as before. */
+    @Test public void stillShowsWhenRefused() throws Exception {
+        final Object wm = get(p, "wm");
+        Field w = CallPanel.class.getDeclaredField("wm"); w.setAccessible(true);
+        w.set(p, java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{android.view.WindowManager.class}, (x, m, args) -> {
+            if (m.getName().equals("addView") && ((android.view.WindowManager.LayoutParams) args[1]).type == 2010) throw new android.view.WindowManager.BadTokenException("no");
+            return m.invoke(wm, args);
+        }));
+        Calls.add(new Fake("Sara", "1", Calls.RINGING));
+        assertTrue(p.showing()); assertEquals(2015, kind()); draw(null); tap(p.decline); assertFalse(p.showing());
+    }
+
+    private void cars(String screen, int on) { a.sendBroadcast(new Intent(Calls.CARS_CALL).putExtra(screen, on)); idle(50); }
+
+    /** The card is above everything the phone app draws, so it has to go for the car's SOS and service calls. */
+    @Test public void givesWayToTheCarsOwnCalls() {
         Fake f = new Fake("Sara", "1", Calls.ACTIVE);
-        Calls.add(f); idle(350); assertNotNull(get(p, "still"));
-        Calls.remove(f); assertNull(get(p, "still")); idle(3000); assertFalse(p.showing()); assertFalse(p.isAttachedToWindow());
+        Calls.add(f); assertTrue(p.showing());
+        cars("TBOX_ECALL_SCREEN", 1); assertFalse("SOS", p.showing());
+        Calls.changed(); assertFalse(p.showing());
+        cars("TBOX_ECALL_SCREEN", 0); assertTrue("SOS over", p.showing());
+        cars("TBOX_IBCALL_SCREEN", 1); assertFalse("service call", p.showing());
+        cars("TBOX_IBCALL_SCREEN", 0); assertFalse("it may go on in a small popup", p.showing());
+        Calls.remove(f); Calls.add(new Fake("Omar", "2", Calls.RINGING)); assertTrue("the next call has its card", p.showing());
+        Calls.all.clear(); Calls.changed();
+        cars("TBOX_ECALL_SCREEN", 1); Calls.add(new Fake("Omar", "2", Calls.RINGING)); assertFalse("SOS came first", p.showing());
+        cars("TBOX_ECALL_SCREEN", 0); assertTrue(p.showing());
     }
 
     @Test public void makesRoomInReverse() throws Exception {

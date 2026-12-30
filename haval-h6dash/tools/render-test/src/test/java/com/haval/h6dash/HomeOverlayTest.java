@@ -226,6 +226,11 @@ public class HomeOverlayTest {
         assertNotEquals("the bar changes page", Car.TAB_HOME, get(dash, "current"));
         assertFalse(home.barUp());
         dash.setCurrent(Car.TAB_HOME);
+        // the phone, next to the menu button
+        screen(null);
+        RectF ph = rect("phoneB"); assertFalse(ph.isEmpty()); assertFalse(RectF.intersects(ph, rect("menuB"))); assertFalse(RectF.intersects(ph, rect("roadR")));
+        dash.tapAt(ph.centerX(), ph.centerY()); assertEquals(Car.TAB_PHONE, get(dash, "current"));
+        dash.setCurrent(Car.TAB_HOME); screen(null);
         // everything at once, a route, and night
         rw.beltOff = 1; tyre(1); Auto.leaveAt = System.currentTimeMillis() + 60000; car.winPos[0] = Car.POS_UP + 1; car.androidAuto = 1;
         car.prefs.edit().putBoolean(Features.K_POTHOLES, true).commit();
