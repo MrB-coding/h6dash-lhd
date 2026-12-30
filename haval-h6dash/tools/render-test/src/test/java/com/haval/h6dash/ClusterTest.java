@@ -130,19 +130,19 @@ public class ClusterTest {
         Car c = start();
         c.controls.clusterTest(0);
         waitFor(() -> AptivMultiDisplayManager.SENT.size() == 2);
-        assertEquals("[64 status 1,1, 65 arrow 1,1,Track,200 unit 2]", AptivMultiDisplayManager.SENT.toString());
+        assertEquals("[64 status 3,1, 65 arrow 3,24,Track,200 unit 2]", AptivMultiDisplayManager.SENT.toString());
         waitFor(() -> AptivMultiDisplayManager.SENT.size() == 3);   // sent again, for the HUD
-        assertEquals("65 arrow 1,1,Track,200 unit 2", AptivMultiDisplayManager.SENT.get(2));
-        waitFor(() -> AptivMultiDisplayManager.SENT.contains("64 status 1,0"));   // clears itself
+        assertEquals("65 arrow 3,24,Track,200 unit 2", AptivMultiDisplayManager.SENT.get(2));
+        waitFor(() -> AptivMultiDisplayManager.SENT.contains("64 status 3,0"));   // clears itself
         AptivMultiDisplayManager.SENT.clear();
         c.controls.clusterTest(3);
-        waitFor(() -> AptivMultiDisplayManager.SENT.contains("65 arrow 1,4,Turn,200 unit 2"));
+        waitFor(() -> AptivMultiDisplayManager.SENT.contains("65 arrow 3,26,Turn,200 unit 2"));
         c.controls.clusterTest(5);
-        waitFor(() -> AptivMultiDisplayManager.SENT.contains("65 arrow 1,0,Pothole,200 unit 2"));
+        waitFor(() -> AptivMultiDisplayManager.SENT.contains("65 arrow 3,0,Pothole,200 unit 2"));
         c.controls.clusterTest(Controls.CLUSTER_TESTS.length - 1);
         waitFor(() -> c.controls.last.contains("cleared"));
         int k = AptivMultiDisplayManager.SENT.size();
-        assertEquals("64 status 1,0", AptivMultiDisplayManager.SENT.get(k - 1));
+        assertEquals("64 status 3,0", AptivMultiDisplayManager.SENT.get(k - 1));
         pump(2500);
         assertEquals("nothing after Clear", k, AptivMultiDisplayManager.SENT.size());
         CarPropertyManager.put(Car.P_SPEED, 0, 1000f);
@@ -169,14 +169,14 @@ public class ClusterTest {
         ClusterGuide.back = true;
         c.prefs.edit().putBoolean(ClusterGuide.K_ARROWS, true).commit();
         waitFor(() -> sent.size() >= 2);
-        assertEquals("64 status 1,1", sent.get(0));
-        assertTrue(sent.toString(), sent.get(1).startsWith("65 arrow 1,1,Tar,1.0 unit 0"));
+        assertEquals("64 status 3,1", sent.get(0));
+        assertTrue(sent.toString(), sent.get(1).startsWith("65 arrow 3,24,Tar,1.0 unit 0"));
         pump(3500);
-        assertEquals("directions switched on once: " + sent, 1, java.util.Collections.frequency(sent, "64 status 1,1"));
+        assertEquals("directions switched on once: " + sent, 1, java.util.Collections.frequency(sent, "64 status 3,1"));
         // there: arrived once, then off
         rw.tarLon = 28.0001;
-        waitFor(() -> sent.get(sent.size() - 1).equals("64 status 1,0"));
-        assertTrue(sent.toString(), sent.get(sent.size() - 2).startsWith("65 arrow 1,12,Tar"));
+        waitFor(() -> sent.get(sent.size() - 1).equals("64 status 3,0"));
+        assertTrue(sent.toString(), sent.get(sent.size() - 2).startsWith("65 arrow 3,214,Tar"));
         assertFalse(ClusterGuide.back);
         rw.tarLat = rw.tarLon = Double.NaN;
     }
@@ -192,12 +192,12 @@ public class ClusterTest {
         synchronized (tr) { tr.pts.clear(); for (double[] p : t) tr.pts.add(new TrackRecorder.Pt(p[0], p[1], 1400, 0)); }
         Guide.wayOut(tr);
         waitFor(() -> sent.size() >= 2);
-        assertEquals("64 status 1,1", sent.get(0));
-        assertTrue(sent.toString(), sent.get(1).startsWith("65 arrow 1,2,Track,"));   // the last left, now a right
+        assertEquals("64 status 3,1", sent.get(0));
+        assertTrue(sent.toString(), sent.get(1).startsWith("65 arrow 3,4,Track,"));   // the last left, now a right
         ac.get().onTab(20); shot("guide-live.png");
         double[] home = t.get(0); c.lat = home[0]; c.lon = home[1];
-        waitFor(() -> sent.get(sent.size() - 1).startsWith("65 arrow 1,12,Arrived"));
-        waitFor(() -> sent.get(sent.size() - 1).equals("64 status 1,0"));
+        waitFor(() -> sent.get(sent.size() - 1).startsWith("65 arrow 3,214,Arrived"));
+        waitFor(() -> sent.get(sent.size() - 1).equals("64 status 3,0"));
         assertFalse(Guide.on());
         synchronized (tr) { tr.pts.clear(); }
     }
@@ -210,10 +210,10 @@ public class ClusterTest {
         ClusterGuide g = new ClusterGuide();
         rw.ahead = new RoadWatch.Pothole(); rw.aheadM = 180;
         g.step(c, System.currentTimeMillis());
-        waitFor(() -> sent.contains("65 arrow 1,0,Pothole,180 unit 2"));
+        waitFor(() -> sent.contains("65 arrow 3,0,Pothole,180 unit 2"));
         rw.ahead = null; rw.aheadM = Double.NaN;
         g.step(c, System.currentTimeMillis());
-        waitFor(() -> sent.contains("64 status 1,0"));
+        waitFor(() -> sent.contains("64 status 3,0"));
     }
 
     /** Left while the car is on, H6 Dash stays away until the next start (driver, 2026-12-22). */
