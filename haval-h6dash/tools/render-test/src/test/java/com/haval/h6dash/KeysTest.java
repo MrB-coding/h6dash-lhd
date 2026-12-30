@@ -42,11 +42,43 @@ public class KeysTest {
         type(d, "d", "u", "b", "a", "i", "Space", "m", "a", "l", "l", "123", "2");
         assertEquals("Dubai Mall2", in.getText().toString());
         type(d, "⌫");
-        shot(d, "keys-map-digits.png", 1280);
+        shot(d, "keys-map-digits.png", 1780);
         type(d, "ABC");
-        shot(d, "keys-map.png", 1280);
+        shot(d, "keys-map.png", 1780);
         type(d, "✕", "x");
         assertEquals("X", in.getText().toString());
+    }
+
+    @Test public void oldSearchesCanBeDeleted() throws Exception {
+        Car car = new Car(a);
+        MapNav.clearRecents(car.prefs);
+        String[] names = {"Ibn Battuta Mall", "Global Village", "City Centre Mirdif", "Mall of the Emirates", "Dubai Marina Mall", "Dubai International Airport"};
+        for (int i = 0; i < names.length; i++) MapNav.saveRecent(car.prefs, new MapNav.Place(names[i], "Dubai", 25.05 + i * 0.03, 55.2, Double.NaN));
+        MapSearchDialog.show(a, car, null);
+        Dialog d = latest();
+        shot(d, "search-recents.png", d.getWindow().getAttributes().width);
+        View x = described(d.getWindow().getDecorView(), "Delete Dubai Marina Mall");
+        assertTrue("big enough for a finger", x.getWidth() >= 70 && x.getHeight() >= 60);
+        x.performClick();
+        assertEquals("only that one goes", 5, MapNav.recents(car.prefs, 25.2, 55.2).size());
+        for (MapNav.Place p : MapNav.recents(car.prefs, 25.2, 55.2)) assertNotEquals("Dubai Marina Mall", p.name);
+        assertNull(described(d.getWindow().getDecorView(), "Delete Dubai Marina Mall"));
+        assertTrue("still open", d.isShowing());
+        type(d, "Clear all");
+        assertEquals("asks first", 5, MapNav.recents(car.prefs, 25.2, 55.2).size());
+        shot(d, "search-clear.png", d.getWindow().getAttributes().width);
+        type(d, "Tap again to clear");
+        assertEquals(0, MapNav.recents(car.prefs, 25.2, 55.2).size());
+        shot(d, "search-empty.png", d.getWindow().getAttributes().width);
+    }
+
+    private static View described(View v, String s) {
+        if (s.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View r = described(((ViewGroup) v).getChildAt(i), s);
+            if (r != null) return r;
+        }
+        return null;
     }
 
     @Test public void passwordKeepsCapitalsAndSymbols() throws Exception {

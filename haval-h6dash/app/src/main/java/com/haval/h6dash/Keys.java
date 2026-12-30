@@ -55,7 +55,12 @@ final class Keys {
      * enter: the label of the key at the bottom right, null for none.
      */
     static View letters(Ui ui, boolean words, String enter, Runnable onEnter, EditText... ins) {
-        return new Board(ui, words, enter, onEnter, ins).host;
+        return letters(ui, 52, 1f, words, enter, onEnter, ins);
+    }
+
+    /** The same with keys this high and their letters this much bigger. */
+    static View letters(Ui ui, int keyH, float text, boolean words, String enter, Runnable onEnter, EditText... ins) {
+        return new Board(ui, keyH, text, words, enter, onEnter, ins).host;
     }
 
     /** A text box on a page: a tap opens the keyboard at the bottom, and the page follows while typing. */
@@ -130,6 +135,8 @@ final class Keys {
     private static final class Board {
         final LinearLayout host;
         private final Ui ui;
+        private final int keyH;
+        private final float text;
         private final boolean words;
         private final String enter;
         private final Runnable onEnter;
@@ -138,8 +145,8 @@ final class Keys {
         private int shift;          // 0 off, 1 the next letter, 2 stays on
         private boolean drawnUp;
 
-        Board(Ui ui, boolean words, String enter, Runnable onEnter, EditText[] ins) {
-            this.ui = ui; this.words = words; this.enter = enter; this.onEnter = onEnter; this.ins = ins;
+        Board(Ui ui, int keyH, float text, boolean words, String enter, Runnable onEnter, EditText[] ins) {
+            this.ui = ui; this.keyH = keyH; this.text = text; this.words = words; this.enter = enter; this.onEnter = onEnter; this.ins = ins;
             host = ui.col();
             for (EditText e : ins) {
                 e.setShowSoftInputOnFocus(false);
@@ -177,7 +184,7 @@ final class Keys {
                     final String key = rows[r][k];
                     boolean special = key.equals(SHIFT) || key.equals(DEL) || key.equals(MORE) || key.equals(DIGITS);
                     String label = page == 0 && drawnUp && !special ? key.toUpperCase(Locale.US) : key.equals(SHIFT) && shift == 2 ? "CAPS" : key;
-                    TextView b = key(ui, label, key.equals(DEL) ? 22 : special ? 20 : 25, key.equals(SHIFT) && shift > 0);
+                    TextView b = key(ui, label, text * (key.equals(DEL) ? 22 : special ? 20 : 25), key.equals(SHIFT) && shift > 0);
                     b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { press(key); } });
                     add(line, b, special ? 1.45f : 1f, k);
                 }
@@ -185,14 +192,14 @@ final class Keys {
             }
             LinearLayout bot = ui.row();
             final String other = page == 0 ? DIGITS : ABC;
-            TextView sw = key(ui, other, 20, false);
+            TextView sw = key(ui, other, text * 20, false);
             sw.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { page = page == 0 ? 1 : 0; build(); } });
             add(bot, sw, 1.45f, 0);
-            TextView space = key(ui, "Space", 20, false);
+            TextView space = key(ui, "Space", text * 20, false);
             space.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { press(" "); } });
             add(bot, space, 5.5f, 1);
             if (enter != null) {
-                TextView go = key(ui, enter, 21, true);
+                TextView go = key(ui, enter, text * 21, true);
                 go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { onEnter.run(); } });
                 add(bot, go, 2.2f, 2);
             }
@@ -200,7 +207,7 @@ final class Keys {
         }
 
         private void add(LinearLayout line, View b, float weight, int k) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.px(52), weight);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.px(keyH), weight);
             if (k > 0) lp.leftMargin = ui.px(7);
             line.addView(b, lp);
         }

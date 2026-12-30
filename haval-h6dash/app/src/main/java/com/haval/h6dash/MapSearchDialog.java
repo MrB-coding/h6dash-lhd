@@ -22,7 +22,8 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Location search popup with H6 Dash's own keyboard (Keys), so the car's never opens. Shows recent destinations when empty, and Photon/Nominatim results when searched.
+ * Location search, nearly the whole screen: H6 Dash's own keyboard (Keys) on the driver's side, the list next to it.
+ * Empty: recent destinations, each with a delete button, and Clear all. Searched: the places found.
  */
 final class MapSearchDialog {
     private MapSearchDialog() {}
@@ -42,7 +43,7 @@ final class MapSearchDialog {
 
         LinearLayout card = ui.col();
         card.setBackground(ui.box(Pal.CARD, Pal.AMB, 24, 1.5f));
-        card.setPadding(ui.px(26), ui.px(20), ui.px(26), ui.px(20));
+        card.setPadding(ui.px(24), ui.px(20), ui.px(24), ui.px(20));
 
         // ---- Top bar: input + Clear + Search + Close
         LinearLayout top = ui.row();
@@ -52,51 +53,71 @@ final class MapSearchDialog {
         input.setSingleLine(true);
         input.setShowSoftInputOnFocus(false);
         input.setCursorVisible(true);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_PX, ui.px(24));
+        input.setTextSize(TypedValue.COMPLEX_UNIT_PX, ui.px(32));
         input.setTypeface(Draw.MED);
         input.setTextColor(Pal.TEXT);
         input.setHintTextColor(Pal.FAINT);
         input.setPadding(ui.px(20), ui.px(12), ui.px(20), ui.px(12));
         input.setBackground(ui.box(Pal.CARD2, Pal.EDGE, 14, 1));
-        top.addView(input, new LinearLayout.LayoutParams(0, ui.px(56), 1f));
+        top.addView(input, new LinearLayout.LayoutParams(0, ui.px(76), 1f));
         top.addView(ui.gap(10, 1));
 
-        TextView clearBtn = Keys.key(ui, "✕", 22, false);
-        top.addView(clearBtn, new LinearLayout.LayoutParams(ui.px(56), ui.px(56)));
+        TextView clearBtn = Keys.key(ui, "✕", 30, false);
+        top.addView(clearBtn, new LinearLayout.LayoutParams(ui.px(84), ui.px(76)));
         top.addView(ui.gap(10, 1));
 
-        TextView goBtn = Keys.key(ui, "Search", 21, true);
-        top.addView(goBtn, new LinearLayout.LayoutParams(ui.px(136), ui.px(56)));
+        TextView goBtn = Keys.key(ui, "Search", 28, true);
+        top.addView(goBtn, new LinearLayout.LayoutParams(ui.px(190), ui.px(76)));
         top.addView(ui.gap(10, 1));
 
-        TextView closeBtn = Keys.key(ui, "Close", 21, false);
+        TextView closeBtn = Keys.key(ui, "Close", 28, false);
         closeBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); } });
-        top.addView(closeBtn, new LinearLayout.LayoutParams(ui.px(110), ui.px(56)));
+        top.addView(closeBtn, new LinearLayout.LayoutParams(ui.px(150), ui.px(76)));
         card.addView(top, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-        card.addView(ui.gap(1, 12));
+        card.addView(ui.gap(1, 16));
 
-        // ---- Results / Recents list
+        // ---- Below it: keyboard | results or recents, equally high
         final LinearLayout list = ui.col();
-        ScrollView scroll = new ScrollView(ctx);
+        final ScrollView scroll = new ScrollView(ctx);
         scroll.addView(list);
-        card.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, ui.px(196)));
-        card.addView(ui.gap(1, 12));
+        int freeH = Math.round(ctx.getResources().getDisplayMetrics().heightPixels / sc);
+        final int keyH = Math.max(52, Math.min(122, (freeH - 40 - 40 - 76 - 16 - 3 * 7) / 4));
+        final int bodyPx = 4 * ui.px(keyH) + 3 * ui.px(7);
 
         final int[] searchSeq = {0};
 
         final Runnable showRecents = new Runnable() { public void run() {
             list.removeAllViews();
+            final Runnable again = this;
             List<MapNav.Place> rec = MapNav.recents(car.prefs, nearLat, nearLon);
             if (rec.isEmpty()) {
-                TextView empty = ui.text("Type a destination below and tap Search.", 20, Pal.SILVER, Draw.MED);
+                TextView empty = ui.text("Type a destination and tap Search.", 26, Pal.SILVER, Draw.MED);
                 empty.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
                 list.addView(empty);
                 return;
             }
-            TextView hdr = ui.text("RECENT DESTINATIONS", 15, Pal.DIM, Draw.BOLD);
-            hdr.setPadding(ui.px(8), ui.px(2), ui.px(8), ui.px(6));
-            list.addView(hdr);
-            for (final MapNav.Place p : rec) addPlaceRow(list, ui, p, car, d, onPicked);
+            LinearLayout head = ui.row();
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView hdr = ui.text("RECENT DESTINATIONS", 20, Pal.DIM, Draw.BOLD);
+            hdr.setPadding(ui.px(8), 0, ui.px(8), 0);
+            head.addView(hdr, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+            final TextView all = Keys.key(ui, "Clear all", 22, false);
+            all.setOnClickListener(new View.OnClickListener() {
+                private boolean sure;
+                public void onClick(View v) {
+                    if (!sure) { sure = true; all.setText("Tap again to clear"); return; }
+                    MapNav.clearRecents(car.prefs);
+                    again.run();
+                }
+            });
+            head.addView(all, new LinearLayout.LayoutParams(ui.px(230), ui.px(60)));
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+            hp.bottomMargin = ui.px(8);
+            list.addView(head, hp);
+            for (final MapNav.Place p : rec) addPlaceRow(list, ui, p, car, d, onPicked, new Runnable() { public void run() {
+                MapNav.removeRecent(car.prefs, p);
+                again.run();
+            }});
         }};
 
         final Runnable doSearch = new Runnable() { public void run() {
@@ -104,7 +125,7 @@ final class MapSearchDialog {
             if (q.isEmpty()) { showRecents.run(); return; }
             final int my = ++searchSeq[0];
             list.removeAllViews();
-            TextView msg = ui.text("Searching for \"" + q + "\"…", 20, Pal.AMB2, Draw.MED);
+            TextView msg = ui.text("Searching for \"" + q + "\"…", 26, Pal.AMB2, Draw.MED);
             msg.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
             list.addView(msg);
             new Thread(new Runnable() { public void run() {
@@ -114,18 +135,19 @@ final class MapSearchDialog {
                         if (my != searchSeq[0] || !d.isShowing()) return;
                         list.removeAllViews();
                         if (res.isEmpty()) {
-                            TextView none = ui.text("No places found for \"" + q + "\".", 20, Pal.SILVER, Draw.MED);
+                            TextView none = ui.text("No places found for \"" + q + "\".", 26, Pal.SILVER, Draw.MED);
                             none.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
                             list.addView(none);
                             return;
                         }
-                        for (MapNav.Place p : res) addPlaceRow(list, ui, p, car, d, onPicked);
+                        scroll.scrollTo(0, 0);
+                        for (MapNav.Place p : res) addPlaceRow(list, ui, p, car, d, onPicked, null);
                     }});
                 } catch (final Throwable t) {
                     main.post(new Runnable() { public void run() {
                         if (my != searchSeq[0] || !d.isShowing()) return;
                         list.removeAllViews();
-                        TextView err = ui.text("Couldn't search — check Wi-Fi / phone hotspot.", 20, Pal.WARN2, Draw.MED);
+                        TextView err = ui.text("Couldn't search — check Wi-Fi / phone hotspot.", 26, Pal.WARN2, Draw.MED);
                         err.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
                         list.addView(err);
                     }});
@@ -143,14 +165,18 @@ final class MapSearchDialog {
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable e) { if (e.length() == 0) { searchSeq[0]++; showRecents.run(); } }
         });
-        card.addView(Keys.letters(ui, true, "Search", doSearch, input), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        LinearLayout body = ui.row();
+        body.addView(Keys.letters(ui, keyH, 1.4f, true, "Search", doSearch, input), new LinearLayout.LayoutParams(0, bodyPx, 1.12f));
+        body.addView(ui.gap(22, 1));
+        body.addView(scroll, new LinearLayout.LayoutParams(0, bodyPx, 1f));
+        card.addView(body, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         showRecents.run();
 
         d.setContentView(card);
         Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int dw = Math.min(ui.px(1280), Math.round(ctx.getResources().getDisplayMetrics().widthPixels * 0.88f));
+            int dw = ctx.getResources().getDisplayMetrics().widthPixels - ui.px(40);
             w.setLayout(dw, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.6f);
@@ -162,19 +188,20 @@ final class MapSearchDialog {
         return d;
     }
 
-    private static void addPlaceRow(LinearLayout list, Ui ui, final MapNav.Place p, final Car car, final Dialog d, final Runnable onPicked) {
+    /** onRemove: a delete button at the end of the row; null for none. */
+    private static void addPlaceRow(LinearLayout list, Ui ui, final MapNav.Place p, final Car car, final Dialog d, final Runnable onPicked, final Runnable onRemove) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(ui.box(Pal.CARD2, 0, 14, 0));
-        row.setPadding(ui.px(18), ui.px(10), ui.px(18), ui.px(10));
+        row.setPadding(ui.px(18), ui.px(8), ui.px(onRemove == null ? 18 : 8), ui.px(8));
         row.setClickable(true);
 
         LinearLayout texts = ui.col();
-        TextView name = ui.text(p.name, 21, Pal.TEXT, Draw.BOLD);
+        TextView name = ui.text(p.name, 27, Pal.TEXT, Draw.BOLD);
         name.setSingleLine(true);
         texts.addView(name);
         if (!p.sub.isEmpty()) {
-            TextView sub = ui.text(p.sub, 16, Pal.SILVER, Draw.MED);
+            TextView sub = ui.text(p.sub, 20, Pal.SILVER, Draw.MED);
             sub.setSingleLine(true);
             texts.addView(sub);
         }
@@ -182,8 +209,15 @@ final class MapSearchDialog {
 
         if (!Double.isNaN(p.distM)) {
             row.addView(ui.gap(12, 1));
-            TextView dist = ui.text(MapNav.distText(p.distM), 20, Pal.AMB2, Draw.COND);
+            TextView dist = ui.text(MapNav.distText(p.distM), 26, Pal.AMB2, Draw.COND);
             row.addView(dist);
+        }
+        if (onRemove != null) {
+            row.addView(ui.gap(14, 1));
+            TextView x = Keys.key(ui, "✕", 26, false);
+            x.setContentDescription("Delete " + p.name);
+            x.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { onRemove.run(); } });
+            row.addView(x, new LinearLayout.LayoutParams(ui.px(76), ui.px(68)));
         }
 
         row.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {

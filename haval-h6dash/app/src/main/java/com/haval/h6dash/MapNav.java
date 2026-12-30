@@ -1038,6 +1038,20 @@ final class MapNav {
             if (x.name.equalsIgnoreCase(pl.name) && TrackRecorder.metres(x.lat, x.lon, pl.lat, pl.lon) < 100) continue;
             next.add(x);
         }
+        writeRecents(p, next);
+    }
+
+    static void removeRecent(SharedPreferences p, Place pl) {
+        if (p == null || pl == null) return;
+        List<Place> next = new ArrayList<Place>();
+        for (Place x : recents(p, Double.NaN, Double.NaN))
+            if (!x.name.equalsIgnoreCase(pl.name) || TrackRecorder.metres(x.lat, x.lon, pl.lat, pl.lon) >= 100) next.add(x);
+        writeRecents(p, next);
+    }
+
+    static void clearRecents(SharedPreferences p) { if (p != null) p.edit().remove(K_RECENTS).apply(); }
+
+    private static void writeRecents(SharedPreferences p, List<Place> next) {
         JSONArray arr = new JSONArray();
         try {
             for (Place x : next) {
