@@ -353,6 +353,7 @@ final class Car {
     volatile double fuelL = Double.NaN, boostTgtBar = Double.NaN, wastegatePct = Double.NaN, knockMax = Double.NaN,
             misfires = Double.NaN, acKpa = Double.NaN, per100Used = Double.NaN;
     final QnxLink qnx = new QnxLink();
+    final ClusterStream clusterStream = new ClusterStream(this);
     volatile boolean fuelObd, rangeEst, rangeQnx, coolantQnx;
     /** Used for range until this tank has enough driving to learn the car's own consumption. */
     static final double DEFAULT_PER100 = 13;
@@ -723,7 +724,7 @@ final class Car {
     void stop() {
         // Not when the other car has taken the trips over, nor on a second stop (screen destroyed later): old figures by then.
         if (running && Auto.owns(this)) saveTripsNow();
-        Auto.release(this); running = false; if (poller != null) poller.interrupt(); obd.stop(); qnx.stop(); if (!quiet) driveLog.flush();
+        Auto.release(this); running = false; if (poller != null) poller.interrupt(); obd.stop(); qnx.stop(); clusterStream.stop(); if (!quiet) driveLog.flush();
     }
 
     /**
@@ -926,7 +927,10 @@ final class Car {
         // The cluster's own range figure wins when the car offers it, so the app agrees with the dash.
         double cr = clusterRangeKm(aptiv.live(F_CLUSTER_RANGE));
         if (!Double.isNaN(cr)) rangeKm = cr;
-        if (!demo && !quiet) qnx.sync(prefs.getBoolean(QnxLink.K_ON, false));
+        if (!demo && !quiet) {
+            qnx.sync(prefs.getBoolean(QnxLink.K_ON, false));
+            clusterStream.sync(prefs.getBoolean(ClusterStream.K_ON, false));
+        }
         readGwm();
         if (!demo) learnSpeedUnit(sp);
         speedDisplayRaw = b.num(P_SPEED_DISPLAY, 0);
