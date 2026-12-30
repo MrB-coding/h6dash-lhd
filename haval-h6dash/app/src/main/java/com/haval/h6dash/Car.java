@@ -352,7 +352,8 @@ final class Car {
     // the tank capacity), and the car gives no range: litres from the ECU fill both.
     volatile double fuelL = Double.NaN, boostTgtBar = Double.NaN, wastegatePct = Double.NaN, knockMax = Double.NaN,
             misfires = Double.NaN, acKpa = Double.NaN, per100Used = Double.NaN;
-    volatile boolean fuelObd, rangeEst;
+    final QnxLink qnx = new QnxLink();
+    volatile boolean fuelObd, rangeEst, rangeQnx, coolantQnx;
     /** Used for range until this tank has enough driving to learn the car's own consumption. */
     static final double DEFAULT_PER100 = 13;
     /** L/100 km over the last few hundred km of logbook drives (set by the logbook), NaN until known. */
@@ -384,10 +385,16 @@ final class Car {
         Trip t = trips[TRIP_TANK];
         double km = t.km(), used = t.litres(tankL);
         per100Used = km >= 30 && used >= 2 ? sane(used / km * 100, 3, 40) : Double.NaN;
-        if (haveL && Double.isNaN(clusterRangeKm(aptiv.live(F_CLUSTER_RANGE)))) {
-            rangeEst = range.guess();
-            rangeKm = range.range(fuelL);
-        } else rangeEst = false;
+        double cr = clusterRangeKm(aptiv.live(F_CLUSTER_RANGE));
+        double qd = demo ? Double.NaN : qnx.dteKm();
+        if (haveL && Double.isNaN(cr)) {
+            if (!Double.isNaN(qd)) { rangeKm = qd; rangeEst = false; rangeQnx = true; }
+            else { rangeQnx = false; rangeEst = range.guess(); rangeKm = range.range(fuelL); }
+        } else {
+            rangeEst = false;
+            rangeQnx = Double.isNaN(cr) && !Double.isNaN(qd);
+            if (rangeQnx) rangeKm = qd;
+        }
         double tg = obd.gwm(Elm.G_BOOST_TGT), baro = !Double.isNaN(baroKpa) ? baroKpa : obd.value(Elm.PID_BARO);
         if (Double.isNaN(baro)) baro = 100;
         boostTgtBar = Double.isNaN(tg) ? Double.NaN : sane((tg - baro) / 100, -1.2, 3.5);
@@ -716,7 +723,7 @@ final class Car {
     void stop() {
         // Not when the other car has taken the trips over, nor on a second stop (screen destroyed later): old figures by then.
         if (running && Auto.owns(this)) saveTripsNow();
-        Auto.release(this); running = false; if (poller != null) poller.interrupt(); obd.stop(); if (!quiet) driveLog.flush();
+        Auto.release(this); running = false; if (poller != null) poller.interrupt(); obd.stop(); qnx.stop(); if (!quiet) driveLog.flush();
     }
 
     /**
@@ -919,6 +926,7 @@ final class Car {
         // The cluster's own range figure wins when the car offers it, so the app agrees with the dash.
         double cr = clusterRangeKm(aptiv.live(F_CLUSTER_RANGE));
         if (!Double.isNaN(cr)) rangeKm = cr;
+        if (!demo && !quiet) qnx.sync(prefs.getBoolean(QnxLink.K_ON, false));
         readGwm();
         if (!demo) learnSpeedUnit(sp);
         speedDisplayRaw = b.num(P_SPEED_DISPLAY, 0);
@@ -1375,10 +1383,16 @@ final class Car {
                 v = Double.NaN;
             }
             boolean fromObd = i == 1 && m == null && slow && oilObd;
+            boolean fromQnx = false;
             if (m == null && slow && Double.isNaN(v) && !demo) {   // the car's own value (or the driver's choice) wins; the dongle fills gaps
                 double o = obd.slot(i, baroKpa);
                 if (!Double.isNaN(o)) { v = o; fromObd = true; slotMapped[i] = true; }
+                else if (i == 0) {
+                    double qc = qnx.coolantC();
+                    if (!Double.isNaN(qc)) { v = qc; fromQnx = true; slotMapped[0] = true; }
+                }
             }
+            if (i == 0 && (m != null || slow)) coolantQnx = fromQnx;
             if (i != 1 || m != null || slow) slotObd[i] = fromObd;
             slot[i] = v;
         }

@@ -99,7 +99,8 @@ final class FuelPage extends Page {
     // ------------------------------------------------------------------ range
     private void range(Canvas c, Draw d, float x, float y, float w, float h) {
         double l = car.fuelL, r = car.rangeKm;
-        String basis = car.rangeEst ? "Not matched yet. Tap the button and type the range your instrument cluster shows."
+        String basis = car.rangeQnx ? "Live range from the instrument cluster (QNX)."
+                : car.rangeEst ? "Not matched yet. Tap the button and type the range your instrument cluster shows."
                 : String.format(Locale.US, "Worked out at %.1f L/100 km", car.range.per100());
         d.card(c, x, y, w, h, "RANGE", null, 0);
         TrailPage.flatButton(c, d, x + w - 24 - 200, y + 14, 200, 56, "Match the cluster", false, matchBtn);

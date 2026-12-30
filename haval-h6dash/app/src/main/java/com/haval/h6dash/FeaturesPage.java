@@ -38,6 +38,7 @@ final class FeaturesPage extends Page {
             new Row("All data", null, Car.TAB_DATA),
             new Row("Test", null, Car.TAB_TEST),
             new Row("Car settings list", null, Car.TAB_VEHICLE),
+            new Row("QNX live telemetry", QnxLink.K_ON, NONE),
     }};
 
     FeaturesPage(Car car, HomePage.Go go) { super("Features"); this.car = car; this.go = go; }
@@ -65,25 +66,26 @@ final class FeaturesPage extends Page {
         float w = 608, x = 32;
         for (int g = 0; g < rows.length; g++, x += w + 16) {
             d.card(c, x, 80, w, 532, titles[g], null, 0);
+            float step = Math.min(67f, 470f / rows[g].length);
             float y = 134;
-            for (int i = 0; i < rows[g].length; i++, y += 67) {
+            for (int i = 0; i < rows[g].length; i++, y += step) {
                 Row r = rows[g][i];
                 r.sw.setEmpty(); r.open.setEmpty();
                 if (i > 0) d.line(c, x + 24, y, x + w - 24, y, Pal.EDGE, 1);
-                float right = x + w - 24;
+                float right = x + w - 24, mid = y + step * 0.5f;
                 if (r.page != NONE) {
-                    d.text(c, right, y + 43, "›", 30, Pal.SILVER, Draw.MED, Draw.R);
-                    r.open.set(x + 12, y, x + w - 12, y + 67);
+                    d.text(c, right, mid + 9.5f, "›", 30, Pal.SILVER, Draw.MED, Draw.R);
+                    r.open.set(x + 12, y, x + w - 12, y + step);
                 }
                 if (r.key != null) {
                     float sx = right - 36;
-                    SettingsPage.toggle(c, d, sx, y + 33.5f, car.prefs.getBoolean(r.key, false), r.sw);
-                    r.sw.set(sx - 100, y, sx + 8, y + 67);
+                    SettingsPage.toggle(c, d, sx, mid, car.prefs.getBoolean(r.key, false), r.sw);
+                    r.sw.set(sx - 100, y, sx + 8, y + step);
                 }
                 boolean place = DashReturn.K_ON.equals(r.key);
-                if (place && DashReturn.moved(car.prefs)) TrailPage.flatButton(c, d, right - 36 - 72 - 16 - 156, y + 9, 156, 50, "Reset position", false, reset);
-                else if (place) { reset.setEmpty(); d.text(c, right - 36 - 72 - 20, y + 40, "Hold to move it", 18, Pal.SILVER, Draw.MED, Draw.R); }
-                d.textFit(c, x + 24, y + 41, r.name, 21, w - 48 - (place ? 292 : r.key != null ? 150 : 40), Pal.TEXT, Draw.MED, Draw.L);
+                if (place && DashReturn.moved(car.prefs)) TrailPage.flatButton(c, d, right - 36 - 72 - 16 - 156, mid - 25, 156, 50, "Reset position", false, reset);
+                else if (place) { reset.setEmpty(); d.text(c, right - 36 - 72 - 20, mid + 6.5f, "Hold to move it", 18, Pal.SILVER, Draw.MED, Draw.R); }
+                d.textFit(c, x + 24, mid + 7.5f, r.name, 21, w - 48 - (place ? 292 : r.key != null ? 150 : 40), Pal.TEXT, Draw.MED, Draw.L);
             }
         }
     }
