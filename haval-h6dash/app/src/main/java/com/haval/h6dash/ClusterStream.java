@@ -1,15 +1,20 @@
 package com.haval.h6dash;
 
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 
 /**
@@ -29,34 +34,50 @@ final class ClusterStream {
     static final String K_HOST = "feat.cluster_stream_host";
     static final String DEFAULT_HOST = QnxLink.DEFAULT_HOST;
     static final int DEFAULT_PORT = 19878;
+    static final int AA_RELAY_PORT = 19879;
+    static final int MAX_AA_JPEG_BYTES = 2 * 1024 * 1024;
     static final int W = 1920, H = 720;
     // Live-verified Theme 3 Left Thumbnail cutout bbox (x=121..624, y=165..612)
     static final int THUMB_X = 121, THUMB_Y = 165, THUMB_W = 504, THUMB_H = 448;
     static final int JPEG_QUALITY = 78;
-    static final long FRAME_INTERVAL_MS = 200; // 5 fps
+    static final long FRAME_INTERVAL_MS = 200; // 5 fps for H6 Dash map
+    static final long AA_FRAME_INTERVAL_MS = 100; // 10 fps passthrough for AA cluster video
     static final long MAP_SNAP_FRESH_MS = 2500;
+    static final long AA_FRESH_MS = 2500;
 
     private final Car car;
     private final String fixedHost;
     private final int port;
+    private final int relayPort;
 
     private volatile boolean running;
     private volatile int gen;
     private volatile Thread thread;
+    private volatile Thread relayThread;
+    private volatile ServerSocket relayServer;
     private volatile Socket sock;
     private volatile Bitmap latestMapSnap;
     private volatile long latestMapSnapAt;
+    private volatile byte[] latestAaJpeg;
+    private volatile long latestAaAt;
     volatile int framesSent;
+    volatile int aaFramesReceived;
     volatile boolean lastNight;
     volatile boolean lastThumb;
+    volatile String activeSource = "off";
     volatile String state = "off";
 
-    ClusterStream(Car car) { this(car, null, DEFAULT_PORT); }
+    ClusterStream(Car car) { this(car, null, DEFAULT_PORT, AA_RELAY_PORT); }
 
     ClusterStream(Car car, String host, int port) {
+        this(car, host, port, AA_RELAY_PORT);
+    }
+
+    ClusterStream(Car car, String host, int port, int relayPort) {
         this.car = car;
         this.fixedHost = host;
         this.port = port;
+        this.relayPort = relayPort;
     }
 
     String targetHost() {
@@ -79,24 +100,126 @@ final class ClusterStream {
         running = true;
         final int g = ++gen;
         state = "connecting";
+        if (relayPort >= 0) {
+            Thread rt = new Thread(new Runnable() { public void run() { relayLoop(g); } }, "h6dash-aa-cluster-relay");
+            rt.setDaemon(true);
+            relayThread = rt;
+            rt.start();
+        }
         Thread t = new Thread(new Runnable() { public void run() { loop(g); } }, "h6dash-cluster-stream");
         t.setDaemon(true);
         thread = t;
         t.start();
-        L.i("cluster-stream: started (" + targetHost() + ":" + port + ")");
+        L.i("cluster-stream: started (" + targetHost() + ":" + port + ", aa-relay=127.0.0.1:" + relayPort + ")");
     }
 
     synchronized void stop() {
         if (!running) return;
         running = false;
         gen++;
+        ServerSocket rs = relayServer; relayServer = null;
+        if (rs != null) try { rs.close(); } catch (Throwable ignore) {}
+        if (relayThread != null) { relayThread.interrupt(); relayThread = null; }
         Socket s = sock; sock = null;
         if (s != null) try { s.close(); } catch (Throwable ignore) {}
         if (thread != null) { thread.interrupt(); thread = null; }
         Bitmap old = latestMapSnap; latestMapSnap = null; latestMapSnapAt = 0;
         if (old != null && !old.isRecycled()) old.recycle();
+        latestAaJpeg = null;
+        latestAaAt = 0;
+        activeSource = "off";
         state = "off";
-        L.i("cluster-stream: stopped (sent=" + framesSent + ")");
+        L.i("cluster-stream: stopped (sent=" + framesSent + ", aaRx=" + aaFramesReceived + ")");
+    }
+
+    /** Injects a decoded AA cluster JPEG frame (also called by the loopback TCP :19879 relay). */
+    void offerAaJpeg(byte[] jpeg, long nowMs) {
+        if (!isValidJpeg(jpeg)) return;
+        latestAaJpeg = jpeg;
+        latestAaAt = nowMs;
+        aaFramesReceived++;
+    }
+
+    /** Clears the active AA cluster frame immediately (e.g. on AA disconnect) so H6 Dash map resumes. */
+    void clearAaJpeg() {
+        latestAaJpeg = null;
+        latestAaAt = 0;
+    }
+
+    boolean isAaActive(long nowMs) {
+        return latestAaJpeg != null && latestAaAt > 0 && (nowMs - latestAaAt) <= AA_FRESH_MS;
+    }
+
+    byte[] freshAaJpeg(long nowMs) {
+        return isAaActive(nowMs) ? latestAaJpeg : null;
+    }
+
+    static boolean isValidJpeg(byte[] data) {
+        return data != null && data.length >= 4 && data.length <= MAX_AA_JPEG_BYTES
+                && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8;
+    }
+
+    /** Reads one [4-byte BE length][JPEG bytes] frame from in; returns null on clean EOF. */
+    static byte[] readFramedJpeg(InputStream in) throws IOException {
+        byte[] hdr = new byte[4];
+        int got = 0;
+        while (got < 4) {
+            int r = in.read(hdr, got, 4 - got);
+            if (r < 0) {
+                if (got == 0) return null;
+                throw new EOFException("truncated frame header");
+            }
+            got += r;
+        }
+        int len = ((hdr[0] & 0xFF) << 24) | ((hdr[1] & 0xFF) << 16)
+                | ((hdr[2] & 0xFF) << 8) | (hdr[3] & 0xFF);
+        if (len <= 0 || len > MAX_AA_JPEG_BYTES) {
+            throw new IOException("bad AA JPEG length: " + len);
+        }
+        byte[] body = new byte[len];
+        int off = 0;
+        while (off < len) {
+            int r = in.read(body, off, len - off);
+            if (r < 0) throw new EOFException("truncated frame body");
+            off += r;
+        }
+        return body;
+    }
+
+    private void relayLoop(int g) {
+        while (alive(g)) {
+            ServerSocket srv = null;
+            try {
+                srv = new ServerSocket();
+                srv.setReuseAddress(true);
+                srv.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), relayPort));
+                relayServer = srv;
+                L.i("cluster-stream: AA relay listening on 127.0.0.1:" + srv.getLocalPort());
+                while (alive(g)) {
+                    Socket cli = srv.accept();
+                    try {
+                        cli.setSoTimeout(5000);
+                        InputStream in = cli.getInputStream();
+                        while (alive(g)) {
+                            byte[] jpg = readFramedJpeg(in);
+                            if (jpg == null) break;
+                            offerAaJpeg(jpg, System.currentTimeMillis());
+                        }
+                    } catch (Throwable ignore) {
+                    } finally {
+                        clearAaJpeg();
+                        try { cli.close(); } catch (Throwable ignore) {}
+                    }
+                }
+            } catch (Throwable t) {
+                if (alive(g)) L.w("cluster-stream relay: " + t.getMessage());
+            } finally {
+                if (srv != null) try { srv.close(); } catch (Throwable ignore) {}
+                if (relayServer == srv) relayServer = null;
+            }
+            if (!alive(g)) return;
+            try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+        }
     }
 
     private boolean alive(int g) { return running && g == gen && !Thread.currentThread().isInterrupted(); }
@@ -316,13 +439,47 @@ final class ClusterStream {
     }
 
     byte[] encodeNextFrame(Bitmap bmp, Canvas canvas, ByteArrayOutputStream baos, float phase) {
-        long now = System.currentTimeMillis();
+        return encodeNextFrameAt(bmp, canvas, baos, phase, System.currentTimeMillis());
+    }
+
+    byte[] encodeNextFrameAt(Bitmap bmp, Canvas canvas, ByteArrayOutputStream baos, float phase, long now) {
         boolean night = Pal.night;
         boolean thumb = car != null && car.qnx != null && car.qnx.wantsThumbnailMode();
         lastNight = night;
         lastThumb = thumb;
+
+        byte[] aaJpg = freshAaJpeg(now);
+        if (aaJpg != null) {
+            activeSource = "aa";
+            if (!thumb) {
+                // Fullscreen zero-copy fast path: forward AA cluster JPEG directly to /tmp/h6helper
+                return aaJpg;
+            }
+            Bitmap aaBmp = null;
+            try {
+                aaBmp = BitmapFactory.decodeByteArray(aaJpg, 0, aaJpg.length);
+            } catch (Throwable ignore) {}
+            if (aaBmp != null && aaBmp.getWidth() > 0 && aaBmp.getHeight() > 0) {
+                try {
+                    int[] pal = palette(night);
+                    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(pal[0]);
+                    canvas.drawRect(0, 0, W, H, p);
+                    drawMapBitmap(canvas, aaBmp, new Rect(THUMB_X, THUMB_Y, THUMB_X + THUMB_W, THUMB_Y + THUMB_H), p);
+                    baos.reset();
+                    bmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, baos);
+                    return baos.toByteArray();
+                } finally {
+                    if (!aaBmp.isRecycled()) aaBmp.recycle();
+                }
+            }
+            return aaJpg;
+        }
+
         requestMapSnapshot();
         Bitmap snap = (latestMapSnap != null && now - latestMapSnapAt <= MAP_SNAP_FRESH_MS) ? latestMapSnap : null;
+        activeSource = snap != null ? "map" : "vector";
         renderFrame(canvas, car, night, thumb, phase, snap, currentCue(now));
         baos.reset();
         bmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, baos);
@@ -352,12 +509,13 @@ final class ClusterStream {
 
                     while (alive(g)) {
                         long t0 = System.currentTimeMillis();
-                        byte[] jpg = encodeNextFrame(bmp, canvas, baos, phase);
+                        byte[] jpg = encodeNextFrameAt(bmp, canvas, baos, phase, t0);
                         writeFramedJpeg(out, jpg);
                         framesSent++;
                         double spd = (car != null && !Double.isNaN(car.speedKmh)) ? car.speedKmh : 0;
                         phase += (float) Math.max(0.2, spd / 40.0);
-                        long wait = FRAME_INTERVAL_MS - (System.currentTimeMillis() - t0);
+                        long interval = "aa".equals(activeSource) ? AA_FRAME_INTERVAL_MS : FRAME_INTERVAL_MS;
+                        long wait = interval - (System.currentTimeMillis() - t0);
                         if (wait > 0) Thread.sleep(wait);
                     }
                 } catch (Throwable t) {
