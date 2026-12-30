@@ -50,6 +50,25 @@ final class Launcher {
                 .show();
     }
 
+    /** Asks for the Cluster map stream / QNX target host (e.g. 192.168.10.1 or PC emulator IP), using H6 Dash's keyboard. */
+    void askClusterHost(final Car car) {
+        final android.widget.EditText in = new android.widget.EditText(a);
+        in.setSingleLine(true);
+        in.setText(car.clusterStream.targetHost());
+        in.setHint(QnxLink.DEFAULT_HOST);
+        new H6Dialog.Builder(a).setTitle("Cluster map target host")
+                .setMessage("Car QNX is " + QnxLink.DEFAULT_HOST + ". Use your PC IP for the local cluster emulator.")
+                .setView(in)
+                .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) {
+                    String h = in.getText().toString().trim();
+                    if (h.isEmpty() || QnxLink.DEFAULT_HOST.equals(h)) car.prefs.edit().remove(ClusterStream.K_HOST).apply();
+                    else car.prefs.edit().putString(ClusterStream.K_HOST, h).apply();
+                    toast("Cluster target: " + car.clusterStream.targetHost());
+                }})
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     /** The car's Engineer Mode (com.gwmv3.engineermode), as the hidden menu opens it. */
     private void openEngineer(String pw) {
         if (start(comp("com.gwmv3.engineermode", "com.gwmv3.engineermode.screen.main.EngineerModeActivity"))) {

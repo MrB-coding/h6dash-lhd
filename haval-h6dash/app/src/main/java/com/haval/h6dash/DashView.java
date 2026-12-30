@@ -43,7 +43,7 @@ final class DashView extends View {
     /** Pages without a sub-tab of their own, and the page they open from (the new layout, 2026-12-27). */
     static final String[][] DETAILS = {
             {"Home", "Phone"},
-            {"Features", "Vehicle", "All data", "Off-road", "Test", "Run", "Road", "Auto climate", "Guide", "Extras", "Camera"},
+            {"Features", "Vehicle", "All data", "Off-road", "Test", "Run", "Road", "Auto climate", "Guide", "Extras", "Camera", "Cluster"},
             {"Connections", "Map"},
     };
     /** A section whose button flashes for attention (a fill-up to confirm), -1 none. */
