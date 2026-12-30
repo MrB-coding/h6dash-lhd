@@ -18,7 +18,18 @@ import java.util.Locale;
  * Only Controls calls the send methods (WriteGuardTest).
  */
 final class ClusterBridge {
-    static final int MSG_NAVI = 64, MSG_TURN = 65, MSG_THEME = 54;
+    static final int MSG_NAVI = 64, MSG_TURN = 65, MSG_LANES = 66, MSG_TRAFFIC = 67, MSG_COMPASS = 68,
+            MSG_MAP_REQ = 69, MSG_MAP_STATUS = 70, MSG_MAP_ACTIVE = 73, MSG_THEME = 54;
+    static final int MAP_STATUS_READY = 0, MAP_STATUS_STOP = 1, MAP_STATUS_ERROR = 2;
+    static final int MAP_OP_START = 1, MAP_OP_STOP = 2, MAP_OP_ENQUIRE = 9;
+    /** Msg 73 (NaviMapActive) only accepts app ID 4 (WeCar) or 0 (inactive) on QNX Infotainment. */
+    static final int MAP_APP_ACTIVE = 4;
+    static final int MAX_LANES = 10, MAX_TMC = 100, MAX_LANE_ICON = 83;
+    static final int TMC_FREE = 1, TMC_SLOW = 2, TMC_JAM = 3, TMC_SEVERE = 4;
+
+    interface MapOperateListener {
+        void onMapOperate(int opType, int windowId, int mapId);
+    }
     /**
      * GWM's cluster designs, as its theme service lists them (local_theme.xml, 2026-12-23): number, layout, theme pack.
      * The service offers this model only 1 and 2; the cluster has the other three too (Controls.clusterTheme).
@@ -51,6 +62,8 @@ final class ClusterBridge {
 
     private final Context ctx;
     private Object link;
+    private Object mapReqCallback;
+    private volatile MapOperateListener mapOpListener;
     volatile String note = "not connected";
 
     ClusterBridge(Context ctx) { this.ctx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx; }
@@ -63,8 +76,10 @@ final class ClusterBridge {
             Object listener = Proxy.newProxyInstance(cb.getClassLoader(), new Class<?>[]{cb}, new InvocationHandler() {
                 public Object invoke(Object p, Method m, Object[] a) {
                     String n = m.getName();
-                    if (n.equals("onConnected")) note = "connected";
-                    else if (n.equals("onDisconnected")) note = "cluster service disconnected";
+                    if (n.equals("onConnected")) {
+                        note = "connected";
+                        if (mapOpListener != null) registerMapOperateLocked();
+                    } else if (n.equals("onDisconnected")) note = "cluster service disconnected";
                     else if (n.equals("hashCode")) return System.identityHashCode(p);
                     else if (n.equals("equals")) return p == a[0];
                     else if (n.equals("toString")) return "H6DashClusterListener";
@@ -75,6 +90,64 @@ final class ClusterBridge {
             note = "connecting";
             ic.getMethod("connect").invoke(link);
         } catch (Throwable t) { note = "no cluster service (" + CarBridge.why(t) + ")"; L.w("cluster: " + note); }
+    }
+
+    /** Subscribe to QNX NaviMapOperateRequest (Msg 69) so H6 Dash can answer with NaviMapStatus (Msg 70). */
+    synchronized void setMapOperateListener(MapOperateListener listener) {
+        mapOpListener = listener;
+        if (listener != null) {
+            connect();
+            registerMapOperateLocked();
+        } else {
+            unregisterMapOperateLocked();
+        }
+    }
+
+    private synchronized void registerMapOperateLocked() {
+        if (mapReqCallback != null || link == null) return;
+        try {
+            Object m = link.getClass().getMethod("getManager").invoke(link);
+            if (m == null) return;
+            Class<?> cbCls = Class.forName("aptiv.multidisplay.AptivMultiDisplayManager$AptivMultiDisplayCallback");
+            Object proxy = Proxy.newProxyInstance(cbCls.getClassLoader(), new Class<?>[]{cbCls}, new InvocationHandler() {
+                public Object invoke(Object p, Method method, Object[] args) {
+                    String n = method.getName();
+                    if (n.equals("onChangeEvent") && args != null && args.length > 0 && args[0] != null) {
+                        handleMapOperateEvent(args[0]);
+                    } else if (n.equals("hashCode")) return System.identityHashCode(p);
+                    else if (n.equals("equals")) return p == args[0];
+                    else if (n.equals("toString")) return "H6DashMapOperateCallback";
+                    return null;
+                }
+            });
+            m.getClass().getMethod("registerCallback", cbCls, int.class).invoke(m, proxy, MSG_MAP_REQ);
+            mapReqCallback = proxy;
+        } catch (Throwable t) { L.w("cluster map req callback: " + CarBridge.why(t)); }
+    }
+
+    private synchronized void unregisterMapOperateLocked() {
+        Object cb = mapReqCallback;
+        mapReqCallback = null;
+        if (cb == null || link == null) return;
+        try {
+            Object m = link.getClass().getMethod("getManager").invoke(link);
+            if (m == null) return;
+            Class<?> cbCls = Class.forName("aptiv.multidisplay.AptivMultiDisplayManager$AptivMultiDisplayCallback");
+            m.getClass().getMethod("unregisterCallback", cbCls, int.class).invoke(m, cb, MSG_MAP_REQ);
+        } catch (Throwable ignore) {}
+    }
+
+    private void handleMapOperateEvent(Object propValue) {
+        MapOperateListener l = mapOpListener;
+        if (l == null) return;
+        try {
+            Object req = propValue.getClass().getMethod("getValue").invoke(propValue);
+            if (req == null) return;
+            int op = ((Number) req.getClass().getMethod("getOperationType").invoke(req)).intValue();
+            int win = ((Number) req.getClass().getMethod("getWindowID").invoke(req)).intValue();
+            int mapId = ((Number) req.getClass().getMethod("getMapID").invoke(req)).intValue();
+            l.onMapOperate(op, win, mapId);
+        } catch (Throwable t) { L.w("cluster map req parse: " + CarBridge.why(t)); }
     }
 
     private Object manager() throws Exception {
@@ -116,6 +189,163 @@ final class ClusterBridge {
             send(m, MSG_TURN, t);
             return null;
         } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    /** Cluster lane guidance (Msg 66 / NaviDriveWayList): up to 10 lanes using Cluster.exe's Navi_Lane/0..83.png icons. */
+    String sendLanes(boolean show, int[] icons) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object msg = message("NaviDriveWayList");
+            java.util.ArrayList<Object> list = new java.util.ArrayList<Object>();
+            boolean on = show && icons != null && icons.length > 0;
+            if (on) {
+                int n = Math.min(icons.length, MAX_LANES);
+                for (int i = 0; i < n; i++) {
+                    Object info = message("DriveWayInfo");
+                    put(info, "setNumber", int.class, i);
+                    put(info, "setIcon", int.class, Math.max(0, Math.min(MAX_LANE_ICON, icons[i])));
+                    list.add(info);
+                }
+            }
+            put(msg, "setDriveWayEnable", boolean.class, on);
+            put(msg, "setDriveWayList", java.util.ArrayList.class, list);
+            send(m, MSG_LANES, msg);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    /** Cluster live heading (Msg 68 / NaviCompass -> Cluster.exe FrontCompassAngle). */
+    String sendCompass(int bearingDeg, int accuracy) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object c = message("NaviCompass");
+            int deg = ((bearingDeg % 360) + 360) % 360;
+            put(c, "setBearing", int.class, deg);
+            put(c, "setAccuracy", int.class, accuracy);
+            send(m, MSG_COMPASS, c);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    /** Route traffic / progress bar (Msg 67 / NaviRealtimeTrafficColumn -> Cluster.exe TBTRealtimeTrafficList). */
+    String sendTraffic(boolean show, int totalM, int remainingM, int finishedM, int[] statuses, int[] percents) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object col = message("NaviRealtimeTrafficColumn");
+            java.util.ArrayList<Object> list = new java.util.ArrayList<Object>();
+            boolean on = show && statuses != null && percents != null && statuses.length > 0 && percents.length > 0;
+            if (on) {
+                int n = Math.min(Math.min(statuses.length, percents.length), MAX_TMC);
+                for (int i = 0; i < n; i++) {
+                    if (percents[i] <= 0) continue;
+                    Object seg = message("TmcInfo");
+                    put(seg, "setNumber", int.class, list.size());
+                    put(seg, "setStatus", int.class, statuses[i]);
+                    put(seg, "setPercent", int.class, Math.min(100, percents[i]));
+                    list.add(seg);
+                }
+                if (list.isEmpty()) on = false;
+            }
+            put(col, "setTmcSegmentEnable", boolean.class, on);
+            put(col, "setTotalDistance", int.class, Math.max(0, totalM));
+            put(col, "setResidualDistance", int.class, Math.max(0, remainingM));
+            put(col, "setFinishDistance", int.class, Math.max(0, finishedM));
+            put(col, "setTmcInfoList", java.util.ArrayList.class, list);
+            send(m, MSG_TRAFFIC, col);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    /** Reply to QNX NaviMapOperateRequest (Msg 69) with NaviMapStatus (Msg 70: 0=READY, 1=STOP, 2=ERROR). */
+    String sendMapStatus(int windowId, int mapId, int mapStatus) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object s = message("NaviMapStatus");
+            put(s, "setWindowID", int.class, windowId);
+            put(s, "setMapID", int.class, mapId);
+            put(s, "setMapStatus", int.class, mapStatus);
+            send(m, MSG_MAP_STATUS, s);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    /** Announce external cluster map active/inactive (Msg 73 / NaviMapActive). */
+    String sendMapActive(boolean active) {
+        try {
+            Object m = manager();
+            if (m == null) return note.equals("connected") ? "cluster service not ready" : note;
+            Object a = message("NaviMapActive");
+            put(a, "setNaviApp", int.class, active ? MAP_APP_ACTIVE : 0);
+            put(a, "setNaviStatus", int.class, active ? 1 : 0);
+            send(m, MSG_MAP_ACTIVE, a);
+            return null;
+        } catch (Throwable t) { return CarBridge.why(t); }
+    }
+
+    /**
+     * Maps LaneGuide.Lanes to Cluster.exe's built-in Navi_Lane/0..48.png icon IDs:
+     * 0..12 = dim (inactive), 15..27 = all-lit (recommended), 30..46 = partially-lit multi-arrow.
+     */
+    static int[] laneIcons(LaneGuide.Lanes lanes, int nextArrow) {
+        if (lanes == null || lanes.count <= 0) return null;
+        int n = Math.min(lanes.count, MAX_LANES);
+        int want = turnDirection(nextArrow);
+        int[] out = new int[n];
+        for (int i = 0; i < n; i++) {
+            boolean lit = (lanes.use & (1 << i)) != 0;
+            int mask = (lanes.arrows != null && i < lanes.arrows.length) ? lanes.arrows[i] : 0;
+            out[i] = laneIconFor(mask, lit, want);
+        }
+        return out;
+    }
+
+    private static int turnDirection(int arrow) {
+        if (arrow == LEFT || arrow == SLIGHT_LEFT || arrow == SHARP_LEFT || arrow == KEEP_LEFT || arrow == OFF_RAMP_LEFT) return LEFT;
+        if (arrow == RIGHT || arrow == SLIGHT_RIGHT || arrow == SHARP_RIGHT || arrow == KEEP_RIGHT || arrow == OFF_RAMP_RIGHT) return RIGHT;
+        if (arrow == U_TURN || arrow == U_TURN_ROUNDABOUT) return U_TURN;
+        return STRAIGHT;
+    }
+
+    static int laneIconFor(int mask, boolean lit, int wantDir) {
+        if (mask == 0) {
+            if (!lit) return 0; // dim straight
+            if (wantDir == LEFT) return 16;
+            if (wantDir == RIGHT) return 18;
+            if (wantDir == U_TURN) return 20;
+            return 15; // lit straight
+        }
+        boolean l = (mask & (LaneGuide.LEFT | LaneGuide.SLIGHT_LEFT | LaneGuide.SHARP_LEFT)) != 0;
+        boolean s = (mask & LaneGuide.THROUGH) != 0;
+        boolean r = (mask & (LaneGuide.RIGHT | LaneGuide.SLIGHT_RIGHT | LaneGuide.SHARP_RIGHT)) != 0;
+        boolean u = (mask & LaneGuide.REVERSE) != 0;
+
+        int base;
+        if (s && l && r) base = 7;
+        else if (s && l) base = 2;
+        else if (s && r) base = 4;
+        else if (l && r) base = 6;
+        else if (s && u) base = 9;
+        else if (l && u) base = 11;
+        else if (r && u) base = 12;
+        else if (l) base = 1;
+        else if (r) base = 3;
+        else if (u) base = 5;
+        else base = 0;
+
+        if (!lit) return base;
+        // Partially-lit multi-arrow icons (30..46) when the lane has multiple painted directions
+        if (base == 2) return wantDir == LEFT ? 31 : wantDir == STRAIGHT ? 30 : 17;
+        if (base == 4) return wantDir == RIGHT ? 33 : wantDir == STRAIGHT ? 32 : 19;
+        if (base == 6) return wantDir == LEFT ? 34 : wantDir == RIGHT ? 35 : 21;
+        if (base == 7) return wantDir == STRAIGHT ? 36 : wantDir == LEFT ? 37 : wantDir == RIGHT ? 38 : 22;
+        if (base == 9) return wantDir == STRAIGHT ? 39 : wantDir == U_TURN ? 40 : 24;
+        if (base == 11) return wantDir == LEFT ? 43 : wantDir == U_TURN ? 44 : 26;
+        if (base == 12) return wantDir == RIGHT ? 45 : wantDir == U_TURN ? 46 : 27;
+        return base + 15;
     }
 
     // ---- the song (2026-12-26): the car's own media messages, text only. Action 1 asks for the place, 0 gives it back.

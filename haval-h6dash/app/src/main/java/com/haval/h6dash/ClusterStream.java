@@ -97,6 +97,7 @@ final class ClusterStream {
     private volatile byte[] latestAaJpeg;
     private volatile long latestAaAt;
     private volatile int lastSyncedHmiNight = -1;
+    private volatile int lastReqWindowId = -1, lastReqMapId = -1;
     volatile int framesSent;
     volatile int aaFramesReceived;
     volatile boolean lastNight;
@@ -137,6 +138,7 @@ final class ClusterStream {
         running = true;
         final int g = ++gen;
         state = "connecting";
+        bindMapHandshake();
         if (relayPort >= 0) {
             Thread rt = new Thread(new Runnable() { public void run() { relayLoop(g); } }, "h6dash-aa-cluster-relay");
             rt.setDaemon(true);
@@ -154,6 +156,7 @@ final class ClusterStream {
         if (!running) return;
         running = false;
         gen++;
+        unbindMapHandshake();
         ServerSocket rs = relayServer; relayServer = null;
         if (rs != null) try { rs.close(); } catch (Throwable ignore) {}
         if (relayThread != null) { relayThread.interrupt(); relayThread = null; }
@@ -167,6 +170,40 @@ final class ClusterStream {
         activeSource = "off";
         state = "off";
         L.i("cluster-stream: stopped (sent=" + framesSent + ", aaRx=" + aaFramesReceived + ")");
+    }
+
+    /** Native QNX map state handshake: listen for Msg 69 (NaviMapOperateRequest) and answer Msg 70 (NaviMapStatus). */
+    private void bindMapHandshake() {
+        if (car == null || car.demo || car.cluster == null || car.controls == null) return;
+        car.cluster.setMapOperateListener(new ClusterBridge.MapOperateListener() {
+            public void onMapOperate(int opType, int windowId, int mapId) {
+                handleMapOperateRequest(opType, windowId, mapId);
+            }
+        });
+        car.controls.clusterMapActive(true);
+    }
+
+    private void unbindMapHandshake() {
+        if (car == null || car.demo || car.cluster == null || car.controls == null) return;
+        car.cluster.setMapOperateListener(null);
+        int win = lastReqWindowId, mapId = lastReqMapId;
+        lastReqWindowId = -1;
+        lastReqMapId = -1;
+        if (win > 0 && mapId >= 0) {
+            car.controls.clusterMapStatus(win, mapId, ClusterBridge.MAP_STATUS_STOP);
+        }
+        car.controls.clusterMapActive(false);
+    }
+
+    void handleMapOperateRequest(int opType, int windowId, int mapId) {
+        if (car == null || car.demo || car.controls == null) return;
+        if (running && opType != ClusterBridge.MAP_OP_STOP) {
+            lastReqWindowId = windowId;
+            lastReqMapId = mapId;
+            car.controls.clusterMapStatus(windowId, mapId, ClusterBridge.MAP_STATUS_READY);
+        } else {
+            car.controls.clusterMapStatus(windowId, mapId, ClusterBridge.MAP_STATUS_STOP);
+        }
     }
 
     /** Injects a decoded AA cluster JPEG frame (also called by the loopback TCP :19879 relay). */

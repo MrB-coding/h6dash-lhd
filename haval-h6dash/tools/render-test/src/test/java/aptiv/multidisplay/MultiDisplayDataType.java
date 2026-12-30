@@ -46,4 +46,55 @@ public class MultiDisplayDataType {
         public void setThemePackageName(String v) { pkg = v; } public void setThemeVersion(int v) { version = v; }
         @Override public String toString() { return "theme " + id + "," + layout + "," + pkg; }
     }
+    public static class DriveWayInfo {
+        public int number, icon;
+        public void setNumber(int n) { number = n; } public void setIcon(int i) { icon = i; }
+        public int getNumber() { return number; } public int getIcon() { return icon; }
+        @Override public String toString() { return number + ":" + icon; }
+    }
+    public static class NaviDriveWayList {
+        public boolean enable; public java.util.ArrayList<DriveWayInfo> list = new java.util.ArrayList<DriveWayInfo>();
+        public void setDriveWayEnable(boolean e) { enable = e; }
+        public void setDriveWayList(java.util.ArrayList<DriveWayInfo> l) { list = l == null ? new java.util.ArrayList<DriveWayInfo>() : l; }
+        @Override public String toString() { return "lanes " + (enable ? 1 : 0) + "," + list; }
+    }
+    public static class NaviCompass {
+        public int bearing, accuracy;
+        public void setBearing(int b) { bearing = b; } public void setAccuracy(int a) { accuracy = a; }
+        @Override public String toString() { return "compass " + bearing + "," + accuracy; }
+    }
+    public static class TmcInfo {
+        public int number, status, percent;
+        public void setNumber(int n) { number = n; } public void setStatus(int s) { status = s; } public void setPercent(int p) { percent = p; }
+        @Override public String toString() { return number + ":" + status + ":" + percent; }
+    }
+    public static class NaviRealtimeTrafficColumn {
+        public boolean enable; public int total, residual, finish;
+        public java.util.ArrayList<TmcInfo> list = new java.util.ArrayList<TmcInfo>();
+        public void setTmcSegmentEnable(boolean e) { enable = e; }
+        public void setTotalDistance(int v) { total = v; }
+        public void setResidualDistance(int v) { residual = v; }
+        public void setFinishDistance(int v) { finish = v; }
+        public void setTmcInfoList(java.util.ArrayList<TmcInfo> l) { list = l == null ? new java.util.ArrayList<TmcInfo>() : l; }
+        @Override public String toString() { return "traffic " + (enable ? 1 : 0) + "," + total + "," + residual + "," + finish + "," + list; }
+    }
+    public static class NaviMapOperateRequest {
+        public int opType, windowId, mapId;
+        public NaviMapOperateRequest() {}
+        public NaviMapOperateRequest(int opType, int windowId, int mapId) { this.opType = opType; this.windowId = windowId; this.mapId = mapId; }
+        public int getOperationType() { return opType; }
+        public int getWindowID() { return windowId; }
+        public int getMapID() { return mapId; }
+        @Override public String toString() { return "mapReq " + opType + "," + windowId + "," + mapId; }
+    }
+    public static class NaviMapStatus {
+        public int windowId, mapId, mapStatus;
+        public void setWindowID(int w) { windowId = w; } public void setMapID(int m) { mapId = m; } public void setMapStatus(int s) { mapStatus = s; }
+        @Override public String toString() { return "mapStatus " + windowId + "," + mapId + "," + mapStatus; }
+    }
+    public static class NaviMapActive {
+        public int app, status;
+        public void setNaviApp(int a) { app = a; } public void setNaviStatus(int s) { status = s; }
+        @Override public String toString() { return "mapActive " + app + "," + status; }
+    }
 }
