@@ -45,7 +45,8 @@ public class KeysTest {
         shot(d, "keys-map-digits.png", 1780);
         type(d, "ABC");
         shot(d, "keys-map.png", 1780);
-        type(d, "✕", "x");
+        described(d.getWindow().getDecorView(), "Clear the text").performClick();
+        type(d, "x");
         assertEquals("X", in.getText().toString());
     }
 
@@ -102,7 +103,8 @@ public class KeysTest {
         described(root, "Save Fitness First, Dubai Marina Mall branch").performClick();
         shot(d, "favs-save.png", w);
         assertEquals("Fitness First, Dubai Marina Mall branch", field(d).getText().toString());
-        type(d, "✕", "g", "y", "m");
+        described(root, "Clear the text").performClick();
+        type(d, "g", "y", "m");
         type(d, "Save as favourite");
         assertEquals("Gym", Favs.at(car.prefs, 25.0763, 55.1404).label);
         assertEquals("the box is for searching again", "", field(d).getText().toString());
@@ -120,6 +122,20 @@ public class KeysTest {
         type(d, "Delete Home");
         assertNull(Favs.get(car.prefs, Favs.HOME));
         assertEquals("only that one goes", 2, Favs.all(car.prefs).size());
+
+        type(d, "Add");
+        type(d, "Use where I am now");
+        described(root, "Clear the text").performClick();
+        type(d, "m", "u", "m", "Save");
+        assertEquals("the first one keeps the tile", "Gym Two", Favs.get(car.prefs, Favs.OTHER).label);
+        shot(d, "favs-more.png", w);
+        described(root, "Edit Mum").performClick();
+        shot(d, "favs-edit-more.png", w);
+        type(d, "Show it at the top, next to Work");
+        assertEquals("Mum", Favs.get(car.prefs, Favs.OTHER).label);
+        assertEquals("none lost", 3, Favs.all(car.prefs).size());
+        described(root, "Edit Mum").performClick();
+        type(d, "Delete Mum");
 
         type(d, "Clear all", "Tap again to clear");
         assertEquals("clearing old searches keeps the saved places", 2, Favs.all(car.prefs).size());
@@ -167,10 +183,17 @@ public class KeysTest {
             row(root, "Al Quoz Pond Park").performClick();
             assertEquals(25.155, Favs.get(car.prefs, Favs.HOME).lat, 1e-6);
 
-            type(d, "Add");
+            assertNotNull("a saved place has a full star", home(d, "Edit Kite Beach"));
+            described(root, "Edit Kite Beach").performClick();
+            type(d, "Back");
+            assertEquals("back to what was found", "Pk", field(d).getText().toString());
+            described(root, "Clear the text").performClick();
+            Favs.remove(car.prefs, Favs.get(car.prefs, Favs.WORK));
+            described(root, "Favourite").performClick();
             search(d);
             row(root, "Kite Beach").performClick();
-            type(d, "✕", "Save");
+            described(root, "Clear the text").performClick();
+            type(d, "Save");
             assertEquals("no name typed: its own", "Kite Beach", Favs.get(car.prefs, Favs.OTHER).label);
             assertTrue(d.isShowing());
             assertFalse("nothing drove off", MapNav.on());
@@ -178,6 +201,11 @@ public class KeysTest {
     }
     private static String place(String n, double lon, double lat) {
         return "{\"address\":\"" + n + "\",\"location\":{\"x\":" + lon + ",\"y\":" + lat + "},\"score\":100,\"attributes\":{\"PlaceName\":\"" + n + "\",\"Place_addr\":\"Dubai\",\"Type\":\"Park\",\"City\":\"Dubai\"}}";
+    }
+    private static View home(Dialog d, String says) throws Exception {
+        search(d);
+        shot(d, "favs-results-saved.png", d.getWindow().getAttributes().width);
+        return described(d.getWindow().getDecorView(), says);
     }
     private static void search(Dialog d) throws Exception {
         type(d, "p", "k", "Search");

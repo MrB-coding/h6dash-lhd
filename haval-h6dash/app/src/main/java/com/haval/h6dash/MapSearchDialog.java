@@ -2,7 +2,10 @@ package com.haval.h6dash;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,8 +27,9 @@ import java.util.List;
 
 /**
  * Location search, nearly the whole screen: H6 Dash's own keyboard (Keys) on the driver's side, the list next to it.
- * Empty: Home and Work, favourites, recent destinations. Searched: the places found. Save on a place keeps it (Favs);
- * an empty Home or Work, or Add, asks for the place first (slot) and the next one tapped is saved, not driven to.
+ * Empty: three tiles (Home, Work, the first favourite), more favourites, recent destinations. Searched: the places found.
+ * The star on a place keeps it (Favs); an empty tile, or Add, asks for the place first (slot) and the next one tapped is
+ * saved, not driven to.
  */
 final class MapSearchDialog {
     private final Ui ui;
@@ -35,7 +39,7 @@ final class MapSearchDialog {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final double nearLat, nearLon;
     private final EditText input;
-    private final TextView goBtn;
+    private final View clearBtn;
     private final LinearLayout list;
     private final ScrollView scroll;
     private final View searchKeys, nameKeys;
@@ -65,9 +69,10 @@ final class MapSearchDialog {
         card.setBackground(ui.box(Pal.CARD, Pal.AMB, 24, 1.5f));
         card.setPadding(ui.px(24), ui.px(20), ui.px(24), ui.px(20));
 
-        // ---- Top bar: input + Clear + Search + Close
+        // ---- Top bar: the text box with its own clear button, and Close (Search is on the keyboard)
         LinearLayout top = ui.row();
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout box = ui.row();
+        box.setBackground(ui.box(Pal.CARD2, Pal.EDGE, 14, 1));
         input = new EditText(ctx);
         input.setSingleLine(true);
         input.setShowSoftInputOnFocus(false);
@@ -77,20 +82,14 @@ final class MapSearchDialog {
         input.setTextColor(Pal.TEXT);
         input.setHintTextColor(Pal.FAINT);
         input.setPadding(ui.px(20), ui.px(12), ui.px(20), ui.px(12));
-        input.setBackground(ui.box(Pal.CARD2, Pal.EDGE, 14, 1));
-        top.addView(input, new LinearLayout.LayoutParams(0, ui.px(76), 1f));
+        input.setBackground(null);
+        box.addView(input, new LinearLayout.LayoutParams(0, ui.px(76), 1f));
+        clearBtn = icon(Icon.CROSS, Pal.SILVER, "Clear the text", new Runnable() { public void run() { input.setText(""); } });
+        clearBtn.setVisibility(View.INVISIBLE);
+        box.addView(clearBtn, new LinearLayout.LayoutParams(ui.px(84), ui.px(76)));
+        top.addView(box, new LinearLayout.LayoutParams(0, ui.px(76), 1f));
         top.addView(ui.gap(10, 1));
-
-        TextView clearBtn = Keys.key(ui, "✕", 30, false);
-        clearBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { input.setText(""); } });
-        top.addView(clearBtn, new LinearLayout.LayoutParams(ui.px(84), ui.px(76)));
-        top.addView(ui.gap(10, 1));
-
         final Runnable enter = new Runnable() { public void run() { if (naming) saveName.run(); else search(); } };
-        goBtn = Keys.key(ui, "Search", 28, true);
-        goBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { enter.run(); } });
-        top.addView(goBtn, new LinearLayout.LayoutParams(ui.px(190), ui.px(76)));
-        top.addView(ui.gap(10, 1));
 
         TextView closeBtn = Keys.key(ui, "Close", 28, false);
         closeBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); } });
@@ -109,7 +108,10 @@ final class MapSearchDialog {
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            public void afterTextChanged(Editable e) { if (e.length() == 0 && !naming) start(); }
+            public void afterTextChanged(Editable e) {
+                clearBtn.setVisibility(e.length() == 0 ? View.INVISIBLE : View.VISIBLE);
+                if (e.length() == 0 && !naming) start();
+            }
         });
         searchKeys = Keys.letters(ui, keyH, 1.4f, true, "Search", enter, input);
         nameKeys = Keys.letters(ui, keyH, 1.4f, true, "Save", enter, input);
@@ -145,7 +147,6 @@ final class MapSearchDialog {
         saveName = save;
         naming = save != null;
         input.setHint(naming ? "Give it a name…" : "Search place, street or address…");
-        goBtn.setText(naming ? "Save" : "Search");
         searchKeys.setVisibility(naming ? View.GONE : View.VISIBLE);
         nameKeys.setVisibility(naming ? View.VISIBLE : View.GONE);
     }
@@ -165,15 +166,18 @@ final class MapSearchDialog {
         empty();
         found = null;
         if (slot == null) {
-            LinearLayout two = ui.row();
-            tile(two, Favs.HOME);
-            two.addView(ui.gap(8, 1));
-            tile(two, Favs.WORK);
-            addTo(two, 8);
+            LinearLayout three = ui.row();
+            tile(three, Favs.HOME, Icon.HOUSE);
+            three.addView(ui.gap(8, 1));
+            tile(three, Favs.WORK, Icon.CASE);
+            three.addView(ui.gap(8, 1));
+            tile(three, Favs.OTHER, Icon.STAR);
+            addTo(three, 8);
 
-            header("FAVOURITES", "Add", new View.OnClickListener() { public void onClick(View v) { slot = Favs.OTHER; start(); } });
-            for (final Favs.Fav f : Favs.all(car.prefs)) if (f.kind.equals(Favs.OTHER))
-                addRow(f.place(nearLat, nearLon), "Edit", new Runnable() { public void run() { edit(f); } }, null);
+            Favs.Fav top = Favs.get(car.prefs, Favs.OTHER);   // the third tile
+            if (top != null) header("MORE FAVOURITES", "Add", new View.OnClickListener() { public void onClick(View v) { pick(Favs.OTHER); } });
+            for (final Favs.Fav f : Favs.all(car.prefs)) if (f.kind.equals(Favs.OTHER) && !Favs.same(f, top))
+                addRow(f.place(nearLat, nearLon), Icon.DOTS, "Edit ", new Runnable() { public void run() { edit(f); } }, null);
         } else {
             slotHeader("Search for it, or pick one here.");
             if (fix()) wide("Use where I am now", true, new Runnable() { public void run() {
@@ -186,8 +190,8 @@ final class MapSearchDialog {
             if (Favs.at(car.prefs, p.lat, p.lon) != null) continue;   // it's in the list above
             if (first) recentHeader();
             first = false;
-            if (slot != null) { addRow(p, null, null, null); continue; }
-            addRow(p, "Save", new Runnable() { public void run() { save(p); } }, new Runnable() { public void run() {
+            if (slot != null) { addRow(p, 0, null, null, null); continue; }
+            addRow(p, Icon.STAR, "Save ", new Runnable() { public void run() { save(p); } }, new Runnable() { public void run() {
                 MapNav.removeRecent(car.prefs, p);
                 int y = scroll.getScrollY();
                 start();
@@ -231,8 +235,10 @@ final class MapSearchDialog {
         if (slot != null) slotHeader("Tap the right one.");
         if (found.isEmpty()) note("No places found for \"" + foundFor + "\".", Pal.SILVER);
         for (final MapNav.Place p : found) {
-            boolean can = slot == null && Favs.at(car.prefs, p.lat, p.lon) == null;
-            addRow(p, can ? "Save" : null, new Runnable() { public void run() { save(p); } }, null);
+            final Favs.Fav f = Favs.at(car.prefs, p.lat, p.lon);
+            if (slot != null) addRow(p, 0, null, null, null);
+            else if (f == null) addRow(p, Icon.STAR, "Save ", new Runnable() { public void run() { save(p); } }, null);
+            else addRow(p, Icon.STAR_ON, "Edit ", new Runnable() { public void run() { edit(f); } }, null);
         }
     }
 
@@ -247,18 +253,27 @@ final class MapSearchDialog {
         else { Favs.save(car.prefs, slot, "", p); home(); }
     }
 
+    /** Out of saving or changing a place: to what was found, or the first list. */
+    private final View.OnClickListener back = new View.OnClickListener() { public void onClick(View v) {
+        if (found == null) { home(); return; }
+        slot = null;
+        mode(null);
+        input.setText(foundFor);
+        input.setSelection(input.length());
+        results();
+    }};
+
+    /** Ask for the place to save as this. */
+    private void pick(String kind) {
+        slot = kind;
+        if (input.length() > 0) input.setText(""); else start();
+    }
+
     /** Save this place: name it on the keyboard, or make it Home or Work. */
     private void save(final MapNav.Place p) {
         final Runnable fav = new Runnable() { public void run() { Favs.save(car.prefs, Favs.OTHER, input.getText().toString(), p); home(); } };
         name(p.name, fav);
-        header("SAVE THIS PLACE", "Cancel", new View.OnClickListener() { public void onClick(View v) {
-            if (found == null) { home(); return; }
-            slot = null;
-            mode(null);
-            input.setText(foundFor);   // back to what was found
-            input.setSelection(input.length());
-            results();
-        }});
+        header("SAVE THIS PLACE", "Cancel", back);
         about(p.name, p.sub);
         wide("Save as favourite", true, fav);
         for (final String k : new String[]{Favs.HOME, Favs.WORK}) {
@@ -271,15 +286,19 @@ final class MapSearchDialog {
 
     private void edit(final Favs.Fav f) {
         final boolean own = !f.kind.equals(Favs.OTHER);
-        View.OnClickListener back = new View.OnClickListener() { public void onClick(View v) { home(); } };
         if (own) { empty(); header("CHANGE " + f.label.toUpperCase(java.util.Locale.US), "Back", back); }
         else {
             name(f.label, new Runnable() { public void run() { Favs.rename(car.prefs, f, input.getText().toString()); home(); } });
             header("CHANGE FAVOURITE", "Back", back);
         }
         about(f.label, f.sub);
-        if (own) wide("Pick another place", true, new Runnable() { public void run() { slot = f.kind; start(); } });
-        else wide("Save name", true, saveName);
+        if (own) wide("Pick another place", true, new Runnable() { public void run() { pick(f.kind); } });
+        else {
+            wide("Save name", true, saveName);
+            if (!Favs.same(f, Favs.get(car.prefs, Favs.OTHER))) wide("Show it at the top, next to Work", false, new Runnable() { public void run() {
+                Favs.first(car.prefs, f); home();
+            }});
+        }
         wide("Delete " + f.label, false, new Runnable() { public void run() { Favs.remove(car.prefs, f); home(); } });
     }
 
@@ -316,11 +335,15 @@ final class MapSearchDialog {
         hdr.setPadding(ui.px(8), 0, ui.px(8), 0);
         head.addView(hdr, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
         if (button != null) {
-            TextView b = Keys.key(ui, button, 22, false);
+            TextView b = ui.text(button, 24, Pal.AMB2, Draw.MED);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            b.setMinWidth(ui.px(120));
+            b.setPadding(ui.px(18), 0, ui.px(18), 0);
+            b.setClickable(true);
             b.setOnClickListener(l);
-            head.addView(b, new LinearLayout.LayoutParams(ui.px(230), ui.px(60)));
+            head.addView(b, new LinearLayout.LayoutParams(Ui.WRAP, ui.px(60)));
         }
-        addTo(head, 8);
+        addTo(head, 4);
     }
 
     private void about(String name, String sub) {
@@ -352,49 +375,98 @@ final class MapSearchDialog {
         return texts;
     }
 
-    /** Home or Work: drives there, with Edit at its end; not set yet, a tap sets it. */
-    private void tile(LinearLayout two, final String kind) {
+    /** Home, Work or the first favourite: drives there, with its dots to change it; not set yet, a tap sets it. */
+    private void tile(LinearLayout three, final String kind, int pic) {
         final Favs.Fav f = Favs.get(car.prefs, kind);
         final MapNav.Place p = f == null ? null : f.place(nearLat, nearLon);
-        LinearLayout t = ui.row();
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setBackground(p == null ? ui.box(Pal.CARD, Pal.EDGE, 14, 1.5f) : ui.box(Pal.AMB_FILL, Pal.AMB, 14, 1.5f));
-        t.setPadding(ui.px(18), ui.px(8), ui.px(8), ui.px(8));
+        String name = f != null ? f.label : kind.equals(Favs.OTHER) ? "Favourite" : Favs.title(kind);
+        LinearLayout t = ui.col();
+        t.setBackground(p == null ? ui.box(Pal.CARD, Pal.EDGE, 14, 1.5f) : ui.box(Pal.CARD2, 0, 14, 0));
+        t.setPadding(ui.px(16), ui.px(4), 0, ui.px(12));
         t.setClickable(true);
-        t.setContentDescription(Favs.title(kind));
-        t.addView(texts(Favs.title(kind), p == null ? "Tap to set" : MapNav.distText(p.distM)), new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
-        if (f != null) small(t, "Edit", "Edit " + f.label, 84, new Runnable() { public void run() { edit(f); } });
-        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-            if (p == null) { slot = kind; start(); } else picked(p);
-        }});
-        two.addView(t, new LinearLayout.LayoutParams(0, ui.px(84), 1f));
+        t.setContentDescription(name);
+        LinearLayout up = ui.row();
+        up.addView(new Icon(ui, pic, p == null ? Pal.DIM : Pal.AMB2), new LinearLayout.LayoutParams(ui.px(40), ui.px(64)));
+        up.addView(ui.gap(1, 1), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (f != null) up.addView(icon(Icon.DOTS, Pal.SILVER, "Edit " + f.label, new Runnable() { public void run() { edit(f); } }),
+                new LinearLayout.LayoutParams(ui.px(84), ui.px(64)));
+        t.addView(up, new LinearLayout.LayoutParams(Ui.MATCH, ui.px(64)));
+        LinearLayout words = texts(name, p == null ? "Tap to set" : MapNav.distText(p.distM));
+        words.setPadding(0, 0, ui.px(12), 0);
+        t.addView(words);
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (p == null) pick(kind); else picked(p); } });
+        three.addView(t, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
     }
 
-    private void small(LinearLayout row, String label, String says, float w, final Runnable r) {
-        row.addView(ui.gap(10, 1));
-        TextView x = Keys.key(ui, label, label.length() > 1 ? 22 : 26, false);
+    private View icon(int pic, int color, String says, final Runnable r) {
+        View x = new Icon(ui, pic, color);
         x.setContentDescription(says);
         x.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { r.run(); } });
-        row.addView(x, new LinearLayout.LayoutParams(ui.px(w), ui.px(68)));
+        return x;
     }
 
-    /** A place. button: Save or Edit at its end, null for none; onRemove: a delete button after it, null for none. */
-    private void addRow(final MapNav.Place p, String button, Runnable onButton, Runnable onRemove) {
+    /** A place. pic: the button at its end and what it says before the name, 0 for none; onRemove: a delete button after it. */
+    private void addRow(final MapNav.Place p, int pic, String says, Runnable onPic, Runnable onRemove) {
         LinearLayout row = ui.row();
-        row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(ui.box(Pal.CARD2, 0, 14, 0));
-        boolean plain = button == null && onRemove == null;
-        row.setPadding(ui.px(18), ui.px(8), ui.px(plain ? 18 : 8), ui.px(8));
+        row.setPadding(ui.px(18), ui.px(4), ui.px(pic == 0 ? 18 : 0), ui.px(4));
+        row.setMinimumHeight(ui.px(80));
         row.setClickable(true);
         row.addView(texts(p.name, p.sub), new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
         if (!Double.isNaN(p.distM)) {
             row.addView(ui.gap(12, 1));
-            row.addView(ui.text(MapNav.distText(p.distM), 26, Pal.AMB2, Draw.COND));
-            row.addView(ui.gap(4, 1));
+            row.addView(ui.text(MapNav.distText(p.distM), 24, Pal.SILVER, Draw.COND));
         }
-        if (button != null) small(row, button, button + " " + p.name, 90, onButton);
-        if (onRemove != null) small(row, "✕", "Delete " + p.name, 76, onRemove);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.px(80), ui.px(72));
+        if (pic != 0) row.addView(icon(pic, pic == Icon.DOTS ? Pal.SILVER : Pal.AMB2, says + p.name, onPic), lp);
+        if (onRemove != null) row.addView(icon(Icon.CROSS, Pal.SILVER, "Delete " + p.name, onRemove), new LinearLayout.LayoutParams(lp));
         row.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { picked(p); } });
         addTo(row, 7);
+    }
+
+    /** A line drawing in the middle of its view, about 32 units big. */
+    private static final class Icon extends View {
+        static final int HOUSE = 1, CASE = 2, STAR = 3, STAR_ON = 4, DOTS = 5, CROSS = 6;
+        private final int pic;
+        private final float s;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        Icon(Ui ui, int pic, int color) {
+            super(ui.ctx);
+            this.pic = pic;
+            s = ui.s;
+            p.setColor(color);
+            p.setStrokeWidth(2.6f);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStyle(pic == STAR_ON ? Paint.Style.FILL_AND_STROKE : pic == DOTS ? Paint.Style.FILL : Paint.Style.STROKE);
+            if (pic == HOUSE) {
+                path.moveTo(-16, 0); path.lineTo(0, -14); path.lineTo(16, 0);
+                path.moveTo(-11, -3); path.lineTo(-11, 14); path.lineTo(11, 14); path.lineTo(11, -3);
+                path.moveTo(-4, 14); path.lineTo(-4, 4); path.lineTo(4, 4); path.lineTo(4, 14);
+            } else if (pic == CASE) {
+                path.addRoundRect(-15, -8, 15, 14, 3, 3, Path.Direction.CW);
+                path.moveTo(-6, -8); path.lineTo(-6, -13); path.lineTo(6, -13); path.lineTo(6, -8);
+                path.moveTo(-15, 2); path.lineTo(15, 2);
+            } else if (pic == STAR || pic == STAR_ON) {
+                for (int i = 0; i < 10; i++) {
+                    double a = Math.PI * i / 5, r = i % 2 == 0 ? 16 : 7;
+                    float x = (float) (r * Math.sin(a)), y = (float) (1 - r * Math.cos(a));
+                    if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+                }
+                path.close();
+            } else if (pic == DOTS) {
+                for (int i = -1; i <= 1; i++) path.addCircle(i * 10, 0, 3, Path.Direction.CW);
+            } else {
+                path.moveTo(-9, -9); path.lineTo(9, 9); path.moveTo(9, -9); path.lineTo(-9, 9);
+            }
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            c.translate(getWidth() / 2f, getHeight() / 2f);
+            c.scale(s, s);
+            c.drawPath(path, p);
+        }
     }
 }

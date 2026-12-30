@@ -45,7 +45,7 @@ final class Favs {
         return out;
     }
 
-    /** Home or Work; null when it isn't set. */
+    /** Home, Work or the first favourite; null when it isn't set. */
     static Fav get(SharedPreferences p, String kind) {
         for (Fav f : all(p)) if (f.kind.equals(kind)) return f;
         return null;
@@ -75,6 +75,13 @@ final class Favs {
         write(p, l);
     }
 
+    /** Makes it the first favourite, the one with a tile of its own. */
+    static void first(SharedPreferences p, Fav f) {
+        List<Fav> l = all(p);
+        for (int i = 0; i < l.size(); i++) if (same(l.get(i), f)) { l.add(0, l.remove(i)); break; }
+        write(p, l);
+    }
+
     private static void put(SharedPreferences p, Fav f) {
         List<Fav> l = all(p);
         int i = 0;
@@ -83,8 +90,8 @@ final class Favs {
         write(p, l);
     }
 
-    private static boolean same(Fav a, Fav b) {
-        return a.kind.equals(b.kind) && (!OTHER.equals(a.kind) || TrackRecorder.metres(a.lat, a.lon, b.lat, b.lon) < SAME_M);
+    static boolean same(Fav a, Fav b) {
+        return a != null && b != null && a.kind.equals(b.kind) && (!OTHER.equals(a.kind) || TrackRecorder.metres(a.lat, a.lon, b.lat, b.lon) < SAME_M);
     }
 
     private static void write(SharedPreferences p, List<Fav> l) {
