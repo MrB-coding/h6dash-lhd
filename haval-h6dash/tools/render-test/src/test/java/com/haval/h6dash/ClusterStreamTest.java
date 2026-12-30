@@ -77,6 +77,46 @@ public class ClusterStreamTest {
     }
 
     @Test
+    public void aaRelayPrefersFreshAaAndFallsBackWhenStaleOrCleared() throws Exception {
+        ClusterStream cs = new ClusterStream(null, "127.0.0.1", 19878, -1);
+        byte[] aaFrame = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xAA, (byte) 0xBB, (byte) 0xFF, (byte) 0xD9};
+        long t0 = 10_000L;
+
+        // Invalid payload is ignored
+        cs.offerAaJpeg(new byte[]{0x00, 0x01, 0x02, 0x03}, t0);
+        assertFalse(cs.isAaActive(t0));
+        assertEquals(0, cs.aaFramesReceived);
+
+        // Fresh AA frame takes priority with zero-copy fullscreen passthrough
+        cs.offerAaJpeg(aaFrame, t0);
+        assertTrue(cs.isAaActive(t0 + 1000));
+        assertEquals(1, cs.aaFramesReceived);
+        byte[] out = cs.encodeNextFrameAt(null, null, null, 0f, t0 + 1000);
+        assertSame("fullscreen AA should zero-copy passthrough", aaFrame, out);
+        assertEquals("aa", cs.activeSource);
+
+        // After AA_FRESH_MS, AA is stale and automatic fallback engages
+        assertFalse(cs.isAaActive(t0 + ClusterStream.AA_FRESH_MS + 1));
+        assertNull(cs.freshAaJpeg(t0 + ClusterStream.AA_FRESH_MS + 1));
+
+        // Explicit clear on AA disconnect falls back immediately
+        cs.offerAaJpeg(aaFrame, t0 + 5000);
+        assertTrue(cs.isAaActive(t0 + 5000));
+        cs.clearAaJpeg();
+        assertFalse(cs.isAaActive(t0 + 5000));
+    }
+
+    @Test
+    public void readFramedJpegRoundTripsOverStream() throws Exception {
+        byte[] frame = new byte[]{(byte) 0xFF, (byte) 0xD8, 0x10, 0x20, 0x30, (byte) 0xFF, (byte) 0xD9};
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ClusterStream.writeFramedJpeg(baos, frame);
+        java.io.ByteArrayInputStream bais = new java.io.ByteArrayInputStream(baos.toByteArray());
+        assertArrayEquals(frame, ClusterStream.readFramedJpeg(bais));
+        assertNull("clean EOF returns null", ClusterStream.readFramedJpeg(bais));
+    }
+
+    @Test
     public void multiThemeCutoutsMatchKzbSpecs() {
         // Theme 3 Orange City (live-verified on physical LCD)
         ClusterStream.Cutout t3Left = ClusterStream.cutoutFor(ClusterStream.THEME_ORANGE, 1);
