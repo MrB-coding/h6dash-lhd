@@ -61,4 +61,18 @@ public class ClusterStreamTest {
             sender.join(2000);
         }
     }
+
+    @Test
+    public void targetHostAndFormattingHelpers() {
+        ClusterStream def = new ClusterStream(null);
+        assertEquals(QnxLink.DEFAULT_HOST, def.targetHost());
+        ClusterStream custom = new ClusterStream(null, "127.0.0.1", 19878);
+        assertEquals("127.0.0.1", custom.targetHost());
+
+        assertEquals("450 m", ClusterStream.formatDist(452));
+        assertEquals("1.5 km", ClusterStream.formatDist(1500));
+        assertEquals("←", ClusterStream.arrowGlyph(ClusterBridge.LEFT));
+        assertEquals("→", ClusterStream.arrowGlyph(ClusterBridge.RIGHT));
+        assertEquals("↑", ClusterStream.arrowGlyph(ClusterBridge.STRAIGHT));
+    }
 }

@@ -32,7 +32,7 @@ final class QnxLink {
     private static final Charset ASCII = Charset.forName("US-ASCII");
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final String POLL_CMD =
-            "while :; do echo @QNX@; cat /pps/dynamicData /pps/telltale /pps/trafficSign /pps/clusterAlert 2>/dev/null; echo @END@; sleep 1; done\r\n";
+            "while :; do echo @QNX@; cat /pps/dynamicData /pps/activeInd /pps/event /pps/telltale /pps/trafficSign /pps/clusterAlert 2>/dev/null; echo @END@; sleep 1; done\r\n";
 
     private final String host;
     private final int telnetPort, udpPort;
@@ -51,6 +51,8 @@ final class QnxLink {
     private double tripA = Double.NaN, tripB = Double.NaN, travelMinA = Double.NaN, travelMinB = Double.NaN;
     private double odoKm = Double.NaN, serviceKm = Double.NaN, ambientC = Double.NaN, airPa = Double.NaN;
     private int infoAlert = -1, normalAlert = -1, telltaleOn = -1, trafficSign = -1;
+    private int adasAccTja = -1, adasLss = -1, notFullmapMode = -1, highlightFocus = -1;
+    private int mapStatusFull = -1, mapStatusLeft = -1, mapStatusCenter = -1, mapStatusRight = -1;
     volatile String state = "off";
 
     QnxLink() { this(DEFAULT_HOST, TELNET_PORT, UDP_PORT, true); }
@@ -109,6 +111,8 @@ final class QnxLink {
         coolantC = dteKm = fuelPct = ife = afcB = avsB = Double.NaN;
         tripA = tripB = travelMinA = travelMinB = odoKm = serviceKm = ambientC = airPa = Double.NaN;
         infoAlert = normalAlert = telltaleOn = trafficSign = -1;
+        adasAccTja = adasLss = notFullmapMode = highlightFocus = -1;
+        mapStatusFull = mapStatusLeft = mapStatusCenter = mapStatusRight = -1;
     }
 
     private boolean alive(int g) { return running && g == gen && !Thread.currentThread().isInterrupted(); }
@@ -132,6 +136,20 @@ final class QnxLink {
     int infoAlert() { return fresh(System.currentTimeMillis()) ? infoAlert : -1; }
     int normalAlert() { return fresh(System.currentTimeMillis()) ? normalAlert : -1; }
     int trafficSign() { return fresh(System.currentTimeMillis()) ? trafficSign : -1; }
+    int adasAccTja() { return fresh(System.currentTimeMillis()) ? adasAccTja : -1; }
+    int adasLss() { return fresh(System.currentTimeMillis()) ? adasLss : -1; }
+    int notFullmapMode() { return fresh(System.currentTimeMillis()) ? notFullmapMode : -1; }
+    int highlightFocus() { return fresh(System.currentTimeMillis()) ? highlightFocus : -1; }
+    int mapStatusFull() { return fresh(System.currentTimeMillis()) ? mapStatusFull : -1; }
+    int mapStatusLeft() { return fresh(System.currentTimeMillis()) ? mapStatusLeft : -1; }
+    int mapStatusCenter() { return fresh(System.currentTimeMillis()) ? mapStatusCenter : -1; }
+    int mapStatusRight() { return fresh(System.currentTimeMillis()) ? mapStatusRight : -1; }
+
+    /** True when QNX Cluster.exe is in Normal/Thumbnail cutout mode (e.g. ACC active or NotFullmapMode=1). */
+    synchronized boolean wantsThumbnailMode() {
+        if (!fresh(System.currentTimeMillis())) return false;
+        return adasAccTja == 1 || notFullmapMode == 1;
+    }
 
     // ------------------------------------------------------------------ parsers
     synchronized void parsePps(String block, long now) {
@@ -223,6 +241,14 @@ final class QnxLink {
             case "AirPressure": airPa = Car.sane(v, 50000, 110000); return true;
             case "InfoAlertShow": infoAlert = (int) Math.round(v); return true;
             case "NormalAlertShow": normalAlert = (int) Math.round(v); return true;
+            case "AdasACCTJA": adasAccTja = (int) Math.round(v); return true;
+            case "AdasLSS": adasLss = (int) Math.round(v); return true;
+            case "NotFullmapMode": notFullmapMode = (int) Math.round(v); return true;
+            case "HighLightCurrentFocus": highlightFocus = (int) Math.round(v); return true;
+            case "MapStatus_Full": mapStatusFull = (int) Math.round(v); return true;
+            case "MapStatus_Left": mapStatusLeft = (int) Math.round(v); return true;
+            case "MapStatus_Center": mapStatusCenter = (int) Math.round(v); return true;
+            case "MapStatus_Right": mapStatusRight = (int) Math.round(v); return true;
             default: return false;
         }
     }

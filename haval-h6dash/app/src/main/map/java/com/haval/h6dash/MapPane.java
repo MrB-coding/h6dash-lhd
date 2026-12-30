@@ -1,6 +1,7 @@
 package com.haval.h6dash;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
 import android.graphics.PointF;
 import android.graphics.RectF;
 import android.view.View;
@@ -235,6 +236,24 @@ final class MapPane implements MapHost {
             fs.add(f);
         }
         s.setGeoJson(FeatureCollection.fromFeatures(fs));
+    }
+
+    private volatile boolean snapPending;
+
+    @Override public void snapshot(SnapshotCallback cb) {
+        if (cb == null || snapPending || !ready() || map == null) return;
+        snapPending = true;
+        view.post(() -> {
+            if (!ready() || map == null) { snapPending = false; return; }
+            try {
+                map.snapshot(bmp -> {
+                    snapPending = false;
+                    if (bmp != null) cb.onSnapshot(bmp);
+                });
+            } catch (Throwable t) {
+                snapPending = false;
+            }
+        });
     }
 
     @Override public int heightPx() { return view.getVisibility() == View.VISIBLE ? view.getHeight() : 0; }

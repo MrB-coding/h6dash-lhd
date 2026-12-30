@@ -1,6 +1,7 @@
 package com.haval.h6dash;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
 import android.widget.FrameLayout;
 
 /**
@@ -48,6 +49,12 @@ interface MapHost {
     void pause();
     void stop();
     void destroy();
+
+    /** Callback for async map snapshot capture (used by ClusterStream). */
+    interface SnapshotCallback { void onSnapshot(Bitmap bmp); }
+
+    /** Capture the current rendered map bitmap asynchronously on the main thread. */
+    default void snapshot(SnapshotCallback cb) {}
 
     /** Starts the map in root, under everything else, or returns null when the engine isn't in this build. */
     static MapHost create(Activity a, FrameLayout root) {

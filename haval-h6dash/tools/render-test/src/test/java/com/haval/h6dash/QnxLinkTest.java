@@ -99,6 +99,30 @@ public class QnxLinkTest {
         assertEquals("off", q.state);
     }
 
+    @Test public void parsesAdasAndMapModeForAutoThumbnailSwitch() {
+        QnxLink q = new QnxLink("127.0.0.1", -1, -1, false);
+        long now = System.currentTimeMillis();
+        // Fullscreen active, ACC off -> wantsThumbnailMode() == false
+        assertTrue(q.parseJson("{\"AdasACCTJA\":0,\"AdasLSS\":1,\"NotFullmapMode\":0,\"HighLightCurrentFocus\":1,\"MapStatus_Full\":0,\"MapStatus_Left\":1}", now));
+        assertEquals(0, q.adasAccTja());
+        assertEquals(1, q.adasLss());
+        assertEquals(0, q.notFullmapMode());
+        assertEquals(1, q.highlightFocus());
+        assertEquals(0, q.mapStatusFull());
+        assertEquals(1, q.mapStatusLeft());
+        assertFalse(q.wantsThumbnailMode());
+
+        // ACC turns on -> Cluster.exe calls quitFullmapMode() -> wantsThumbnailMode() == true
+        assertTrue(q.parseJson("{\"AdasACCTJA\":1,\"NotFullmapMode\":0}", now));
+        assertEquals(1, q.adasAccTja());
+        assertTrue(q.wantsThumbnailMode());
+
+        // ACC off, Normal/Thumbnail mode -> wantsThumbnailMode() == true
+        assertTrue(q.parseJson("{\"AdasACCTJA\":0,\"NotFullmapMode\":1,\"MapStatus_Right\":0}", now));
+        assertEquals(0, q.mapStatusRight());
+        assertTrue(q.wantsThumbnailMode());
+    }
+
     @Test public void negotiatesTelnetIacAndParsesFramedPps() throws Exception {
         final ServerSocket ss = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
         final ByteArrayOutputStream seen = new ByteArrayOutputStream();
