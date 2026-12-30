@@ -42,6 +42,12 @@ public class WriteGuardTest {
     static final java.util.Set<String> CLUSTER = new java.util.HashSet<String>(java.util.Arrays.asList(
         "setNaviApp", "setNaviStatus", "setNextRoadName", "setNextArrowIcon", "setRoundaboutNumber",
         "setDistanceToNextArrow", "setDistanceToNextArrowUnit",
+        // native cluster nav extras (2026-12-30): Msg 66 lanes, Msg 67 traffic bar, Msg 68 compass, Msg 70/73 map handshake
+        "setDriveWayEnable", "setDriveWayList", "setNumber", "setIcon",
+        "setBearing", "setAccuracy",
+        "setTmcSegmentEnable", "setTotalDistance", "setResidualDistance", "setFinishDistance", "setTmcInfoList",
+        "setStatus", "setPercent",
+        "setWindowID", "setMapID", "setMapStatus",
         // the song on the driver's screen (owner's ask 2026-12-26)
         "setCurrentSource", "setSourceAction", "setSourceType", "setDeviceStatus", "setPlayStatus", "setSongName", "setArtistName",
         "setAlbumName", "setAlbumFileID", "setPlayTime", "setTotalTime",
@@ -131,7 +137,8 @@ public class WriteGuardTest {
         "isDTSForInternalAMPEnabled", "getAudioEQIndex",               // the car's sound settings
         "getMediaDuckingGainforRVC", "getFactoryUSBMode", "getGroupVolume", "getGroupMaxVolume",                         // media volume reads
         "getIPodManager", "getId3Info", "getTitle", "getArtist", "getAlbum", "getPlaybackStatus",
-        "getPlaybackDuration", "getPlaybackElapsedTime", "getArtwork"));   // CarPlay now playing   // theme service reads   // Bluetooth: the dongle's channel-1 socket
+        "getPlaybackDuration", "getPlaybackElapsedTime", "getArtwork",
+        "getOperationType", "getWindowID", "getMapID"));   // NaviMapOperateRequest reads (Msg 69)
     static final Pattern LOOKUP = Pattern.compile("get(?:Declared)?Method\\(\\s*\"(\\w+)\"");
 
     @Test public void onlyKnownMethodsAreLookedUp() throws Exception {
@@ -146,6 +153,7 @@ public class WriteGuardTest {
                 if (READS.contains(n)) continue;
                 if (SETTERS.contains(n) && f.getName().equals("AptivBridge.java")) continue;
                 if (n.equals("notifyValue") && f.getName().equals("ClusterBridge.java")) continue;   // the cluster's message channel (2026-12-22)
+                if ((n.equals("registerCallback") || n.equals("unregisterCallback")) && f.getName().equals("ClusterBridge.java")) continue;   // NaviMapOperateRequest (Msg 69) listener
                 if (n.equals("transferFile") && f.getName().equals("ClusterBridge.java")) continue;   // a test picture in the album cover's place, parked, on a button: owner's yes 2026-12-27
                 if (n.equals("setTheme") && f.getName().equals("ThemeBridge.java")) continue;   // the theme switch, driver's yes 2026-12-17
                 if (n.equals("playControl") && f.getName().equals("NowPlaying.java")) continue;   // next / previous / play-pause, driver's ask 2026-12-17
@@ -183,7 +191,7 @@ public class WriteGuardTest {
     }
 
     /** Only Controls calls the bridge's send methods, so every write passes its allow-list. */
-    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|Tilt|ClusterTheme|Tuning|Delay|Sound|UsbMode|Source|Track|Picture|PlayTime|Play)|setMediaVolume)\\(");
+    static final Pattern SEND = Pattern.compile("\\.(send(HvacAction|HvacValue|Setting|Navigating|Arrow|Lanes|Compass|Traffic|MapStatus|MapActive|Tilt|ClusterTheme|Tuning|Delay|Sound|UsbMode|Source|Track|Picture|PlayTime|Play)|setMediaVolume)\\(");
 
     @Test public void onlyControlsSends() throws Exception {
         StringBuilder bad = new StringBuilder();

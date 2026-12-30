@@ -110,19 +110,93 @@ final class MapNav {
         }
     }
 
+    static final class TrafficSeg {
+        final double startM, endM;
+        final int status; // ClusterBridge.TMC_FREE (1), TMC_SLOW (2), TMC_JAM (3)
+        TrafficSeg(double startM, double endM, int status) {
+            this.startM = startM; this.endM = endM; this.status = status;
+        }
+    }
+
+    static final class TrafficBar {
+        final int totalM, remainingM, finishedM;
+        final int[] statuses, percents;
+        TrafficBar(int totalM, int remainingM, int finishedM, int[] statuses, int[] percents) {
+            this.totalM = totalM; this.remainingM = remainingM; this.finishedM = finishedM;
+            this.statuses = statuses; this.percents = percents;
+        }
+    }
+
     static final class NavRoute {
         final double[] lonLat;   // interleaved lon, lat for MapHost
         final double[] lat, lon, cum;
         final double totalDist, totalDur;
         final List<Step> steps;
+        final List<TrafficSeg> traffic;
         double s = -1, off = Double.NaN;
 
         NavRoute(double[] lat, double[] lon, double[] cum, double totalDist, double totalDur, List<Step> steps) {
+            this(lat, lon, cum, totalDist, totalDur, steps, null);
+        }
+
+        NavRoute(double[] lat, double[] lon, double[] cum, double totalDist, double totalDur, List<Step> steps, List<TrafficSeg> traffic) {
             this.lat = lat; this.lon = lon; this.cum = cum;
             this.totalDist = totalDist; this.totalDur = totalDur;
             this.steps = steps;
+            this.traffic = traffic == null ? java.util.Collections.<TrafficSeg>emptyList() : traffic;
             this.lonLat = new double[lat.length * 2];
             for (int i = 0; i < lat.length; i++) { lonLat[i * 2] = lon[i]; lonLat[i * 2 + 1] = lat[i]; }
+        }
+
+        /** Builds a cluster traffic-bar snapshot for the remaining route from atS to totalDist. */
+        TrafficBar trafficBar(double atS) {
+            if (totalDist < 1) return null;
+            double done = Math.max(0, Math.min(totalDist, atS < 0 ? 0 : atS));
+            double rem = Math.max(0, totalDist - done);
+            int totalI = (int) Math.round(totalDist), remI = (int) Math.round(rem), doneI = (int) Math.round(done);
+            if (rem < 1 || traffic.isEmpty()) {
+                return new TrafficBar(totalI, remI, doneI, new int[]{ClusterBridge.TMC_FREE}, new int[]{100});
+            }
+            List<Integer> stList = new ArrayList<Integer>();
+            List<Double> lenList = new ArrayList<Double>();
+            double cursor = done;
+            for (int i = 0; i < traffic.size(); i++) {
+                TrafficSeg seg = traffic.get(i);
+                if (seg.endM <= cursor) continue;
+                if (seg.startM > totalDist) break;
+                if (seg.startM > cursor + 1) {
+                    appendTraffic(stList, lenList, ClusterBridge.TMC_FREE, Math.min(seg.startM, totalDist) - cursor);
+                    cursor = Math.min(seg.startM, totalDist);
+                }
+                double a = Math.max(cursor, seg.startM), b = Math.min(totalDist, seg.endM);
+                if (b > a) {
+                    appendTraffic(stList, lenList, seg.status, b - a);
+                    cursor = b;
+                }
+            }
+            if (cursor < totalDist - 1) appendTraffic(stList, lenList, ClusterBridge.TMC_FREE, totalDist - cursor);
+            if (stList.isEmpty()) {
+                return new TrafficBar(totalI, remI, doneI, new int[]{ClusterBridge.TMC_FREE}, new int[]{100});
+            }
+            int k = Math.min(stList.size(), ClusterBridge.MAX_TMC);
+            int[] statuses = new int[k], percents = new int[k];
+            int sum = 0, maxIdx = 0;
+            for (int i = 0; i < k; i++) {
+                statuses[i] = stList.get(i);
+                int pct = Math.max(1, (int) Math.round(lenList.get(i) * 100.0 / rem));
+                percents[i] = pct;
+                sum += pct;
+                if (percents[i] > percents[maxIdx]) maxIdx = i;
+            }
+            if (sum != 100) percents[maxIdx] = Math.max(1, percents[maxIdx] + (100 - sum));
+            return new TrafficBar(totalI, remI, doneI, statuses, percents);
+        }
+
+        private static void appendTraffic(List<Integer> stList, List<Double> lenList, int status, double len) {
+            if (len <= 0) return;
+            int last = stList.size() - 1;
+            if (last >= 0 && stList.get(last) == status) lenList.set(last, lenList.get(last) + len);
+            else { stList.add(status); lenList.add(len); }
         }
 
         int pointCount() { return lat.length; }
@@ -627,6 +701,7 @@ final class MapNav {
                 .put("units", "METRIC");
         String resp = httpPostJson(googleRoutesUrl, body.toString(), apiKey,
                 "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,"
+                        + "routes.travelAdvisory.speedReadingIntervals,"
                         + "routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,"
                         + "routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation");
         return parseGoogleRoute(resp);
@@ -698,7 +773,28 @@ final class MapNav {
             }
         }
         steps.add(new Step(polyTotal, ClusterBridge.ARRIVE, "Arrive", "", 0, 0, lat[n - 1], lon[n - 1]));
-        return new NavRoute(lat, lon, cum, polyTotal, totalDur, steps);
+        List<TrafficSeg> traffic = parseGoogleTraffic(r0.optJSONObject("travelAdvisory"), cum);
+        return new NavRoute(lat, lon, cum, polyTotal, totalDur, steps, traffic);
+    }
+
+    static List<TrafficSeg> parseGoogleTraffic(JSONObject advisory, double[] cum) {
+        List<TrafficSeg> out = new ArrayList<TrafficSeg>();
+        if (advisory == null || cum == null || cum.length < 2) return out;
+        JSONArray arr = advisory.optJSONArray("speedReadingIntervals");
+        if (arr == null) return out;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject iv = arr.optJSONObject(i);
+            if (iv == null) continue;
+            int a = Math.max(0, Math.min(cum.length - 1, iv.optInt("startPolylinePointIndex", 0)));
+            int b = Math.max(0, Math.min(cum.length - 1, iv.optInt("endPolylinePointIndex", 0)));
+            if (b <= a) continue;
+            String sp = iv.optString("speed", "NORMAL");
+            int st = "TRAFFIC_JAM".equals(sp) ? ClusterBridge.TMC_JAM
+                    : "SLOW".equals(sp) ? ClusterBridge.TMC_SLOW
+                    : ClusterBridge.TMC_FREE;
+            out.add(new TrafficSeg(cum[a], cum[b], st));
+        }
+        return out;
     }
 
     static double parseGoogleDuration(String s) {

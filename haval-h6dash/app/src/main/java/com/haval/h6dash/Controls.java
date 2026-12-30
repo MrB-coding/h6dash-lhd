@@ -427,6 +427,24 @@ final class Controls {
     void clusterArrow(final int arrow, final String name, final int metres) {
         if (!car.demo) ex.execute(new Runnable() { public void run() { note("arrow", car.cluster.sendArrow(arrow, name, metres)); } });
     }
+    void clusterLanes(final boolean show, final int[] icons) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("lanes", car.cluster.sendLanes(show, icons)); } });
+    }
+    void clusterCompass(final int bearingDeg) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("compass", car.cluster.sendCompass(bearingDeg, 1)); } });
+    }
+    void clusterTraffic(final boolean show, final int totalM, final int remainingM, final int finishedM,
+                        final int[] statuses, final int[] percents) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() {
+            note("traffic", car.cluster.sendTraffic(show, totalM, remainingM, finishedM, statuses, percents));
+        } });
+    }
+    void clusterMapStatus(final int windowId, final int mapId, final int mapStatus) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("map status", car.cluster.sendMapStatus(windowId, mapId, mapStatus)); } });
+    }
+    void clusterMapActive(final boolean active) {
+        if (!car.demo) ex.execute(new Runnable() { public void run() { note("map active", car.cluster.sendMapActive(active)); } });
+    }
     // The song on the driver's screen (ClusterSong, 2026-12-26): text only, the car's own media messages.
     private String song(int src, String title, String artist, String album, boolean playing) {
         String e = car.cluster.sendSource(src, true);

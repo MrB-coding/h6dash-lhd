@@ -9,28 +9,86 @@ import android.content.SharedPreferences;
  */
 final class ClusterGuide {
     static final String K_ARROWS = "cluster.arrows";
-    static final long ARROW_EVERY_MS = 2000, FIX_MS = 5000;
+    static final long ARROW_EVERY_MS = 2000, TRAFFIC_EVERY_MS = 5000, COMPASS_EVERY_MS = 1000, FIX_MS = 5000;
     static final double THERE_M = 50;
 
     /** The driver asked for the way back to tar (Trail log). Ends by itself at the tar. */
     static volatile boolean back;
 
-    private long arrowAt;
-    private int arrowWas = -1, metresWas;
+    private long arrowAt, laneAt, trafficAt, compassAt;
+    private int arrowWas = -1, metresWas, compassWas = -1, trafficRouteVer = -1;
+    private int[] lanesWas;
     private String nameWas = "";
-    private boolean navigating;
+    private boolean navigating, lanesShowing, trafficShowing;
 
     static boolean arrowsOn(SharedPreferences p) { return p.getBoolean(K_ARROWS, false); }
 
     /** Once a second from the car's loop. */
     void step(Car c, long now) {
-        if (!c.demo) arrows(c, now);
+        if (!c.demo) {
+            arrows(c, now);
+            compass(c, now);
+        }
+    }
+
+    private void compass(Car c, long now) {
+        if (!Auto.running(c) || Double.isNaN(c.headingDeg) || now - c.fixAt >= FIX_MS) return;
+        int deg = (((int) Math.round(c.headingDeg)) % 360 + 360) % 360;
+        if (deg == compassWas || now - compassAt < COMPASS_EVERY_MS) return;
+        compassWas = deg;
+        compassAt = now;
+        c.controls.clusterCompass(deg);
+    }
+
+    private void lanes(Car c, long now, boolean active) {
+        MapNav.Progress p = active ? MapNav.progress : null;
+        int[] icons = null;
+        if (p != null && !p.arrived && !p.offRoute && p.lanes != null && p.lanes.useful()
+                && LaneGuide.near(p.turnM, c.speedKmh)) {
+            icons = ClusterBridge.laneIcons(p.lanes, p.arrow);
+        }
+        if (icons == null || icons.length == 0) {
+            if (lanesShowing) {
+                lanesShowing = false;
+                lanesWas = null;
+                c.controls.clusterLanes(false, null);
+            }
+            return;
+        }
+        if (lanesShowing && java.util.Arrays.equals(icons, lanesWas) && now - laneAt < ARROW_EVERY_MS) return;
+        lanesShowing = true;
+        lanesWas = icons;
+        laneAt = now;
+        c.controls.clusterLanes(true, icons);
+    }
+
+    private void traffic(Car c, long now, boolean active) {
+        MapNav.NavRoute r = active ? MapNav.route : null;
+        MapNav.Progress p = active ? MapNav.progress : null;
+        if (r == null || p == null || p.arrived || r.totalDist < 1) {
+            if (trafficShowing) {
+                trafficShowing = false;
+                trafficRouteVer = -1;
+                c.controls.clusterTraffic(false, 0, 0, 0, null, null);
+            }
+            return;
+        }
+        int ver = MapNav.version;
+        if (trafficShowing && ver == trafficRouteVer && now - trafficAt < TRAFFIC_EVERY_MS) return;
+        MapNav.TrafficBar bar = r.trafficBar(r.s);
+        if (bar == null) return;
+        trafficShowing = true;
+        trafficRouteVer = ver;
+        trafficAt = now;
+        c.controls.clusterTraffic(true, bar.totalM, bar.remainingM, bar.finishedM, bar.statuses, bar.percents);
     }
 
     private void arrows(Car c, long now) {
         if (HudIconTest.showing() || c.controls.hudTesting()) {
             navigating = false;
             arrowWas = -1;
+            lanes(c, now, false);
+            traffic(c, now, false);
             return;
         }
         Route.Cue q = null, near = null;
@@ -60,12 +118,17 @@ final class ClusterGuide {
         if (back && Double.isNaN(rw.tarLat)) back = false;   // back on tar: nothing to go back to
         if (q == null) {
             if (navigating) { navigating = false; arrowWas = -1; c.controls.clusterNavigating(false); }
+            lanes(c, now, false);
+            traffic(c, now, false);
             return;
         }
         int mr = (int) Math.round(q.metres / 10) * 10;
-        if (q.arrow == arrowWas && mr == metresWas && q.text.equals(nameWas) && now - arrowAt < ARROW_EVERY_MS) return;
-        if (!navigating) { navigating = true; c.controls.clusterNavigating(true); }
-        arrowWas = q.arrow; metresWas = mr; nameWas = q.text; arrowAt = now;
-        c.controls.clusterArrow(q.arrow, q.text, mr);
+        if (!(q.arrow == arrowWas && mr == metresWas && q.text.equals(nameWas) && now - arrowAt < ARROW_EVERY_MS)) {
+            if (!navigating) { navigating = true; c.controls.clusterNavigating(true); }
+            arrowWas = q.arrow; metresWas = mr; nameWas = q.text; arrowAt = now;
+            c.controls.clusterArrow(q.arrow, q.text, mr);
+        }
+        lanes(c, now, running && MapNav.on());
+        traffic(c, now, running && MapNav.on());
     }
 }
