@@ -72,6 +72,133 @@ public class KeysTest {
         shot(d, "search-empty.png", d.getWindow().getAttributes().width);
     }
 
+    @Test public void homeWorkAndFavourites() throws Exception {
+        Car car = new Car(a);
+        MapNav.clearRecents(car.prefs);
+        car.prefs.edit().remove(Favs.K).commit();
+        car.gpsFix = true; car.lat = 25.218; car.lon = 55.279;
+        String[][] r = {{"Mall of the Emirates", "Al Barsha, Dubai", "25.1181", "55.2006"}, {"Fitness First, Dubai Marina Mall branch", "Dubai Marina, Dubai", "25.0763", "55.1404"}, {"Office Tower", "Business Bay, Dubai", "25.1857", "55.2727"}};
+        for (String[] s : r) MapNav.saveRecent(car.prefs, new MapNav.Place(s[0], s[1], Double.parseDouble(s[2]), Double.parseDouble(s[3]), Double.NaN));
+        MapSearchDialog.show(a, car, null);
+        Dialog d = latest();
+        View root = d.getWindow().getDecorView();
+        int w = d.getWindow().getAttributes().width;
+        shot(d, "favs-none.png", w);
+
+        described(root, "Home").performClick();
+        shot(d, "favs-set-home.png", w);
+        type(d, "Cancel");
+        assertNull("cancel sets nothing", Favs.get(car.prefs, Favs.HOME));
+        described(root, "Home").performClick();
+        type(d, "Use where I am now");
+        assertEquals(25.218, Favs.get(car.prefs, Favs.HOME).lat, 1e-6);
+        assertTrue("setting it doesn't drive there", d.isShowing());
+
+        described(root, "Work").performClick();
+        row(root, "Office Tower").performClick();
+        assertEquals("Office Tower, Business Bay, Dubai", Favs.get(car.prefs, Favs.WORK).sub);
+        assertNull("not in the old searches as well", described(root, "Save Office Tower"));
+
+        described(root, "Save Fitness First, Dubai Marina Mall branch").performClick();
+        shot(d, "favs-save.png", w);
+        assertEquals("Fitness First, Dubai Marina Mall branch", field(d).getText().toString());
+        type(d, "✕", "g", "y", "m");
+        type(d, "Save as favourite");
+        assertEquals("Gym", Favs.at(car.prefs, 25.0763, 55.1404).label);
+        assertEquals("the box is for searching again", "", field(d).getText().toString());
+        shot(d, "favs-full.png", w);
+        assertTrue("big enough for a finger", described(root, "Edit Gym").getWidth() >= 80 && described(root, "Edit Home").getHeight() >= 60);
+
+        described(root, "Edit Gym").performClick();
+        shot(d, "favs-edit.png", w);
+        type(d, "Space", "t", "w", "o", "Save name");
+        assertEquals("Gym Two", Favs.at(car.prefs, 25.0763, 55.1404).label);
+        assertEquals("renamed, not added", 3, Favs.all(car.prefs).size());
+
+        described(root, "Edit Home").performClick();
+        shot(d, "favs-edit-home.png", w);
+        type(d, "Delete Home");
+        assertNull(Favs.get(car.prefs, Favs.HOME));
+        assertEquals("only that one goes", 2, Favs.all(car.prefs).size());
+
+        type(d, "Clear all", "Tap again to clear");
+        assertEquals("clearing old searches keeps the saved places", 2, Favs.all(car.prefs).size());
+
+        String osrm = MapNav.osrmUrl;
+        MapNav.osrmUrl = "http://127.0.0.1:1";   // no internet
+        described(root, "Work").performClick();
+        assertFalse("a set one drives there", d.isShowing());
+        assertEquals("Work", MapNav.dest.name);
+        assertEquals("and isn't an old search too", 0, MapNav.recents(car.prefs, 25.2, 55.2).size());
+        MapNav.forget();
+        MapNav.osrmUrl = osrm;
+    }
+
+    @Test public void foundPlacesCanBeSaved() throws Exception {
+        Car car = new Car(a);
+        MapNav.clearRecents(car.prefs);
+        car.prefs.edit().remove(Favs.K).commit();
+        final byte[] json = ("{\"candidates\":[" + place("Al Quoz Pond Park", 55.235, 25.155) + "," + place("Kite Beach", 55.205, 25.163) + "]}").getBytes("UTF-8");
+        com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/", new com.sun.net.httpserver.HttpHandler() { public void handle(com.sun.net.httpserver.HttpExchange ex) throws java.io.IOException {
+            ex.sendResponseHeaders(200, json.length); ex.getResponseBody().write(json); ex.close();
+        }});
+        srv.start();
+        String arcgis = MapNav.arcgisUrl, nom = MapNav.nominatimUrl;
+        MapNav.arcgisUrl = "http://127.0.0.1:" + srv.getAddress().getPort() + "/a";
+        MapNav.nominatimUrl = "http://127.0.0.1:1";
+        try {
+            MapSearchDialog.show(a, car, null);
+            Dialog d = latest();
+            View root = d.getWindow().getDecorView();
+            search(d);
+            shot(d, "favs-results.png", d.getWindow().getAttributes().width);
+            described(root, "Save Kite Beach").performClick();
+            type(d, "Cancel");
+            assertEquals("back to what was found", "Pk", field(d).getText().toString());
+            assertNotNull(described(root, "Save Kite Beach"));
+            described(root, "Save Kite Beach").performClick();
+            type(d, "Save as Work");
+            assertEquals("Kite Beach", Favs.get(car.prefs, Favs.WORK).sub.split(",")[0]);
+
+            described(root, "Home").performClick();
+            search(d);
+            shot(d, "favs-results-home.png", d.getWindow().getAttributes().width);
+            row(root, "Al Quoz Pond Park").performClick();
+            assertEquals(25.155, Favs.get(car.prefs, Favs.HOME).lat, 1e-6);
+
+            type(d, "Add");
+            search(d);
+            row(root, "Kite Beach").performClick();
+            type(d, "✕", "Save");
+            assertEquals("no name typed: its own", "Kite Beach", Favs.get(car.prefs, Favs.OTHER).label);
+            assertTrue(d.isShowing());
+            assertFalse("nothing drove off", MapNav.on());
+        } finally { srv.stop(0); MapNav.arcgisUrl = arcgis; MapNav.nominatimUrl = nom; }
+    }
+    private static String place(String n, double lon, double lat) {
+        return "{\"address\":\"" + n + "\",\"location\":{\"x\":" + lon + ",\"y\":" + lat + "},\"score\":100,\"attributes\":{\"PlaceName\":\"" + n + "\",\"Place_addr\":\"Dubai\",\"Type\":\"Park\",\"City\":\"Dubai\"}}";
+    }
+    private static void search(Dialog d) throws Exception {
+        type(d, "p", "k", "Search");
+        View root = d.getWindow().getDecorView();
+        for (int i = 0; i < 100 && row(root, "Kite Beach") == null; i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); }
+        assertNotNull("found", row(root, "Kite Beach"));
+    }
+
+    /** The row of the place with this name. */
+    private static View row(View v, String name) {
+        if (v instanceof TextView && !(v instanceof EditText) && name.contentEquals(((TextView) v).getText())) {
+            while (!v.isClickable()) v = (View) v.getParent();
+            return v;
+        }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View r = row(((ViewGroup) v).getChildAt(i), name);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
     private static View described(View v, String s) {
         if (s.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
@@ -151,7 +278,7 @@ public class KeysTest {
     /** The key with this label, whatever its capitals; null: the first text box. */
     private static View find(View v, String label) {
         if (label == null ? v instanceof EditText : !(v instanceof EditText) && v instanceof TextView && v.isClickable() && label.equalsIgnoreCase(((TextView) v).getText().toString())) return v;
-        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+        if (v instanceof ViewGroup && v.getVisibility() == View.VISIBLE) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
             View r = find(((ViewGroup) v).getChildAt(i), label);
             if (r != null) return r;
         }
