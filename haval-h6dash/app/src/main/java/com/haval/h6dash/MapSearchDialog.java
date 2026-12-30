@@ -7,6 +7,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -23,23 +24,42 @@ import java.util.List;
 
 /**
  * Location search, nearly the whole screen: H6 Dash's own keyboard (Keys) on the driver's side, the list next to it.
- * Empty: recent destinations, each with a delete button, and Clear all. Searched: the places found.
+ * Empty: Home and Work, favourites, recent destinations. Searched: the places found. Save on a place keeps it (Favs);
+ * an empty Home or Work, or Add, asks for the place first (slot) and the next one tapped is saved, not driven to.
  */
 final class MapSearchDialog {
-    private MapSearchDialog() {}
+    private final Ui ui;
+    private final Car car;
+    private final Dialog d;
+    private final Runnable onPicked;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final double nearLat, nearLon;
+    private final EditText input;
+    private final TextView goBtn;
+    private final LinearLayout list;
+    private final ScrollView scroll;
+    private final View searchKeys, nameKeys;
 
-    static Dialog show(final Context ctx, final Car car, final Runnable onPicked) {
+    private int searchSeq;
+    private String slot;                 // what the next tapped place is saved as; null: drive there
+    private boolean naming;              // the text box holds a name, not a search
+    private Runnable saveName;           // what Save does while naming
+    private String foundFor = "";        // the last search, to go back to it
+    private List<MapNav.Place> found;
+
+    static Dialog show(Context ctx, Car car, Runnable onPicked) { return new MapSearchDialog(ctx, car, onPicked).d; }
+
+    private MapSearchDialog(Context ctx, Car car, Runnable onPicked) {
+        this.car = car;
+        this.onPicked = onPicked;
         final float sc = Math.max(0.5f, Math.min(2f, ctx.getResources().getDisplayMetrics().widthPixels / Pal.W));
-        final Ui ui = new Ui(ctx, sc);
-        final Handler main = new Handler(Looper.getMainLooper());
-        final Dialog d = new Dialog(ctx);
+        ui = new Ui(ctx, sc);
+        d = new Dialog(ctx);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         d.setCancelable(true);
 
-        final double nearLat = car.gpsFix && !Double.isNaN(car.lat) ? car.lat
-                : car.prefs.contains("loc.lat") ? car.prefs.getFloat("loc.lat", 25.2048f) : 25.2048;
-        final double nearLon = car.gpsFix && !Double.isNaN(car.lon) ? car.lon
-                : car.prefs.contains("loc.lon") ? car.prefs.getFloat("loc.lon", 55.2708f) : 55.2708;
+        nearLat = fix() ? car.lat : car.prefs.contains("loc.lat") ? car.prefs.getFloat("loc.lat", 25.2048f) : 25.2048;
+        nearLon = fix() ? car.lon : car.prefs.contains("loc.lon") ? car.prefs.getFloat("loc.lon", 55.2708f) : 55.2708;
 
         LinearLayout card = ui.col();
         card.setBackground(ui.box(Pal.CARD, Pal.AMB, 24, 1.5f));
@@ -48,8 +68,7 @@ final class MapSearchDialog {
         // ---- Top bar: input + Clear + Search + Close
         LinearLayout top = ui.row();
         top.setGravity(Gravity.CENTER_VERTICAL);
-        final EditText input = new EditText(ctx);
-        input.setHint("Search place, street or address…");
+        input = new EditText(ctx);
         input.setSingleLine(true);
         input.setShowSoftInputOnFocus(false);
         input.setCursorVisible(true);
@@ -63,10 +82,13 @@ final class MapSearchDialog {
         top.addView(ui.gap(10, 1));
 
         TextView clearBtn = Keys.key(ui, "✕", 30, false);
+        clearBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { input.setText(""); } });
         top.addView(clearBtn, new LinearLayout.LayoutParams(ui.px(84), ui.px(76)));
         top.addView(ui.gap(10, 1));
 
-        TextView goBtn = Keys.key(ui, "Search", 28, true);
+        final Runnable enter = new Runnable() { public void run() { if (naming) saveName.run(); else search(); } };
+        goBtn = Keys.key(ui, "Search", 28, true);
+        goBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { enter.run(); } });
         top.addView(goBtn, new LinearLayout.LayoutParams(ui.px(190), ui.px(76)));
         top.addView(ui.gap(10, 1));
 
@@ -76,101 +98,29 @@ final class MapSearchDialog {
         card.addView(top, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         card.addView(ui.gap(1, 16));
 
-        // ---- Below it: keyboard | results or recents, equally high
-        final LinearLayout list = ui.col();
-        final ScrollView scroll = new ScrollView(ctx);
+        // ---- Below it: keyboard | list, equally high
+        list = ui.col();
+        scroll = new ScrollView(ctx);
         scroll.addView(list);
         int freeH = Math.round(ctx.getResources().getDisplayMetrics().heightPixels / sc);
         final int keyH = Math.max(52, Math.min(122, (freeH - 40 - 40 - 76 - 16 - 3 * 7) / 4));
         final int bodyPx = 4 * ui.px(keyH) + 3 * ui.px(7);
 
-        final int[] searchSeq = {0};
-
-        final Runnable showRecents = new Runnable() { public void run() {
-            list.removeAllViews();
-            final Runnable again = this;
-            List<MapNav.Place> rec = MapNav.recents(car.prefs, nearLat, nearLon);
-            if (rec.isEmpty()) {
-                TextView empty = ui.text("Type a destination and tap Search.", 26, Pal.SILVER, Draw.MED);
-                empty.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
-                list.addView(empty);
-                return;
-            }
-            LinearLayout head = ui.row();
-            head.setGravity(Gravity.CENTER_VERTICAL);
-            TextView hdr = ui.text("RECENT DESTINATIONS", 20, Pal.DIM, Draw.BOLD);
-            hdr.setPadding(ui.px(8), 0, ui.px(8), 0);
-            head.addView(hdr, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
-            final TextView all = Keys.key(ui, "Clear all", 22, false);
-            all.setOnClickListener(new View.OnClickListener() {
-                private boolean sure;
-                public void onClick(View v) {
-                    if (!sure) { sure = true; all.setText("Tap again to clear"); return; }
-                    MapNav.clearRecents(car.prefs);
-                    again.run();
-                }
-            });
-            head.addView(all, new LinearLayout.LayoutParams(ui.px(230), ui.px(60)));
-            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-            hp.bottomMargin = ui.px(8);
-            list.addView(head, hp);
-            for (final MapNav.Place p : rec) addPlaceRow(list, ui, p, car, d, onPicked, new Runnable() { public void run() {
-                MapNav.removeRecent(car.prefs, p);
-                again.run();
-            }});
-        }};
-
-        final Runnable doSearch = new Runnable() { public void run() {
-            final String q = input.getText().toString().trim();
-            if (q.isEmpty()) { showRecents.run(); return; }
-            final int my = ++searchSeq[0];
-            list.removeAllViews();
-            TextView msg = ui.text("Searching for \"" + q + "\"…", 26, Pal.AMB2, Draw.MED);
-            msg.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
-            list.addView(msg);
-            new Thread(new Runnable() { public void run() {
-                try {
-                    final List<MapNav.Place> res = MapNav.search(car, q, nearLat, nearLon);
-                    main.post(new Runnable() { public void run() {
-                        if (my != searchSeq[0] || !d.isShowing()) return;
-                        list.removeAllViews();
-                        if (res.isEmpty()) {
-                            TextView none = ui.text("No places found for \"" + q + "\".", 26, Pal.SILVER, Draw.MED);
-                            none.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
-                            list.addView(none);
-                            return;
-                        }
-                        scroll.scrollTo(0, 0);
-                        for (MapNav.Place p : res) addPlaceRow(list, ui, p, car, d, onPicked, null);
-                    }});
-                } catch (final Throwable t) {
-                    main.post(new Runnable() { public void run() {
-                        if (my != searchSeq[0] || !d.isShowing()) return;
-                        list.removeAllViews();
-                        TextView err = ui.text("Couldn't search — check Wi-Fi / phone hotspot.", 26, Pal.WARN2, Draw.MED);
-                        err.setPadding(ui.px(12), ui.px(24), ui.px(12), ui.px(12));
-                        list.addView(err);
-                    }});
-                }
-            }}, "h6dash-search").start();
-        }};
-
-        clearBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-            input.setText("");
-        }});
-        goBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { doSearch.run(); } });
-
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            public void afterTextChanged(Editable e) { if (e.length() == 0) { searchSeq[0]++; showRecents.run(); } }
+            public void afterTextChanged(Editable e) { if (e.length() == 0 && !naming) start(); }
         });
+        searchKeys = Keys.letters(ui, keyH, 1.4f, true, "Search", enter, input);
+        nameKeys = Keys.letters(ui, keyH, 1.4f, true, "Save", enter, input);
         LinearLayout body = ui.row();
-        body.addView(Keys.letters(ui, keyH, 1.4f, true, "Search", doSearch, input), new LinearLayout.LayoutParams(0, bodyPx, 1.12f));
+        body.addView(searchKeys, new LinearLayout.LayoutParams(0, bodyPx, 1.12f));
+        body.addView(nameKeys, new LinearLayout.LayoutParams(0, bodyPx, 1.12f));
         body.addView(ui.gap(22, 1));
         body.addView(scroll, new LinearLayout.LayoutParams(0, bodyPx, 1f));
         card.addView(body, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-        showRecents.run();
+        mode(null);
+        start();
 
         d.setContentView(card);
         Window w = d.getWindow();
@@ -185,48 +135,266 @@ final class MapSearchDialog {
         input.requestFocus();
         d.show();
         H6Dialog.popIn(d);
-        return d;
     }
 
-    /** onRemove: a delete button at the end of the row; null for none. */
-    private static void addPlaceRow(LinearLayout list, Ui ui, final MapNav.Place p, final Car car, final Dialog d, final Runnable onPicked, final Runnable onRemove) {
-        LinearLayout row = ui.row();
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(ui.box(Pal.CARD2, 0, 14, 0));
-        row.setPadding(ui.px(18), ui.px(8), ui.px(onRemove == null ? 18 : 8), ui.px(8));
-        row.setClickable(true);
+    private boolean fix() { return car.gpsFix && !Double.isNaN(car.lat) && !Double.isNaN(car.lon); }
 
-        LinearLayout texts = ui.col();
-        TextView name = ui.text(p.name, 27, Pal.TEXT, Draw.BOLD);
-        name.setSingleLine(true);
-        texts.addView(name);
-        if (!p.sub.isEmpty()) {
-            TextView sub = ui.text(p.sub, 20, Pal.SILVER, Draw.MED);
-            sub.setSingleLine(true);
-            texts.addView(sub);
-        }
-        row.addView(texts, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+    // ------------------------------------------------------------------ what the list shows
+    /** save: the text box is for a name and this saves it; null: it's for searching. */
+    private void mode(Runnable save) {
+        saveName = save;
+        naming = save != null;
+        input.setHint(naming ? "Give it a name…" : "Search place, street or address…");
+        goBtn.setText(naming ? "Save" : "Search");
+        searchKeys.setVisibility(naming ? View.GONE : View.VISIBLE);
+        nameKeys.setVisibility(naming ? View.VISIBLE : View.GONE);
+    }
 
-        if (!Double.isNaN(p.distM)) {
-            row.addView(ui.gap(12, 1));
-            TextView dist = ui.text(MapNav.distText(p.distM), 26, Pal.AMB2, Draw.COND);
-            row.addView(dist);
-        }
-        if (onRemove != null) {
-            row.addView(ui.gap(14, 1));
-            TextView x = Keys.key(ui, "✕", 26, false);
-            x.setContentDescription("Delete " + p.name);
-            x.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { onRemove.run(); } });
-            row.addView(x, new LinearLayout.LayoutParams(ui.px(76), ui.px(68)));
+    private void empty() { searchSeq++; list.removeAllViews(); scroll.scrollTo(0, 0); }
+
+    /** Back to the first list, with nothing typed and nothing being saved. */
+    private void home() {
+        slot = null;
+        found = null;
+        mode(null);
+        if (input.length() > 0) input.setText(""); else start();
+    }
+
+    /** Nothing typed: saved places and recent destinations; or, with a slot to fill, ways to pick its place. */
+    private void start() {
+        empty();
+        found = null;
+        if (slot == null) {
+            LinearLayout two = ui.row();
+            tile(two, Favs.HOME);
+            two.addView(ui.gap(8, 1));
+            tile(two, Favs.WORK);
+            addTo(two, 8);
+
+            header("FAVOURITES", "Add", new View.OnClickListener() { public void onClick(View v) { slot = Favs.OTHER; start(); } });
+            for (final Favs.Fav f : Favs.all(car.prefs)) if (f.kind.equals(Favs.OTHER))
+                addRow(f.place(nearLat, nearLon), "Edit", new Runnable() { public void run() { edit(f); } }, null);
+        } else {
+            slotHeader("Search for it, or pick one here.");
+            if (fix()) wide("Use where I am now", true, new Runnable() { public void run() {
+                picked(new MapNav.Place("", "Saved from where the car was", car.lat, car.lon, 0));
+            }});
         }
 
-        row.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+        boolean first = true;
+        for (final MapNav.Place p : MapNav.recents(car.prefs, nearLat, nearLon)) {
+            if (Favs.at(car.prefs, p.lat, p.lon) != null) continue;   // it's in the list above
+            if (first) recentHeader();
+            first = false;
+            if (slot != null) { addRow(p, null, null, null); continue; }
+            addRow(p, "Save", new Runnable() { public void run() { save(p); } }, new Runnable() { public void run() {
+                MapNav.removeRecent(car.prefs, p);
+                int y = scroll.getScrollY();
+                start();
+                scroll.scrollTo(0, y);
+            }});
+        }
+    }
+
+    private void recentHeader() {
+        header("RECENT DESTINATIONS", slot != null ? null : "Clear all", new View.OnClickListener() {
+            private boolean sure;
+            public void onClick(View v) {
+                if (!sure) { sure = true; ((TextView) v).setText("Tap again to clear"); return; }
+                MapNav.clearRecents(car.prefs);
+                start();
+            }
+        });
+    }
+
+    private void search() {
+        final String q = input.getText().toString().trim();
+        if (q.isEmpty()) { start(); return; }
+        empty();
+        final int my = searchSeq;
+        note("Searching for \"" + q + "\"…", Pal.AMB2);
+        new Thread(new Runnable() { public void run() {
+            List<MapNav.Place> r = null;
+            try { r = MapNav.search(car, q, nearLat, nearLon); } catch (Throwable ignore) {}
+            final List<MapNav.Place> res = r;
+            main.post(new Runnable() { public void run() {
+                if (my != searchSeq || !d.isShowing()) return;
+                if (res == null) { empty(); note("Couldn't search. Check Wi-Fi or the phone's hotspot.", Pal.WARN2); return; }
+                foundFor = q; found = res;
+                results();
+            }});
+        }}, "h6dash-search").start();
+    }
+
+    private void results() {
+        empty();
+        if (slot != null) slotHeader("Tap the right one.");
+        if (found.isEmpty()) note("No places found for \"" + foundFor + "\".", Pal.SILVER);
+        for (final MapNav.Place p : found) {
+            boolean can = slot == null && Favs.at(car.prefs, p.lat, p.lon) == null;
+            addRow(p, can ? "Save" : null, new Runnable() { public void run() { save(p); } }, null);
+        }
+    }
+
+    // ------------------------------------------------------------------ saving
+    /** A tapped place: drive there, or save it as what was asked for. */
+    private void picked(MapNav.Place p) {
+        if (slot == null) {
             MapNav.navigateTo(car, p);
             d.dismiss();
             if (onPicked != null) onPicked.run();
+        } else if (slot.equals(Favs.OTHER)) save(p);
+        else { Favs.save(car.prefs, slot, "", p); home(); }
+    }
+
+    /** Save this place: name it on the keyboard, or make it Home or Work. */
+    private void save(final MapNav.Place p) {
+        final Runnable fav = new Runnable() { public void run() { Favs.save(car.prefs, Favs.OTHER, input.getText().toString(), p); home(); } };
+        name(p.name, fav);
+        header("SAVE THIS PLACE", "Cancel", new View.OnClickListener() { public void onClick(View v) {
+            if (found == null) { home(); return; }
+            slot = null;
+            mode(null);
+            input.setText(foundFor);   // back to what was found
+            input.setSelection(input.length());
+            results();
         }});
+        about(p.name, p.sub);
+        wide("Save as favourite", true, fav);
+        for (final String k : new String[]{Favs.HOME, Favs.WORK}) {
+            String t = Favs.title(k);
+            wide(Favs.get(car.prefs, k) == null ? "Save as " + t : "Save as " + t + " (replaces the saved one)", false, new Runnable() { public void run() {
+                Favs.save(car.prefs, k, "", p); home();
+            }});
+        }
+    }
+
+    private void edit(final Favs.Fav f) {
+        final boolean own = !f.kind.equals(Favs.OTHER);
+        View.OnClickListener back = new View.OnClickListener() { public void onClick(View v) { home(); } };
+        if (own) { empty(); header("CHANGE " + f.label.toUpperCase(java.util.Locale.US), "Back", back); }
+        else {
+            name(f.label, new Runnable() { public void run() { Favs.rename(car.prefs, f, input.getText().toString()); home(); } });
+            header("CHANGE FAVOURITE", "Back", back);
+        }
+        about(f.label, f.sub);
+        if (own) wide("Pick another place", true, new Runnable() { public void run() { slot = f.kind; start(); } });
+        else wide("Save name", true, saveName);
+        wide("Delete " + f.label, false, new Runnable() { public void run() { Favs.remove(car.prefs, f); home(); } });
+    }
+
+    private void name(String text, Runnable save) {
+        mode(save);
+        input.setText(text);
+        input.setSelection(input.length());
+        empty();
+    }
+
+    // ------------------------------------------------------------------ pieces
+    private void addTo(View v, float below) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-        lp.bottomMargin = ui.px(7);
-        list.addView(row, lp);
+        lp.bottomMargin = ui.px(below);
+        list.addView(v, lp);
+    }
+
+    private void note(String t, int color) {
+        TextView v = ui.text(t, 26, color, Draw.MED);
+        v.setPadding(ui.px(12), ui.px(16), ui.px(12), ui.px(16));
+        list.addView(v);
+    }
+
+    private void slotHeader(String how) {
+        header(slot.equals(Favs.OTHER) ? "ADD A FAVOURITE" : "SET " + Favs.title(slot).toUpperCase(java.util.Locale.US), "Cancel",
+                new View.OnClickListener() { public void onClick(View v) { home(); } });
+        note(how, Pal.AMB2);
+    }
+
+    private void header(String t, String button, View.OnClickListener l) {
+        LinearLayout head = ui.row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView hdr = ui.text(t, 20, Pal.DIM, Draw.BOLD);
+        hdr.setPadding(ui.px(8), 0, ui.px(8), 0);
+        head.addView(hdr, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+        if (button != null) {
+            TextView b = Keys.key(ui, button, 22, false);
+            b.setOnClickListener(l);
+            head.addView(b, new LinearLayout.LayoutParams(ui.px(230), ui.px(60)));
+        }
+        addTo(head, 8);
+    }
+
+    private void about(String name, String sub) {
+        LinearLayout t = texts(name.isEmpty() ? "Where the car is now" : name, sub);
+        t.setPadding(ui.px(8), ui.px(4), ui.px(8), ui.px(12));
+        addTo(t, 4);
+    }
+
+    private void wide(String t, boolean primary, final Runnable r) {
+        TextView b = Keys.key(ui, t, 26, primary);
+        b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { r.run(); } });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.MATCH, ui.px(76));
+        lp.bottomMargin = ui.px(8);
+        list.addView(b, lp);
+    }
+
+    private LinearLayout texts(String name, String sub) {
+        LinearLayout texts = ui.col();
+        TextView n = ui.text(name, 27, Pal.TEXT, Draw.BOLD);
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(n);
+        if (!sub.isEmpty()) {
+            TextView s = ui.text(sub, 20, Pal.SILVER, Draw.MED);
+            s.setSingleLine(true);
+            s.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(s);
+        }
+        return texts;
+    }
+
+    /** Home or Work: drives there, with Edit at its end; not set yet, a tap sets it. */
+    private void tile(LinearLayout two, final String kind) {
+        final Favs.Fav f = Favs.get(car.prefs, kind);
+        final MapNav.Place p = f == null ? null : f.place(nearLat, nearLon);
+        LinearLayout t = ui.row();
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setBackground(p == null ? ui.box(Pal.CARD, Pal.EDGE, 14, 1.5f) : ui.box(Pal.AMB_FILL, Pal.AMB, 14, 1.5f));
+        t.setPadding(ui.px(18), ui.px(8), ui.px(8), ui.px(8));
+        t.setClickable(true);
+        t.setContentDescription(Favs.title(kind));
+        t.addView(texts(Favs.title(kind), p == null ? "Tap to set" : MapNav.distText(p.distM)), new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+        if (f != null) small(t, "Edit", "Edit " + f.label, 84, new Runnable() { public void run() { edit(f); } });
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            if (p == null) { slot = kind; start(); } else picked(p);
+        }});
+        two.addView(t, new LinearLayout.LayoutParams(0, ui.px(84), 1f));
+    }
+
+    private void small(LinearLayout row, String label, String says, float w, final Runnable r) {
+        row.addView(ui.gap(10, 1));
+        TextView x = Keys.key(ui, label, label.length() > 1 ? 22 : 26, false);
+        x.setContentDescription(says);
+        x.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { r.run(); } });
+        row.addView(x, new LinearLayout.LayoutParams(ui.px(w), ui.px(68)));
+    }
+
+    /** A place. button: Save or Edit at its end, null for none; onRemove: a delete button after it, null for none. */
+    private void addRow(final MapNav.Place p, String button, Runnable onButton, Runnable onRemove) {
+        LinearLayout row = ui.row();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(ui.box(Pal.CARD2, 0, 14, 0));
+        boolean plain = button == null && onRemove == null;
+        row.setPadding(ui.px(18), ui.px(8), ui.px(plain ? 18 : 8), ui.px(8));
+        row.setClickable(true);
+        row.addView(texts(p.name, p.sub), new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
+        if (!Double.isNaN(p.distM)) {
+            row.addView(ui.gap(12, 1));
+            row.addView(ui.text(MapNav.distText(p.distM), 26, Pal.AMB2, Draw.COND));
+            row.addView(ui.gap(4, 1));
+        }
+        if (button != null) small(row, button, button + " " + p.name, 90, onButton);
+        if (onRemove != null) small(row, "✕", "Delete " + p.name, 76, onRemove);
+        row.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { picked(p); } });
+        addTo(row, 7);
     }
 }

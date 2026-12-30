@@ -344,7 +344,7 @@ final class MapNav {
             offCount = 0; doneAt = 0; lastRerouteAt = System.currentTimeMillis();
             version++;
         }
-        if (car != null && car.prefs != null) saveRecent(car.prefs, p);
+        if (car != null && car.prefs != null && Favs.at(car.prefs, p.lat, p.lon) == null) saveRecent(car.prefs, p);   // saved places have their own list
         final double[] from = origin(car);
         final String gKey = googleKey(car);
         new Thread(new Runnable() { public void run() {
