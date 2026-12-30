@@ -127,14 +127,18 @@ final class MapNav {
 
         int pointCount() { return lat.length; }
 
-        /** Project (pLat, pLon) onto the polyline; near previous s first, else anywhere. */
+        /** Project (pLat, pLon) onto the polyline; near previous s first, else anywhere without stale-s drag. */
         void locate(double pLat, double pLon, double heading) {
-            double[] best = s < 0 ? null : nearest(pLat, pLon, heading, s - 80, s + 500);
-            if (best == null || best[1] > OFF_ROUTE_M) best = nearest(pLat, pLon, heading, 0, totalDist);
+            double[] best = s < 0 ? null : nearest(pLat, pLon, heading, s - 80, s + 500, true);
+            boolean wrongWay = best != null && best[2] - best[1] >= 35;
+            if (best == null || best[1] > OFF_ROUTE_M || wrongWay) {
+                double[] g = nearest(pLat, pLon, heading, 0, totalDist, false);
+                if (g != null && (best == null || g[2] < best[2])) best = g;
+            }
             if (best != null) { s = best[0]; off = best[1]; }
         }
 
-        private double[] nearest(double pLat, double pLon, double heading, double from, double to) {
+        private double[] nearest(double pLat, double pLon, double heading, double from, double to, boolean local) {
             double k = Math.cos(Math.toRadians(pLat)), cost = Double.MAX_VALUE;
             double[] out = null;
             for (int i = 0; i + 1 < lat.length; i++) {
@@ -145,9 +149,9 @@ final class MapNav {
                 double f = len == 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len));
                 double d = Math.hypot(ax + f * dx, ay + f * dy);
                 double m = cum[i] + f * (cum[i + 1] - cum[i]);
-                double c = d + (s < 0 ? 0 : 0.01 * Math.abs(m - s));
+                double c = d + (local && s >= 0 ? 0.01 * Math.abs(m - s) : 0);
                 if (!Double.isNaN(heading) && len > 0.1 && Math.abs(RoadWatch.wrap(Math.toDegrees(Math.atan2(dx, dy)) - heading)) > 100) c += 40;
-                if (c < cost) { cost = c; out = new double[]{m, d}; }
+                if (c < cost) { cost = c; out = new double[]{m, d, c}; }
             }
             return out;
         }

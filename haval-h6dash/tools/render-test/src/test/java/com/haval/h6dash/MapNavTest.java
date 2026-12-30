@@ -430,4 +430,43 @@ public class MapNavTest {
             assertNotNull(MapNav.step(car, t));
         } finally { srv.stop(0); }
     }
+
+    @Test public void relocalizesCleanlyAfterLongGap() {
+        // Out-and-back loop: 0->2000m north, 20m east, then 2000m south back near start (cum = 0..4020m).
+        // Old bug: after a GPS gap, global fallback still added 0.01*|m - s| (+40m), pulling s back to the start leg.
+        double lat0 = 25.2000, lon0 = 55.2700;
+        double dLat = 2000.0 / MapNav.M_PER_DEG;
+        double dLon = 20.0 / (MapNav.M_PER_DEG * Math.cos(Math.toRadians(lat0)));
+        double[] lat = {lat0, lat0 + dLat, lat0 + dLat, lat0};
+        double[] lon = {lon0, lon0, lon0 + dLon, lon0 + dLon};
+        double[] cum = {0, 2000, 2020, 4020};
+        MapNav.NavRoute r = new MapNav.NavRoute(lat, lon, cum, 4020, 300, new java.util.ArrayList<MapNav.Step>());
+
+        r.locate(lat0, lon0, 0);
+        assertEquals(0, r.s, 5);
+
+        // Simulate returning to the map 3900 m along the route (on the return leg, 20 m east of start, heading south 180)
+        double testLat = lat0 + 120.0 / MapNav.M_PER_DEG;
+        r.locate(testLat, lon0 + dLon, 180);
+        assertTrue("expected return leg near 3900 m, got " + r.s, r.s > 3500 && r.s < 4020);
+        assertTrue("expected on-route distance < 5 m, got " + r.off, r.off < 5);
+    }
+
+    @Test public void carTrailRecordsContinuouslyOffMap() {
+        Car.trailClear();
+        int v0 = Car.trailVersion();
+        Car.trailAdd(25.2000, 55.2700);
+        Car.trailAdd(25.20001, 55.2700); // < 15 m: ignored
+        Car.trailAdd(25.2010, 55.2700);  // ~111 m north: kept
+        Car.trailAdd(25.2020, 55.2710);  // ~150 m NE: kept
+        assertTrue(Car.trailVersion() > v0);
+        double[] out = new double[20];
+        int n = Car.trailCopy(out);
+        assertEquals(3, n);
+        assertEquals(55.2700, out[0], 1e-6);
+        assertEquals(25.2000, out[1], 1e-6);
+        assertEquals(55.2710, out[4], 1e-6);
+        assertEquals(25.2020, out[5], 1e-6);
+        Car.trailClear();
+    }
 }

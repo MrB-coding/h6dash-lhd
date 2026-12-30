@@ -1932,6 +1932,34 @@ final class Car {
         computeTilt();
     }
 
+    /** Continuous driven trail (lon, lat pairs every ~15 m), recorded across tab switches and AutoService handoffs. */
+    private static final int TRAIL_CAP = 800;
+    private static final double[] trailBuf = new double[TRAIL_CAP * 2];
+    private static int trailLen, trailVer;
+
+    static synchronized void trailAdd(double lat, double lon) {
+        if (Double.isNaN(lat) || Double.isNaN(lon)) return;
+        if (trailLen > 0) {
+            double plon = trailBuf[(trailLen - 1) * 2], plat = trailBuf[(trailLen - 1) * 2 + 1];
+            if (plon == lon && plat == lat) return;
+            double dx = (lon - plon) * 111320 * Math.cos(Math.toRadians(lat)), dy = (lat - plat) * 110540;
+            if (dx * dx + dy * dy < 15 * 15) return;
+        }
+        if (trailLen == TRAIL_CAP) { System.arraycopy(trailBuf, 2, trailBuf, 0, (TRAIL_CAP - 1) * 2); trailLen--; }
+        trailBuf[trailLen * 2] = lon; trailBuf[trailLen * 2 + 1] = lat;
+        trailLen++; trailVer++;
+    }
+
+    static synchronized int trailVersion() { return trailVer; }
+
+    static synchronized int trailCopy(double[] dst) {
+        int n = Math.min(trailLen, dst.length / 2);
+        if (n > 0) System.arraycopy(trailBuf, (trailLen - n) * 2, dst, 0, n * 2);
+        return n;
+    }
+
+    static synchronized void trailClear() { trailLen = 0; trailVer++; }
+
     private LocationManager lm;
     private volatile long ggaAltMs;
     private final LocationListener locL = new LocationListener() {
@@ -1945,6 +1973,7 @@ final class Car {
             if (l.hasAltitude() && now - ggaAltMs > 5000 && !Double.isNaN(sane(l.getAltitude(), -500, 9000))) { altM = l.getAltitude(); altIsMsl = false; }
             if (l.hasSpeed()) { gpsSpeedKmh = l.getSpeed() * 3.6; gpsSpeedAt = now; }
             lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
+            trailAdd(lat, lon);
             if (l.hasBearing() && l.hasSpeed()) gTurn(fixAt, l.getBearing(), l.getSpeed() * 3.6);
             if (l.hasBearing() && l.hasSpeed() && l.getSpeed() > 1.5f) headingDeg = l.getBearing();
         }
@@ -1959,6 +1988,7 @@ final class Car {
         if (now - lastNativeFixMs < 5000) return;
         gpsFix = true; lastFixMs = now; lastPhoneFixMs = now;
         lat = latitude; lon = longitude; fixAt = now;
+        trailAdd(latitude, longitude);
         if (!Double.isNaN(altitudeM) && !Double.isNaN(sane(altitudeM, -500, 9000))) {
             altM = altitudeM; altIsMsl = true; ggaAltMs = now;
         }
